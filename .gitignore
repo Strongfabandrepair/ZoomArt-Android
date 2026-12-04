@@ -21,3 +21,5 @@ atelier_validation.log
 atelier_tests.log
 
 release_*.log
+gradle_*.log
+*.log

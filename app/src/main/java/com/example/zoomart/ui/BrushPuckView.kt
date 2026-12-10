@@ -1,0 +1,389 @@
+package com.example.zoomart.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.SweepGradient
+import android.graphics.Typeface
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import com.example.zoomart.ui.glass.GlassStyle
+import com.example.zoomart.ui.glass.StudioOverlayTokens
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+
+/**
+ * Sketchbook Pro Floating Dual-Ring Brush Puck (with Color Puck mode).
+ *
+ * Interactions:
+ *  - Horizontal drag / Outer Ring scrub: adjusts Brush Size (1..160 px) with
+ *    live center-viewport concentric preview callback.
+ *  - Vertical drag / Inner Ring scrub: adjusts Brush Opacity / Flow (5..100%)
+ *    with live percentage HUD readout.
+ *  - Center tap: toggles between active brush and its corresponding Eraser.
+ *  - Top-right corner tab drag: repositions the Puck anywhere on the canvas
+ *    (persisted in SharedPreferences).
+ *  - Top-left mode badge tap: switches between Brush Puck and Color Puck
+ *    (Hue / Saturation / Luminance scrubbing).
+ */
+class BrushPuckView(
+    context: Context,
+    private val onSizeChanged: (Float) -> Unit,
+    private val onOpacityChanged: (Float) -> Unit,
+    private val onColorChanged: (Int) -> Unit,
+    private val onToggleEraser: () -> Unit,
+    private val onScrubStateChanged: (active: Boolean, sizePx: Float, opacity: Float, color: Int, label: String) -> Unit,
+) : View(context) {
+
+    enum class PuckMode { BRUSH, COLOR }
+
+    var mode: PuckMode = PuckMode.BRUSH
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var brushSizePx: Float = 16f
+        set(value) {
+            field = value.coerceIn(1f, 160f)
+            invalidate()
+        }
+
+    var brushOpacity: Float = 1f
+        set(value) {
+            field = value.coerceIn(0.05f, 1f)
+            invalidate()
+        }
+
+    var activeColor: Int = 0xFF2E66F6.toInt()
+        set(value) {
+            field = value
+            Color.colorToHSV(value, hsv)
+            invalidate()
+        }
+
+    var isEraserToggled: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val hsv = floatArrayOf(210f, 0.8f, 0.9f)
+    private val d = resources.displayMetrics.density
+    private val sizePx = (114 * d).toInt()
+    private val outerR = 48f * d
+    private val innerR = 32f * d
+    private val coreR = 17f * d
+    private val badgeR = 12f * d
+
+    private val prefs = context.getSharedPreferences("zoomart_panels", Context.MODE_PRIVATE)
+    private var dragMode = DragMode.NONE
+    private var downX = 0f
+    private var downY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startLeft = 0
+    private var startTop = 0
+    private var startSize = 16f
+    private var startOpacity = 1f
+    private var startHue = 0f
+    private var startSat = 1f
+    private var startVal = 1f
+    private var moved = false
+
+    private enum class DragMode { NONE, SCRUB_AUTO, SCRUB_SIZE, SCRUB_OPACITY, SCRUB_COLOR_RING, REPOSITION }
+
+    private val outerRect = RectF()
+    private val innerRect = RectF()
+
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = StudioOverlayTokens.PUCK_SURFACE
+    }
+    private val ringTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 7f * d
+        color = StudioOverlayTokens.PUCK_RING_OUTER
+    }
+    private val outerArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5f * d
+        strokeCap = Paint.Cap.ROUND
+        color = StudioOverlayTokens.PUCK_RING_ACTIVE
+    }
+    private val innerArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 4.5f * d
+        strokeCap = Paint.Cap.ROUND
+        color = StudioOverlayTokens.PUCK_RING_OPACITY
+    }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * d
+        color = StudioOverlayTokens.PANEL_BORDER
+    }
+    private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = StudioOverlayTokens.ORBIT_VIOLET
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 9.5f * d
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        color = StudioOverlayTokens.TEXT_PRIMARY
+    }
+    private val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 8f * d
+        color = StudioOverlayTokens.ACCENT_TEAL
+    }
+    private val hueRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 7f * d
+    }
+
+    init {
+        contentDescription = "Brush Puck"
+        Color.colorToHSV(activeColor, hsv)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        post { restorePosition() }
+    }
+
+    private fun restorePosition() {
+        val lp = layoutParams as? FrameLayout.LayoutParams ?: return
+        val savedX = prefs.getInt("puck_x", -1)
+        val savedY = prefs.getInt("puck_y", -1)
+        val p = parent as? View
+        if (savedX >= 0 && savedY >= 0 && p != null && p.width > 0 && p.height > 0) {
+            lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            lp.leftMargin = savedX.coerceIn(0, (p.width - sizePx).coerceAtLeast(0))
+            lp.topMargin = savedY.coerceIn(0, (p.height - sizePx).coerceAtLeast(0))
+            layoutParams = lp
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(sizePx, sizePx)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val cx = width * 0.5f
+        val cy = height * 0.5f
+
+        // Base glass disc
+        canvas.drawCircle(cx, cy, outerR + 3f * d, bgPaint)
+        canvas.drawCircle(cx, cy, outerR + 3f * d, borderPaint)
+
+        outerRect.set(cx - outerR + 4f * d, cy - outerR + 4f * d, cx + outerR - 4f * d, cy + outerR - 4f * d)
+        innerRect.set(cx - innerR + 2f * d, cy - innerR + 2f * d, cx + innerR - 2f * d, cy + innerR - 2f * d)
+
+        if (mode == PuckMode.BRUSH) {
+            // Outer ring: Size
+            canvas.drawCircle(cx, cy, outerR - 4f * d, ringTrackPaint)
+            val sizeSweep = ((brushSizePx - 1f) / 159f).coerceIn(0.03f, 1f) * 320f
+            canvas.drawArc(outerRect, 110f, sizeSweep, false, outerArcPaint)
+
+            // Inner ring: Opacity / Flow
+            val opSweep = brushOpacity.coerceIn(0.05f, 1f) * 320f
+            canvas.drawArc(innerRect, 110f, opSweep, false, innerArcPaint)
+
+            // Core disc (shows eraser indicator or active brush dot)
+            corePaint.color = if (isEraserToggled) StudioOverlayTokens.ACCENT_COPPER else activeColor
+            corePaint.alpha = (brushOpacity * 255f).toInt().coerceIn(45, 255)
+            canvas.drawCircle(cx, cy, coreR, corePaint)
+            canvas.drawCircle(cx, cy, coreR, borderPaint)
+
+            // Crisp live HUD readouts
+            val sizeLabel = if (isEraserToggled) "ERASE" else "${brushSizePx.toInt()}px"
+            canvas.drawText(sizeLabel, cx, cy - 1f * d, textPaint)
+            canvas.drawText("${(brushOpacity * 100).toInt()}%", cx, cy + 9.5f * d, subTextPaint)
+        } else {
+            // Color Puck mode: Hue sweep ring + Sat/Lum center fill
+            if (hueRingPaint.shader == null) {
+                hueRingPaint.shader = SweepGradient(
+                    cx, cy,
+                    intArrayOf(Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED),
+                    null,
+                )
+            }
+            canvas.drawCircle(cx, cy, outerR - 5f * d, hueRingPaint)
+            // Inner luminance arc
+            val lumSweep = hsv[2].coerceIn(0.05f, 1f) * 320f
+            canvas.drawArc(innerRect, 110f, lumSweep, false, outerArcPaint)
+
+            corePaint.color = activeColor
+            corePaint.alpha = 255
+            canvas.drawCircle(cx, cy, coreR + 2f * d, corePaint)
+            canvas.drawCircle(cx, cy, coreR + 2f * d, borderPaint)
+            canvas.drawText("HSL", cx, cy + 3.5f * d, textPaint)
+        }
+
+        // Top-left badge: toggle Brush <-> Color Puck mode
+        val modeBx = cx - outerR * 0.72f
+        val modeBy = cy - outerR * 0.72f
+        canvas.drawCircle(modeBx, modeBy, badgeR, badgeBgPaint)
+        canvas.drawCircle(modeBx, modeBy, badgeR, borderPaint)
+        canvas.drawText(if (mode == PuckMode.BRUSH) "◐" else "✎", modeBx, modeBy + 3.5f * d, textPaint)
+
+        // Top-right badge: reposition drag handle
+        val moveBx = cx + outerR * 0.72f
+        val moveBy = cy - outerR * 0.72f
+        canvas.drawCircle(moveBx, moveBy, badgeR, badgeBgPaint)
+        canvas.drawCircle(moveBx, moveBy, badgeR, borderPaint)
+        canvas.drawText("✥", moveBx, moveBy + 3.5f * d, textPaint)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val cx = width * 0.5f
+        val cy = height * 0.5f
+        val modeBx = cx - outerR * 0.72f
+        val modeBy = cy - outerR * 0.72f
+        val moveBx = cx + outerR * 0.72f
+        val moveBy = cy - outerR * 0.72f
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val distCenter = hypot(event.x - cx, event.y - cy)
+                val hitMode = hypot(event.x - modeBx, event.y - modeBy) <= badgeR * 1.45f
+                val hitMove = hypot(event.x - moveBx, event.y - moveBy) <= badgeR * 1.45f
+                if (!hitMode && !hitMove && distCenter > outerR + 6f * d) return false
+
+                parent?.requestDisallowInterceptTouchEvent(true)
+                downX = event.x
+                downY = event.y
+                downRawX = event.rawX
+                downRawY = event.rawY
+                moved = false
+
+                if (hitMode) {
+                    GlassStyle.selectionTap(context)
+                    mode = if (mode == PuckMode.BRUSH) PuckMode.COLOR else PuckMode.BRUSH
+                    dragMode = DragMode.NONE
+                    return true
+                }
+                if (hitMove) {
+                    dragMode = DragMode.REPOSITION
+                    val lp = layoutParams as? FrameLayout.LayoutParams
+                    startLeft = left
+                    startTop = top
+                    if (lp != null) {
+                        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                        lp.leftMargin = startLeft
+                        lp.topMargin = startTop
+                        layoutParams = lp
+                    }
+                    GlassStyle.pressTap(context)
+                    return true
+                }
+
+                startSize = brushSizePx
+                startOpacity = brushOpacity
+                startHue = hsv[0]
+                startSat = hsv[1]
+                startVal = hsv[2]
+                dragMode = when {
+                    mode == PuckMode.COLOR && distCenter >= innerR -> DragMode.SCRUB_COLOR_RING
+                    else -> DragMode.SCRUB_AUTO
+                }
+                GlassStyle.pressTap(context)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - downRawX
+                val dy = event.rawY - downRawY
+                if (hypot(dx, dy) > 6f * d) moved = true
+
+                when (dragMode) {
+                    DragMode.REPOSITION -> {
+                        val lp = layoutParams as? FrameLayout.LayoutParams ?: return true
+                        val p = parent as? View
+                        val maxX = ((p?.width ?: 1080) - width).coerceAtLeast(0)
+                        val maxY = ((p?.height ?: 1920) - height).coerceAtLeast(0)
+                        lp.leftMargin = (startLeft + dx.toInt()).coerceIn(0, maxX)
+                        lp.topMargin = (startTop + dy.toInt()).coerceIn(0, maxY)
+                        layoutParams = lp
+                        return true
+                    }
+                    DragMode.SCRUB_COLOR_RING -> {
+                        val ang = Math.toDegrees(atan2((event.y - cy).toDouble(), (event.x - cx).toDouble())).toFloat()
+                        hsv[0] = (ang + 360f) % 360f
+                        val newCol = Color.HSVToColor(hsv)
+                        activeColor = newCol
+                        onColorChanged(newCol)
+                        onScrubStateChanged(true, brushSizePx, brushOpacity, newCol, "Hue ${hsv[0].toInt()}°")
+                        return true
+                    }
+                    DragMode.SCRUB_AUTO, DragMode.SCRUB_SIZE, DragMode.SCRUB_OPACITY -> {
+                        if (!moved) return true
+                        if (mode == PuckMode.COLOR) {
+                            hsv[1] = (startSat + dx / (160f * d)).coerceIn(0f, 1f)
+                            hsv[2] = (startVal - dy / (160f * d)).coerceIn(0.02f, 1f)
+                            val newCol = Color.HSVToColor(hsv)
+                            activeColor = newCol
+                            onColorChanged(newCol)
+                            onScrubStateChanged(
+                                true, brushSizePx, brushOpacity, newCol,
+                                "Sat ${(hsv[1] * 100).toInt()}% · Lum ${(hsv[2] * 100).toInt()}%",
+                            )
+                            return true
+                        }
+                        if (dragMode == DragMode.SCRUB_AUTO) {
+                            dragMode = if (abs(dx) >= abs(dy)) DragMode.SCRUB_SIZE else DragMode.SCRUB_OPACITY
+                        }
+                        if (dragMode == DragMode.SCRUB_SIZE) {
+                            val nextSize = (startSize + dx / (2.2f * d)).coerceIn(1f, 160f)
+                            brushSizePx = nextSize
+                            onSizeChanged(nextSize)
+                            onScrubStateChanged(
+                                true, nextSize, brushOpacity, activeColor,
+                                "Size ${nextSize.toInt()} px · Opacity ${(brushOpacity * 100).toInt()}%",
+                            )
+                        } else {
+                            val nextOp = (startOpacity - dy / (150f * d)).coerceIn(0.05f, 1f)
+                            brushOpacity = nextOp
+                            onOpacityChanged(nextOp)
+                            onScrubStateChanged(
+                                true, brushSizePx, nextOp, activeColor,
+                                "Opacity ${(nextOp * 100).toInt()}% · Size ${brushSizePx.toInt()} px",
+                            )
+                        }
+                        return true
+                    }
+                    DragMode.NONE -> return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasDrag = dragMode
+                dragMode = DragMode.NONE
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (wasDrag == DragMode.REPOSITION) {
+                    val lp = layoutParams as? FrameLayout.LayoutParams
+                    if (lp != null) {
+                        prefs.edit().putInt("puck_x", lp.leftMargin).putInt("puck_y", lp.topMargin).apply()
+                    }
+                    return true
+                }
+                if (wasDrag != DragMode.NONE) {
+                    onScrubStateChanged(false, brushSizePx, brushOpacity, activeColor, "")
+                    if (!moved && event.actionMasked == MotionEvent.ACTION_UP) {
+                        // Tap center -> toggle Brush <-> Eraser
+                        GlassStyle.selectionTap(context)
+                        onToggleEraser()
+                    }
+                }
+                return true
+            }
+        }
+        return false
+    }
+}

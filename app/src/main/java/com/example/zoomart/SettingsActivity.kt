@@ -189,6 +189,15 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(dockOrientRow)
         col.addView(spacer())
 
+        // ----- corner lagoon & floating puck -----
+        col.addView(toggleRow("Mirror Lagoon to bottom-right (left-handed)", AppSettings.getLagoonMirrored(this)) {
+            AppSettings.putLagoonMirrored(this, it)
+        })
+        col.addView(toggleRow("Show floating Brush Puck", AppSettings.getShowBrushPuck(this)) {
+            AppSettings.putShowBrushPuck(this, it)
+        })
+        col.addView(spacer())
+
         // ----- done button -----
         val doneBtn = glassButton("Done") {
             setResult(RESULT_OK)

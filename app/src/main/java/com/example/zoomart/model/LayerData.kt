@@ -15,11 +15,30 @@ data class Bookmark(
  * mode (Android `BlendMode` on API 29+, `PorterDuff.Mode` fallback on
  * API 26-28; see ZoomableCanvasView.drawScene).
  */
-enum class LayerBlend {
-    NORMAL, MULTIPLY, SCREEN, OVERLAY;
+enum class LayerBlend(val displayName: String) {
+    NORMAL("Normal"),
+    MULTIPLY("Multiply"),
+    SCREEN("Screen"),
+    OVERLAY("Overlay"),
+    DARKEN("Darken"),
+    LIGHTEN("Lighten"),
+    COLOR_DODGE("Color Dodge"),
+    COLOR_BURN("Color Burn"),
+    SOFT_LIGHT("Soft Light"),
+    HARD_LIGHT("Hard Light"),
+    ADD_GLOW("Add / Glow");
 
-    /** Panel blend-cycle order: Normal -> Multiply -> Screen -> Overlay -> Normal. */
-    fun cycled(): LayerBlend = entries[(ordinal + 1) % entries.size]
+    /**
+     * Quick row cycle preserves the classic 4-mode cycle (Normal -> Multiply ->
+     * Screen -> Overlay -> Normal) while all 11 blend modes are selectable via
+     * the Layer Stack Blend picker.
+     */
+    fun cycled(): LayerBlend = when (this) {
+        NORMAL -> MULTIPLY
+        MULTIPLY -> SCREEN
+        SCREEN -> OVERLAY
+        else -> NORMAL
+    }
 
     companion object {
         /**
@@ -40,6 +59,8 @@ class LayerData(
     var opacity: Float = 1f,
     var locked: Boolean = false,                    // P2.2: rejects edits
     var blend: LayerBlend = LayerBlend.NORMAL,      // P2.3: compositing mode
+    var alphaLock: Boolean = false,                 // Sketchbook: preserve existing alpha channel
+    var clippingMask: Boolean = false,              // Sketchbook: clip to layer below
 ) {
     val strokes = mutableListOf<StrokeData>()
     val images = mutableListOf<PlacedImage>()
@@ -59,6 +80,7 @@ class LayerData(
         val copy = LayerData(
             name = name, isVisible = isVisible, opacity = opacity,
             locked = locked, blend = blend,
+            alphaLock = alphaLock, clippingMask = clippingMask,
         )
         for (s in strokes) {
             val ns = StrokeData(brush = s.brush)
@@ -261,6 +283,24 @@ class DrawingDocument {
     ) : Command {
         override fun redo() { layer.blend = after }
         override fun undo() { layer.blend = before }
+    }
+
+    private class SetAlphaLockCommand(
+        private val layer: LayerData,
+        private val before: Boolean,
+        private val after: Boolean,
+    ) : Command {
+        override fun redo() { layer.alphaLock = after }
+        override fun undo() { layer.alphaLock = before }
+    }
+
+    private class SetClippingMaskCommand(
+        private val layer: LayerData,
+        private val before: Boolean,
+        private val after: Boolean,
+    ) : Command {
+        override fun redo() { layer.clippingMask = after }
+        override fun undo() { layer.clippingMask = before }
     }
 
     /** Records one opacity change; the panel records the pre-drag value as [before]. */
@@ -582,6 +622,22 @@ class DrawingDocument {
         val layer = layers[index]
         if (layer.blend == blend) return
         execute(SetBlendCommand(layer, layer.blend, blend))
+    }
+
+    /** Sets per-layer alpha lock (preserve transparency) as an undoable step. */
+    fun setLayerAlphaLock(index: Int, alphaLock: Boolean) {
+        if (index !in layers.indices) return
+        val layer = layers[index]
+        if (layer.alphaLock == alphaLock) return
+        execute(SetAlphaLockCommand(layer, layer.alphaLock, alphaLock))
+    }
+
+    /** Sets per-layer clipping mask (clip to layer below) as an undoable step. */
+    fun setLayerClippingMask(index: Int, clippingMask: Boolean) {
+        if (index !in layers.indices) return
+        val layer = layers[index]
+        if (layer.clippingMask == clippingMask) return
+        execute(SetClippingMaskCommand(layer, layer.clippingMask, clippingMask))
     }
 
     /**

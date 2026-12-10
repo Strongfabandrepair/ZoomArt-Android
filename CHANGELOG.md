@@ -2,9 +2,26 @@
 
 ## Unreleased — orbital studio development snapshot
 
-The application still reports version 0.7.0. This snapshot consolidates the preceding working changes and updates its identity and documentation; it is not a store release.
+The application still reports version 0.7.0. This snapshot consolidates the preceding working changes and updates its workspace architecture, brush engine, and documentation; it is not a store release.
 
-### Latest: gallery previews and drawing aids — 30 October 2026
+### Latest: Sketchbook hybrid UI & Custom Brush Studio — December 2026
+
+- **Corner Lagoon Marking Menu (`LagoonMenuView`):** Quarter-circle 6-wedge radial menu anchored bottom-left (with a left-handed bottom-right mirror option in Settings) supporting tap submenus, press-drag-release flick shortcuts, outside-arc touch passthrough, and one-tap fullscreen palette hide/show that keeps the Lagoon anchor accessible.
+- **Floating Dual-Ring Brush Puck & Color Puck (`BrushPuckView`):** Draggable canvas overlay with horizontal size scrub + live center-viewport concentric preview, vertical opacity/flow scrub, center-tap Brush ↔ Eraser toggle, Color Puck mode (Hue ring + Saturation/Luminance scrub), and persisted position.
+- **Top Floating Pill Toolbar & Left Brush Palette (`MainActivity`, `LeftBrushPaletteView`):** Center-top minimalist floating toolbar with Undo/Redo, Selection (*Marquee*, *Lasso*, *Magic Wand*), Transform, Flood Fill (*Solid*, *Linear Gradient*, *Radial Gradient* + tolerance), Drawing Guides, Dynamic Symmetry, Predictive Stroke (1–5), Add Image/Text, Brush Studio, and Layers; left floating vertical brush strip with expandable categorized Brush Library Drawer and bottom pinned Color Swatch + Colorless Blender toggle.
+- **Custom Brush Engine & Brush Studio Modal (`BrushPreset`, `BrushTextureCache`, `DynamicsCurveView`, `BrushStudioModal`):**
+  - Parametric, JSON-serializable `BrushPreset` model with 25 built-in Sketchbook-style presets across *Primary / Pencils*, *Markers* (including **Copic Blending Marker** with alpha-accumulation glaze mode), *Airbrushes & Paint*, and *Smudge, Blur & Erasers*.
+  - Dual-texture stamp + seamless procedural grain pipeline (`Canvas`, `Cold Press Watercolor`, `Rough Tooth`, `Marker Bleed`, `Halftone`) in world-space or screen-space.
+  - Interactive cubic Bezier stylus dynamics curves (`MotionEvent` Pressure, Tilt/Azimuth, Velocity → Size, Opacity, Flow, Scatter), start/end taper & tip sharpness, wet mix/paint load/dilution, HSB dab jitter, live interactive scratchpad, JSON import/export, and persistent custom presets.
+- **Guides, Predictive Stroke, Radial Symmetry & 11-Mode Layer Stack:**
+  - Interactive Straight Ruler, Ellipse Guide, French Curve (3 profiles), and Perspective Grid (`DrawingGuideState`).
+  - Predictive Stroke Levels 1–5 live smoothing + straight-line, circle, ellipse, and arc recognition (`PredictiveStrokeEngine`).
+  - Radial Symmetry (2–16 axes) alongside mirror/4-way symmetry with single atomic Undo/Redo.
+  - Expanded `LayerBlend` to 11 modes (`Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, `Color Dodge`, `Color Burn`, `Soft Light`, `Hard Light`, `Add/Glow`), undoable **Alpha Lock** and **Clipping Mask**, live miniature layer thumbnails, and a custom dark-glass active-layer opacity track in `LayersPanel`.
+- **Brand Preservation:** All new overlays map strictly onto ZoomArt's orbital dark-glass tokens via `StudioOverlayTokens` without modifying `colors.xml`, `studio_theme.xml`, `Brand`, or `GlassStyle`.
+- **Verification:** **277 local unit & Robolectric tests** and `assembleDebug` pass with zero failures (including `HybridStudioTest` and updated `GlassPanelTest`). Hardware tablet re-verification and release lint/bundle runs remain to be executed on device.
+
+### Previous: gallery previews and drawing aids — 30 October 2026
 
 - Studio artwork thumbnails, modification dates, name search, 24-card pagination and a capped private thumbnail cache.
 - PNG framing preview with explicit Save/Cancel; completed PNG thumbnails and video poster frames where available.
@@ -20,7 +37,7 @@ The application still reports version 0.7.0. This snapshot consolidates the prec
 - Added round/star/leaf/chisel stamp rendering; new shapes persist in documents, archives and personal brush presets. Existing documents default to round stamps when the field is absent.
 - Stylus contact closes floating panels immediately. The idle restore timer cannot reopen an explicitly dismissed panel; the dock still restores normally.
 - Added the offline title-screen User Guide; Ink Lab Clear; shared stabilizer preview/smoothing/taper; corrected the stabilizer radius calculation and removed round calligraphy endpoint caps.
-- Current verification: **259 local tests**, debug/release APK builds and debug lint passed. Tablet UI checks covered dismissal after the idle delay, the picker and Star chain preview. Earlier instrumentation counts below are historical, not a rerun of this snapshot.
+- Verification: **259 local tests**, debug/release APK builds and debug lint passed.
 
 ### Drawing and reliability
 
@@ -40,11 +57,11 @@ The application still reports version 0.7.0. This snapshot consolidates the prec
 
 ### Build and documentation
 
-- Compile/target SDK 36, AGP 8.9.2, Gradle 8.11.1 and optimized unsigned release artifacts.
+- Compile/target SDK 36, AGP 8.9.2, Gradle 9.7.1 and optimized unsigned release artifacts.
 - CI definitions for build/lint/release artifacts and API 26/36 emulator smoke checks.
 - Rewritten README and user guide, documentation index, brand guide and shareable vector catalog.
 - Historical implementation notes are marked as historical rather than used as the current product guide.
 
-### Verification
+### Earlier verification baseline
 
-Branding snapshot: **255 local tests and all eight Galaxy Tab S9 FE device tests passed**. Debug APK, test APK, optimized release APK and release bundle build successfully. Debug/release lint report zero errors (98/100 warnings remain). The title screen and adaptive launcher were visually checked on the tablet. Release readiness remains limited by dense-scene performance, incomplete accessibility/localization, process-death durability, actual phone/split-screen coverage, production signing and remote CI verification. See docs/RELEASE_HARDENING.md.
+Branding snapshot: **255 local tests and all eight Galaxy Tab S9 FE device tests passed**. Debug APK, test APK, optimized release APK and release bundle build successfully. Debug/release lint report zero errors (98/100 warnings remain). Release readiness remains limited by dense-scene performance, incomplete accessibility/localization, process-death durability, actual phone/split-screen coverage, production signing and remote CI verification. See docs/RELEASE_HARDENING.md.

@@ -70,6 +70,32 @@ object AppSettings {
         prefs(context).edit().putInt(KEY_DOCK_ORIENTATION, orientation).apply()
     }
 
+    // ----- lagoon corner mirroring (left-handed artists) -----
+    private const val KEY_LAGOON_MIRRORED = "lagoon_mirrored"
+    private const val KEY_SHOW_BRUSH_PUCK = "show_brush_puck"
+    private const val KEY_CUSTOM_PRESETS_JSON = "custom_brush_presets_json"
+
+    fun getLagoonMirrored(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LAGOON_MIRRORED, false)
+
+    fun putLagoonMirrored(context: Context, mirrored: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LAGOON_MIRRORED, mirrored).apply()
+    }
+
+    fun getShowBrushPuck(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SHOW_BRUSH_PUCK, true)
+
+    fun putShowBrushPuck(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_BRUSH_PUCK, show).apply()
+    }
+
+    fun getCustomBrushPresetsJson(context: Context): String? =
+        prefs(context).getString(KEY_CUSTOM_PRESETS_JSON, null)
+
+    fun putCustomBrushPresetsJson(context: Context, json: String) {
+        prefs(context).edit().putString(KEY_CUSTOM_PRESETS_JSON, json).apply()
+    }
+
     // ----- resume eligibility -----
     /** Called by MainActivity on every successful save (quiet or not). */
     fun noteSessionSaved(context: Context) {

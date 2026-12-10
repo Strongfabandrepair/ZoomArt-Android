@@ -10,30 +10,82 @@ class DrawingViewModel(
     val camera: Camera = Camera(),
     var document: DrawingDocument = DrawingDocument(),
 ) {
-    enum class Symmetry { OFF, VERTICAL, HORIZONTAL, FOUR_WAY }
+    enum class Symmetry { OFF, VERTICAL, HORIZONTAL, FOUR_WAY, RADIAL }
+    enum class SelectionMode { MARQUEE, LASSO, MAGIC_WAND }
+    enum class FillMode { SOLID, LINEAR_GRADIENT, RADIAL_GRADIENT }
+
     var symmetry = Symmetry.OFF
+    var radialSymmetryAxes = 6
+        set(value) { field = value.coerceIn(2, 16) }
     var symmetryCenterX = 0f
     var symmetryCenterY = 0f
+    var predictiveStrokeLevel = 0
+        set(value) { field = value.coerceIn(0, 5) }
+    val guideState = DrawingGuideState()
+    var selectionMode = SelectionMode.MARQUEE
+    var fillMode = FillMode.SOLID
+    var fillTolerance = 32
+        set(value) { field = value.coerceIn(0, 255) }
+    var fillSecondaryColor: Int = 0xFF88DFD0.toInt()
+    var colorlessBlender = false
+    var activePresetId: String = BrushLibraryCatalog.DEFAULT_PRESET_ID
+
     private var strokeSymmetry = Symmetry.OFF
+    private var strokeRadialAxes = 6
     private var axisX = 0f
     private var axisY = 0f
+    private var streamlineX = 0f
+    private var streamlineY = 0f
+    private var streamlineInit = false
 
-    /** Reflections share pressure, level and taper; committed copies remain ordinary editable ink. */
+    /** Reflections & radial rotations share pressure, dynamics, level and taper; committed copies remain editable. */
     fun symmetryCopies(stroke: StrokeData, points: List<StrokePoint> = stroke.points): List<StrokeData> {
-        val mirrors = when(strokeSymmetry) {
-            Symmetry.OFF -> emptyList()
+        if (strokeSymmetry == Symmetry.RADIAL) {
+            val axes = strokeRadialAxes.coerceIn(2, 16)
+            val out = ArrayList<StrokeData>(axes - 1)
+            for (k in 1 until axes) {
+                val deg = 360f * k / axes.toFloat()
+                val rad = Math.toRadians(deg.toDouble())
+                val c = kotlin.math.cos(rad).toFloat()
+                val s = kotlin.math.sin(rad).toFloat()
+                val rotBrush = stroke.brush.copy(angleDeg = (stroke.brush.angleDeg + deg) % 360f)
+                val copy = StrokeData(rotBrush)
+                copy.levelId = stroke.levelId
+                copy.taper = stroke.taper
+                for (p in points) {
+                    val dx = p.x - axisX
+                    val dy = p.y - axisY
+                    copy.addPoint(
+                        p.copy(
+                            x = axisX + dx * c - dy * s,
+                            y = axisY + dx * s + dy * c,
+                        )
+                    )
+                }
+                if (copy.points != points) out.add(copy)
+            }
+            return out
+        }
+        val mirrors = when (strokeSymmetry) {
+            Symmetry.OFF, Symmetry.RADIAL -> emptyList()
             Symmetry.VERTICAL -> listOf(true to false)
             Symmetry.HORIZONTAL -> listOf(false to true)
             Symmetry.FOUR_WAY -> listOf(true to false, false to true, true to true)
         }
-        return mirrors.map { (flipX,flipY) ->
-            val brush = if(stroke.brush.spacingWorld > 0f) stroke.brush.copy(
-                stampFlipX=stroke.brush.stampFlipX xor flipX, stampFlipY=stroke.brush.stampFlipY xor flipY
-            ) else stroke.brush.copy(angleDeg=if(flipX != flipY) ((-stroke.brush.angleDeg % 180f)+180f)%180f else stroke.brush.angleDeg)
+        return mirrors.map { (flipX, flipY) ->
+            val brush = if (stroke.brush.spacingWorld > 0f) stroke.brush.copy(
+                stampFlipX = stroke.brush.stampFlipX xor flipX, stampFlipY = stroke.brush.stampFlipY xor flipY
+            ) else stroke.brush.copy(angleDeg = if (flipX != flipY) ((-stroke.brush.angleDeg % 180f) + 180f) % 180f else stroke.brush.angleDeg)
             StrokeData(brush).also { copy ->
-                copy.levelId=stroke.levelId; copy.taper=stroke.taper
-                points.forEach { p -> copy.addPoint(StrokePoint(
-                    if(flipX) 2*axisX-p.x else p.x, if(flipY) 2*axisY-p.y else p.y, p.pressure01)) }
+                copy.levelId = stroke.levelId; copy.taper = stroke.taper
+                points.forEach { p ->
+                    copy.addPoint(
+                        p.copy(
+                            x = if (flipX) 2 * axisX - p.x else p.x,
+                            y = if (flipY) 2 * axisY - p.y else p.y,
+                        )
+                    )
+                }
             }
         }.filter { it.points != points }.distinctBy { it.points }
     }
@@ -47,23 +99,41 @@ class DrawingViewModel(
         document.selection.camera = camera
     }
 
-    fun beginStroke(worldX: Float, worldY: Float, pressure01: Float) {
+    fun beginStroke(
+        worldX: Float,
+        worldY: Float,
+        pressure01: Float,
+        tiltRad: Float = 0f,
+        azimuthRad: Float = 0f,
+        velocityPxPerSec: Float = 0f,
+    ) {
         // P2.2: locked layers reject new strokes (visibility unaffected).
         if (document.activeLayer.locked) return
         // P0: the stroke lives in the CURRENT level, and brush width-like
         // fields are converted to level-local units at commit time so the
         // on-screen width stays constant across zoom levels.
-        strokeSymmetry=symmetry; axisX=symmetryCenterX; axisY=symmetryCenterY
+        strokeSymmetry = symmetry
+        strokeRadialAxes = radialSymmetryAxes
+        axisX = symmetryCenterX
+        axisY = symmetryCenterY
         val stroke = StrokeData(brush = currentBrush.scaledForLocalScale(camera.scale))
         stroke.levelId = camera.level.id
-        stroke.addPoint(StrokePoint(worldX, worldY, pressure01))
+        stroke.taper = maxOf(currentBrush.taperStart, currentBrush.taperEnd)
+        stroke.addPoint(StrokePoint(worldX, worldY, pressure01, tiltRad, azimuthRad, velocityPxPerSec))
         inProgress = stroke
     }
 
     /** Returns true when the point passed the zoom-aware distance filter. */
-    fun extendStroke(worldX: Float, worldY: Float, pressure01: Float): Boolean {
+    fun extendStroke(
+        worldX: Float,
+        worldY: Float,
+        pressure01: Float,
+        tiltRad: Float = 0f,
+        azimuthRad: Float = 0f,
+        velocityPxPerSec: Float = 0f,
+    ): Boolean {
         val stroke = inProgress ?: return false
-        val candidate = StrokePoint(worldX, worldY, pressure01)
+        val candidate = StrokePoint(worldX, worldY, pressure01, tiltRad, azimuthRad, velocityPxPerSec)
         if (!StrokeSmoother.shouldAdd(stroke, candidate, camera)) return false
         stroke.addPoint(candidate)
         return true
@@ -92,39 +162,70 @@ class DrawingViewModel(
      * the stroke sample, converted through the camera so density is
      * correct at any zoom/level.
      */
-    fun beginStrokeAtScreen(screenX: Float, screenY: Float, pressure01: Float) {
+    fun beginStrokeAtScreen(
+        screenX: Float,
+        screenY: Float,
+        pressure01: Float,
+        tiltRad: Float = 0f,
+        azimuthRad: Float = 0f,
+        velocityPxPerSec: Float = 0f,
+    ) {
+        streamlineX = screenX
+        streamlineY = screenY
+        streamlineInit = true
         if (lazyActive) {
             lazyBrush.begin(screenX, screenY)
-            beginStroke(camera.screenToLocalX(screenX), camera.screenToLocalY(screenY), pressure01)
+            beginStroke(camera.screenToLocalX(screenX), camera.screenToLocalY(screenY), pressure01, tiltRad, azimuthRad, velocityPxPerSec)
         } else {
-            beginStroke(camera.screenToLocalX(screenX), camera.screenToLocalY(screenY), pressure01)
+            beginStroke(camera.screenToLocalX(screenX), camera.screenToLocalY(screenY), pressure01, tiltRad, azimuthRad, velocityPxPerSec)
         }
     }
 
-    /** Rope-fed extend; returns true when a point joined the stroke. */
-    fun extendStrokeAtScreen(screenX: Float, screenY: Float, pressure01: Float): Boolean {
+    /** Rope-fed + streamline-stabilized extend; returns true when a point joined the stroke. */
+    fun extendStrokeAtScreen(
+        screenX: Float,
+        screenY: Float,
+        pressure01: Float,
+        tiltRad: Float = 0f,
+        azimuthRad: Float = 0f,
+        velocityPxPerSec: Float = 0f,
+    ): Boolean {
+        var sx = screenX
+        var sy = screenY
+        val sl = currentBrush.streamline.coerceIn(0f, 0.92f)
+        if (sl > 0.01f && streamlineInit) {
+            val alpha = (1f - sl * 0.85f).coerceIn(0.08f, 1f)
+            streamlineX += (sx - streamlineX) * alpha
+            streamlineY += (sy - streamlineY) * alpha
+            sx = streamlineX
+            sy = streamlineY
+        }
         if (!lazyActive) {
             return extendStroke(
-                camera.screenToLocalX(screenX), camera.screenToLocalY(screenY), pressure01)
+                camera.screenToLocalX(sx), camera.screenToLocalY(sy), pressure01, tiltRad, azimuthRad, velocityPxPerSec)
         }
-        val b = lazyBrush.feed(screenX, screenY)
-        return extendStroke(camera.screenToLocalX(b[0]), camera.screenToLocalY(b[1]), pressure01)
+        val b = lazyBrush.feed(sx, sy)
+        return extendStroke(camera.screenToLocalX(b[0]), camera.screenToLocalY(b[1]), pressure01, tiltRad, azimuthRad, velocityPxPerSec)
     }
 
     /**
-     * Ends the stroke; when the stabilizer was active, the committed
-     * points are REPLACED by their midpoint-quad-smoothed versions and
-     * the stroke is flagged with the taper fraction so the renderer tapers
-     * its ends (both are features of the lazy brush; eraser/select are
-     * untouched — they act on geometry only).
+     * Ends the stroke; applies lazy-brush smoothing and/or Predictive Stroke
+     * (levels 1-5) non-destructively at lift time, preserving world-space precision.
      */
     fun endStrokeLazy(): StrokeData? {
         val stroke = inProgress ?: return null
+        streamlineInit = false
         if (lazyActive && stroke.points.size >= 2) {
             val smoothed = LazyBrush.smoothPoints(stroke.points.toList())
             if (smoothed.size >= 2) {
                 stroke.setPoints(smoothed)
-                stroke.taper = LazyBrush.TAPER_FRACTION
+                stroke.taper = maxOf(stroke.taper, LazyBrush.TAPER_FRACTION)
+            }
+        }
+        if (predictiveStrokeLevel > 0 && stroke.points.size >= 4) {
+            val res = PredictiveStrokeEngine.finalizeStroke(stroke.points.toList(), predictiveStrokeLevel)
+            if (res.points.size >= 2) {
+                stroke.setPoints(res.points)
             }
         }
         lazyBrush.end()

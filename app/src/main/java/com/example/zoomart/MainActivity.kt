@@ -28,15 +28,25 @@ import com.example.zoomart.export.MediaSaver
 import java.io.File
 import com.example.zoomart.export.PngExporter
 import com.example.zoomart.export.ZoomVideoExporter
+import com.example.zoomart.model.BrushCategory
+import com.example.zoomart.model.BrushLibraryCatalog
+import com.example.zoomart.model.BrushPreset
+import com.example.zoomart.model.BrushPresets
 import com.example.zoomart.model.CrashGuard
 import com.example.zoomart.model.DocumentCodec
+import com.example.zoomart.model.DrawingViewModel
+import com.example.zoomart.model.GuideMode
+import com.example.zoomart.model.PresetToolMode
 import com.example.zoomart.ui.BlendPanel
 import com.example.zoomart.ui.BrushPanel
-import com.example.zoomart.model.BrushPresets
+import com.example.zoomart.ui.BrushPuckView
+import com.example.zoomart.ui.BrushStudioModal
 import com.example.zoomart.ui.ColorPickerDialog
 import com.example.zoomart.ui.ColorWheelView
 import com.example.zoomart.ui.ImagePanel
+import com.example.zoomart.ui.LagoonMenuView
 import com.example.zoomart.ui.LayersPanel
+import com.example.zoomart.ui.LeftBrushPaletteView
 import com.example.zoomart.ui.PinsPanel
 import com.example.zoomart.ui.ShapesPanel
 import com.example.zoomart.ui.ZoomableCanvasView
@@ -46,6 +56,7 @@ import com.example.zoomart.ui.glass.FloatingPanel
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.OverlayLayer
 import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 import java.io.FileOutputStream
 import kotlin.math.max
 
@@ -75,6 +86,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var shapesPanel: ShapesPanel
     private lateinit var blendPanel: BlendPanel
     private lateinit var imagePanel: ImagePanel
+    internal lateinit var lagoonMenu: LagoonMenuView
+        private set
+    internal lateinit var brushPuck: BrushPuckView
+        private set
+    internal lateinit var leftBrushPalette: LeftBrushPaletteView
+        private set
+    internal lateinit var brushStudioModal: BrushStudioModal
+        private set
+    private val customPresets = ArrayList<BrushPreset>()
+    private var lastNonEraserPreset: BrushPreset = BrushLibraryCatalog.builtInPresets.first()
+    private var preEraserSpec: com.example.zoomart.model.BrushSpec? = null
     /** v0.7.0: the slim icon strip — every control is a 48dp line-icon
      *  chip; contentDescription keeps the legacy label words (a11y +
      *  dump-based tests keep matching). */
@@ -112,12 +134,21 @@ class MainActivity : AppCompatActivity() {
 
         canvasView = ZoomableCanvasView(this)
         val workspace=getSharedPreferences("workspace_ui",MODE_PRIVATE)
-        canvasView.viewModel.symmetry=com.example.zoomart.model.DrawingViewModel.Symmetry.values()[workspace.getInt("symmetry",0).coerceIn(0,3)]
+        val symValues = DrawingViewModel.Symmetry.entries
+        canvasView.viewModel.symmetry = symValues[workspace.getInt("symmetry", 0).coerceIn(0, symValues.lastIndex)]
+        canvasView.viewModel.radialSymmetryAxes = workspace.getInt("radial_axes", 6).coerceIn(2, 16)
+        canvasView.viewModel.predictiveStrokeLevel = workspace.getInt("predictive_level", 0).coerceIn(0, 5)
         val smoothing=workspace.getInt("stabilizer",0).coerceIn(0,3)
         canvasView.viewModel.lazyEnabled=smoothing>0
         canvasView.viewModel.lazyBrush.mode=com.example.zoomart.model.LazyBrush.Mode.values()[
             workspace.getInt("stabilizer_mode",(smoothing-1).coerceAtLeast(0)).coerceIn(0,2)]
         canvasView.viewModel.lazyBrush.radiusScreen=workspace.getFloat("stabilizer_radius",60f).coerceIn(0f,200f)
+
+        // Load saved Custom Brush Studio presets
+        AppSettings.getCustomBrushPresetsJson(this)?.let { raw ->
+            customPresets.clear()
+            customPresets.addAll(BrushPreset.listFromJson(raw))
+        }
         brushPanel = BrushPanel(
             this,
             // v0.7.0: selecting a preset resets erase (smart switch back to draw).
@@ -176,17 +207,25 @@ class MainActivity : AppCompatActivity() {
         // icons.jpg language — docs/UI_STYLE_SPEC.md section 3) plus the
         // six floating panels behind it. The color swatch rides the strip.
         buildToolStrip(snapshotter)
+        buildHybridStudioHud()
 
         updateSwatch()
+        syncBrushPuck()
         overlay.autoHideEnabled = AppSettings.getAutoHide(this)
 
-        canvasView.onStylusContact = { shellOf.values.forEach { it.dismissImmediately() } }
+        canvasView.onStylusContact = {
+            shellOf.values.forEach { it.dismissImmediately() }
+            if (::leftBrushPalette.isInitialized && leftBrushPalette.drawerOpen) {
+                leftBrushPalette.setDrawerOpen(false)
+            }
+        }
         canvasView.onStateChanged = { refreshToolbar() }
         canvasView.onEyedrop = { color ->
             canvasView.viewModel.currentBrush =
                 canvasView.viewModel.currentBrush.copy(color = color)
             brushPanel.syncFrom(canvasView.viewModel.currentBrush)
             updateSwatch()
+            syncBrushPuck()
         }
         // U-overhaul: stylus strokes / pinches drive the auto-hide pipeline.
         canvasView.onCanvasActivityChanged = { active -> overlay.onCanvasActivity(active) }
@@ -214,6 +253,7 @@ class MainActivity : AppCompatActivity() {
         // The brush panel reflects that spec (dash/angle/scatter fields
         // included) before the user touches a slider.
         brushPanel.syncFrom(canvasView.viewModel.currentBrush)
+        syncBrushPuck()
 
         val projectPath = if (savedInstanceState == null) intent.getStringExtra("zoomart.project") else null
         if (projectPath != null) {
@@ -276,6 +316,12 @@ class MainActivity : AppCompatActivity() {
         stripChip(row, R.drawable.ic_select, "Select") { toggleSelect() }
         stripChip(row, R.drawable.ic_shapes, "Shapes") { toggleShapesTool() }
         stripChip(row, R.drawable.ic_blend, "Blend") { toggleBlendTool() }
+        stripChip(row, R.drawable.ic_blend, "Fill") { toggleFillTool() }
+        stripChip(row, R.drawable.ic_shapes, "Guides") { showGuidesDialog() }
+        stripChip(row, R.drawable.ic_flip, "Symmetry") { showSymmetryDialog() }
+        stripChip(row, R.drawable.ic_lazy, "Predictive") { showPredictiveStrokeDialog() }
+        stripChip(row, R.drawable.ic_brush, "Brush Studio") { openBrushStudioForActive() }
+        stripChip(row, R.drawable.ic_import, "Text") { showAddTextDialog() }
         addGap()
         // ----- color + stabilizer -----
         val swatchFrame = FrameLayout(this).apply {
@@ -344,7 +390,7 @@ class MainActivity : AppCompatActivity() {
         stripChip(row, R.drawable.ic_demo, "Demo") { canvasView.runDemo() }
 
         stripChip(row, R.drawable.ic_lazy, getString(R.string.drawing_aids)) { showDrawingAids() }
-        val secondary = listOf(getString(R.string.drawing_aids), "Pick", "Shapes", "Blend", "Lazy", "Image", "Pins", "Import", "Clear", "Zoom out", "Zoom in", "PNG", "Video", "Demo")
+        val secondary = listOf(getString(R.string.drawing_aids), "Pick", "Shapes", "Blend", "Lazy", "Image", "Pins", "Import", "Text", "Clear", "Zoom out", "Zoom in", "PNG", "Video", "Demo")
         secondary.forEach { (stripChips[it]?.parent as? View)?.visibility = View.GONE }
         stripChip(row, R.drawable.ic_more, getString(R.string.more_tools)) {
             val actions = secondary.mapNotNull { stripChips[it] }
@@ -378,8 +424,9 @@ class MainActivity : AppCompatActivity() {
         dockContent.addView(toggle,LinearLayout.LayoutParams(-2,-2))
         dockContent.addView(scroll,LinearLayout.LayoutParams(-2,if(vertical) (resources.displayMetrics.heightPixels*0.62f).toInt() else -2))
         dock.setContent(dockContent)
+        // Sketchbook Tablet hybrid: center-aligned minimalist top pill toolbar
         overlay.setDock(dock, if (vertical) Gravity.START or Gravity.CENTER_VERTICAL
-            else Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            else Gravity.TOP or Gravity.CENTER_HORIZONTAL)
 
         // ----- the six panel shells: drag + persist + auto-hide unchanged -----
         panelShell("BrushPanel", brushPanel, Gravity.BOTTOM or Gravity.START,
@@ -395,6 +442,612 @@ class MainActivity : AppCompatActivity() {
         panelShell("PinsPanel", pinsPanel, Gravity.TOP or Gravity.END,
             snapshotter = snapshotter)
         updateStripStates()
+    }
+
+    /**
+     * Installs the Sketchbook Pro + Tablet hybrid spatial HUD inside [overlay]:
+     *  - Left Floating Brush Palette & Categorized Brush Library Drawer
+     *  - Bottom-Left (or mirrored bottom-right) Corner Lagoon Marking Menu
+     *  - Draggable Floating Dual-Ring Brush Puck (Size / Opacity / Color Puck)
+     *  - Custom Brush Studio Modal (centered dark-glass editor)
+     */
+    private fun buildHybridStudioHud() {
+        val d = resources.displayMetrics.density
+
+        // 1. Left Floating Brush Palette + Expandable Library Drawer
+        leftBrushPalette = LeftBrushPaletteView(
+            context = this,
+            onSelectPreset = { preset -> applyCatalogPreset(preset) },
+            onOpenBrushStudio = { preset -> openBrushStudio(preset) },
+            onOpenColorPicker = { showColorPicker() },
+            onToggleColorlessBlender = { active ->
+                canvasView.viewModel.colorlessBlender = active
+                if (active) {
+                    canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
+                    canvasView.viewModel.smudgeStrength = 0.55f
+                    canvasView.viewModel.smudgeSoftness = 0.72f
+                    toast("Colorless blender ON")
+                } else {
+                    canvasView.tool = ZoomableCanvasView.Tool.DRAW
+                    toast("Colorless blender OFF")
+                }
+                updateStripStates()
+            },
+        ).apply {
+            customPresets = this@MainActivity.customPresets.toList()
+            activePresetId = canvasView.viewModel.activePresetId
+        }
+        val leftLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.START or Gravity.CENTER_VERTICAL,
+        ).apply {
+            leftMargin = (10 * d).toInt()
+        }
+        overlay.addHudWidget(leftBrushPalette, leftLp, keepVisibleOnUiHide = false)
+
+        // 2. Floating Dual-Ring Brush Puck
+        brushPuck = BrushPuckView(
+            context = this,
+            onSizeChanged = { newSize ->
+                val vm = canvasView.viewModel
+                if (canvasView.effectiveTool == ZoomableCanvasView.Tool.ERASE) {
+                    vm.eraserRadiusWorld = newSize
+                } else {
+                    vm.currentBrush = vm.currentBrush.copy(baseWidthWorld = newSize)
+                    brushPanel.syncFrom(vm.currentBrush)
+                }
+                canvasView.requestSceneRepaint()
+            },
+            onOpacityChanged = { newOp ->
+                val vm = canvasView.viewModel
+                vm.currentBrush = vm.currentBrush.copy(opacity = newOp)
+                brushPanel.syncFrom(vm.currentBrush)
+                canvasView.requestSceneRepaint()
+            },
+            onColorChanged = { newColor ->
+                val vm = canvasView.viewModel
+                vm.currentBrush = vm.currentBrush.copy(color = newColor)
+                brushPanel.syncFrom(vm.currentBrush)
+                updateSwatch()
+            },
+            onToggleEraser = { togglePuckEraser() },
+            onScrubStateChanged = { active, sizePx, opacity, color, label ->
+                canvasView.setPuckPreview(active, sizePx, opacity, color, label)
+            },
+        )
+        brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
+        val puckLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.START,
+        ).apply {
+            leftMargin = (132 * d).toInt()
+            bottomMargin = (44 * d).toInt()
+        }
+        overlay.addHudWidget(brushPuck, puckLp, keepVisibleOnUiHide = false)
+
+        // 3. Bottom-Left (or mirrored bottom-right) Corner Lagoon Marking Menu
+        val mirrored = AppSettings.getLagoonMirrored(this)
+        lagoonMenu = LagoonMenuView(
+            context = this,
+            onWedgeTap = { wedge -> handleLagoonWedge(wedge, flick = false) },
+            onWedgeFlick = { wedge -> handleLagoonWedge(wedge, flick = true) },
+        ).apply {
+            this.mirrored = mirrored
+        }
+        val lagoonLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or (if (mirrored) Gravity.END else Gravity.START),
+        )
+        overlay.addHudWidget(lagoonMenu, lagoonLp, keepVisibleOnUiHide = true)
+
+        // 4. Custom Brush Studio Modal (opens centered on demand)
+        brushStudioModal = BrushStudioModal(
+            context = this,
+            onSpecLiveChanged = { updatedSpec ->
+                canvasView.viewModel.currentBrush = updatedSpec
+                brushPanel.syncFrom(updatedSpec)
+                updateSwatch()
+                syncBrushPuck()
+            },
+            onSaveCustomPreset = { saved ->
+                customPresets.removeAll { it.id == saved.id }
+                customPresets.add(saved)
+                AppSettings.putCustomBrushPresetsJson(this, BrushPreset.listToJson(customPresets))
+                leftBrushPalette.customPresets = customPresets.toList()
+                leftBrushPalette.activePresetId = saved.id
+                canvasView.viewModel.activePresetId = saved.id
+            },
+            onImportPreset = { imported ->
+                customPresets.removeAll { it.id == imported.id }
+                customPresets.add(imported)
+                AppSettings.putCustomBrushPresetsJson(this, BrushPreset.listToJson(customPresets))
+                leftBrushPalette.customPresets = customPresets.toList()
+                applyCatalogPreset(imported)
+            },
+            onDismissRequested = { refreshToolbar() },
+        )
+        overlay.addHudWidget(
+            brushStudioModal,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+            keepVisibleOnUiHide = false,
+        )
+    }
+
+    private fun applyCatalogPreset(preset: BrushPreset) {
+        val vm = canvasView.viewModel
+        val preservedColor = vm.currentBrush.color
+        val spec = if (preset.toolMode == PresetToolMode.ERASE) {
+            preset.spec.copy(erase = true)
+        } else {
+            preset.spec.copy(color = preservedColor, erase = false)
+        }
+        vm.activePresetId = preset.id
+        leftBrushPalette.activePresetId = preset.id
+        leftBrushPalette.colorlessBlenderActive = false
+        vm.colorlessBlender = false
+
+        when (preset.toolMode) {
+            PresetToolMode.DRAW -> {
+                lastNonEraserPreset = preset
+                preEraserSpec = null
+                vm.currentBrush = spec
+                canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            }
+            PresetToolMode.ERASE -> {
+                vm.currentBrush = spec
+                vm.eraserRadiusWorld = spec.baseWidthWorld
+                canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            }
+            PresetToolMode.SMUDGE, PresetToolMode.BLUR, PresetToolMode.SHARPEN -> {
+                lastNonEraserPreset = preset
+                vm.smudgeSizeScreen = spec.baseWidthWorld.coerceIn(10f, 160f)
+                vm.smudgeStrength = spec.wetMix.coerceIn(0.15f, 0.95f)
+                vm.smudgeSoftness = (1f - spec.hardness).coerceIn(0.05f, 1f)
+                canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
+            }
+        }
+        brushPanel.syncFrom(vm.currentBrush)
+        updateSwatch()
+        syncBrushPuck()
+        updateStripStates()
+    }
+
+    private fun togglePuckEraser() {
+        val vm = canvasView.viewModel
+        if (vm.eraseOnCurrentBrush) {
+            preEraserSpec?.let { vm.currentBrush = it } ?: run { vm.eraseOnCurrentBrush = false }
+            preEraserSpec = null
+            canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            toast("Switched back to ${lastNonEraserPreset.name}")
+        } else {
+            preEraserSpec = vm.currentBrush
+            val eraser = BrushLibraryCatalog.correspondingEraserFor(lastNonEraserPreset)
+            vm.currentBrush = vm.currentBrush.copy(erase = true)
+            vm.eraserRadiusWorld = eraser.spec.baseWidthWorld
+            canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            toast("Switched to ${eraser.name}")
+        }
+        syncBrushPuck()
+        updateStripStates()
+    }
+
+    private fun syncBrushPuck() {
+        if (!::brushPuck.isInitialized) return
+        val vm = canvasView.viewModel
+        brushPuck.brushSizePx = if (vm.eraseOnCurrentBrush) vm.eraserRadiusWorld else vm.currentBrush.baseWidthWorld
+        brushPuck.brushOpacity = vm.currentBrush.opacity
+        brushPuck.activeColor = vm.currentBrush.color
+        brushPuck.isEraserToggled = vm.eraseOnCurrentBrush
+    }
+
+    private fun openBrushStudioForActive() {
+        val active = BrushLibraryCatalog.byId(canvasView.viewModel.activePresetId, customPresets)
+        openBrushStudio(active)
+    }
+
+    private fun openBrushStudio(preset: BrushPreset?) {
+        shellOf.values.forEach { it.dismissImmediately() }
+        brushStudioModal.openFor(preset, canvasView.viewModel.currentBrush)
+    }
+
+    private fun handleLagoonWedge(wedge: LagoonMenuView.Wedge, flick: Boolean) {
+        when (wedge) {
+            LagoonMenuView.Wedge.FILE_CANVAS -> {
+                if (flick) {
+                    saveSession(quiet = false)
+                } else {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("File / Canvas")
+                        .setItems(arrayOf(
+                            "New Canvas",
+                            "Save Session",
+                            "Export PNG (Current View)",
+                            "Export PNG (Entire Drawing)",
+                            "Export Zoom Video",
+                            "Project Library",
+                            "Settings (Lagoon & Puck)",
+                        )) { _, which ->
+                            when (which) {
+                                0 -> confirmClearLayer()
+                                1 -> saveSession(quiet = false)
+                                2 -> previewPng(entireDrawing = false)
+                                3 -> previewPng(entireDrawing = true)
+                                4 -> exportVideo()
+                                5 -> startActivity(android.content.Intent(this, ProjectLibraryActivity::class.java))
+                                6 -> startActivity(android.content.Intent(this, SettingsActivity::class.java))
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
+            LagoonMenuView.Wedge.EDIT_TRANSFORM -> {
+                if (flick) {
+                    canvasView.viewModel.undo()
+                    canvasView.requestSceneRepaint()
+                    refreshToolbar()
+                } else {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Edit / Transform")
+                        .setItems(arrayOf(
+                            "Undo",
+                            "Redo",
+                            "Selection Mode (Marquee / Lasso / Magic Wand)",
+                            "Transform / Move Selection",
+                            "Flip Selection Horizontally",
+                            "Rotate Selection +15°",
+                            "Clear Active Layer",
+                        )) { _, which ->
+                            when (which) {
+                                0 -> { canvasView.viewModel.undo(); canvasView.requestSceneRepaint(); refreshToolbar() }
+                                1 -> { canvasView.viewModel.redo(); canvasView.requestSceneRepaint(); refreshToolbar() }
+                                2 -> showSelectionModeDialog()
+                                3 -> toggleSelect()
+                                4 -> withSelection { it.flip(true) }
+                                5 -> withSelection { it.rotate(15f) }
+                                6 -> confirmClearLayer()
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
+            LagoonMenuView.Wedge.BRUSH_COLOR -> {
+                if (flick) {
+                    openBrushStudioForActive()
+                } else {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Brush & Color")
+                        .setItems(arrayOf(
+                            "Toggle Brush Library Drawer",
+                            "Open Custom Brush Studio",
+                            "Color Editor",
+                            "Eyedropper",
+                            "Toggle Brush / Color Puck Mode",
+                        )) { _, which ->
+                            when (which) {
+                                0 -> leftBrushPalette.toggleDrawer()
+                                1 -> openBrushStudioForActive()
+                                2 -> showColorPicker()
+                                3 -> togglePick()
+                                4 -> {
+                                    brushPuck.visibility = View.VISIBLE
+                                    brushPuck.mode = if (brushPuck.mode == BrushPuckView.PuckMode.BRUSH)
+                                        BrushPuckView.PuckMode.COLOR else BrushPuckView.PuckMode.BRUSH
+                                }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
+            LagoonMenuView.Wedge.TOOLS_GUIDES -> {
+                if (flick) {
+                    showSymmetryDialog()
+                } else {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Tools & Guides")
+                        .setItems(arrayOf(
+                            "Guides (Ruler, Ellipse, French Curve, Perspective)",
+                            "Dynamic Symmetry (incl. Radial 2–16)",
+                            "Predictive Stroke (Levels 1–5)",
+                            "Flood Fill Options (Solid / Gradients)",
+                            "Shapes Tool",
+                        )) { _, which ->
+                            when (which) {
+                                0 -> showGuidesDialog()
+                                1 -> showSymmetryDialog()
+                                2 -> showPredictiveStrokeDialog()
+                                3 -> showFloodFillDialog()
+                                4 -> toggleShapesTool()
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
+            LagoonMenuView.Wedge.VIEW_NAV -> {
+                if (flick) {
+                    canvasView.resetZoom()
+                    toast("Reset to 1.0x root view")
+                } else {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("View / Navigation")
+                        .setItems(arrayOf(
+                            "Reset Infinite Zoom (1.0x)",
+                            "Fit Artwork to Screen",
+                            "Toggle Fullscreen UI",
+                            "Zoom In (2x)",
+                            "Zoom Out (0.5x)",
+                            "Pins / Bookmarks",
+                        )) { _, which ->
+                            when (which) {
+                                0 -> { canvasView.resetZoom(); toast("Reset to 1.0x root view") }
+                                1 -> { canvasView.fitToScreen(); toast("Fitted to screen") }
+                                2 -> toggleAllUiPalettes()
+                                3 -> canvasView.zoomBy(2f)
+                                4 -> canvasView.zoomBy(0.5f)
+                                5 -> { togglePanel(pinsPanel); pinsPanel.refresh() }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
+            LagoonMenuView.Wedge.UI_TOGGLE -> toggleAllUiPalettes()
+        }
+    }
+
+    internal fun toggleAllUiPalettes() {
+        val nextHidden = !overlay.allPalettesHidden
+        overlay.setAllPalettesHidden(nextHidden)
+        lagoonMenu.uiHiddenState = nextHidden
+        toast(if (nextHidden) "Fullscreen UI — tap Lagoon corner to restore" else "Floating palettes restored")
+    }
+
+    private fun toggleFillTool() {
+        if (canvasView.tool == ZoomableCanvasView.Tool.FILL) {
+            showFloodFillDialog()
+        } else {
+            canvasView.tool = ZoomableCanvasView.Tool.FILL
+            toast("Flood Fill ON (${canvasView.viewModel.fillMode.name.lowercase().replace('_', ' ')}) — tap Fill again for options")
+            updateStripStates()
+        }
+    }
+
+    private fun showFloodFillDialog() {
+        val vm = canvasView.viewModel
+        val d = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (16 * d).toInt()
+            setPadding(p, p, p, p)
+        }
+        val modes = DrawingViewModel.FillMode.entries
+        val modeLabels = arrayOf("Solid Fill", "Linear Gradient", "Radial Gradient")
+        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val modeBtns = ArrayList<android.widget.Button>()
+        fun syncModeBtns() {
+            modeBtns.forEachIndexed { idx, btn ->
+                btn.background = StudioOverlayTokens.chipBackground(d, vm.fillMode == modes[idx], cornerDp = 8f)
+                btn.setTextColor(if (vm.fillMode == modes[idx]) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY)
+            }
+        }
+        modes.forEachIndexed { idx, m ->
+            val b = android.widget.Button(this).apply {
+                text = modeLabels[idx]
+                textSize = 11f
+                isAllCaps = false
+                setOnClickListener {
+                    vm.fillMode = m
+                    canvasView.tool = ZoomableCanvasView.Tool.FILL
+                    syncModeBtns()
+                }
+            }
+            modeBtns.add(b)
+            modeRow.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = (4 * d).toInt()
+            })
+        }
+        syncModeBtns()
+        container.addView(modeRow)
+
+        val tolLabel = TextView(this).apply {
+            text = "Tolerance: ${vm.fillTolerance}"
+            setPadding(0, (12 * d).toInt(), 0, (4 * d).toInt())
+        }
+        val tolSeek = android.widget.SeekBar(this).apply {
+            max = 180
+            progress = vm.fillTolerance.coerceIn(0, 180)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                    vm.fillTolerance = progress
+                    tolLabel.text = "Tolerance: $progress"
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        }
+        container.addView(tolLabel)
+        container.addView(tolSeek)
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Flood Fill")
+            .setView(container)
+            .setPositiveButton("Use Fill") { _, _ ->
+                canvasView.tool = ZoomableCanvasView.Tool.FILL
+                updateStripStates()
+            }
+            .setNeutralButton("Exit Fill") { _, _ ->
+                canvasView.tool = ZoomableCanvasView.Tool.DRAW
+                updateStripStates()
+            }
+            .show()
+    }
+
+    private fun showGuidesDialog() {
+        val g = canvasView.viewModel.guideState
+        val items = arrayOf(
+            "Off",
+            "Straight Ruler",
+            "Ellipse Guide",
+            "French Curve (Cycle Curve)",
+            "Perspective Grid",
+            "Rotate Guide +15°",
+            "Center Guide in View",
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Guides & Assists (Active: ${g.mode.displayName})")
+            .setItems(items) { _, which ->
+                g.ensureInitialized(canvasView.width.toFloat(), canvasView.height.toFloat())
+                when (which) {
+                    0 -> g.mode = GuideMode.NONE
+                    1 -> g.mode = GuideMode.STRAIGHT_RULER
+                    2 -> g.mode = GuideMode.ELLIPSE_GUIDE
+                    3 -> {
+                        if (g.mode == GuideMode.FRENCH_CURVE) g.frenchCurveVariant = (g.frenchCurveVariant + 1) % 3
+                        g.mode = GuideMode.FRENCH_CURVE
+                    }
+                    4 -> g.mode = GuideMode.PERSPECTIVE_GRID
+                    5 -> g.rotateBy(15f)
+                    6 -> {
+                        g.centerX = canvasView.width * 0.5f
+                        g.centerY = canvasView.height * 0.5f
+                        g.perspectiveHorizonY = canvasView.height * 0.45f
+                    }
+                }
+                canvasView.requestSceneRepaint()
+                updateStripStates()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showSymmetryDialog() {
+        val vm = canvasView.viewModel
+        val labels = arrayOf(
+            "Off",
+            "Vertical Mirror",
+            "Horizontal Mirror",
+            "4-Way Quadrant",
+            "Radial (4 Axes)",
+            "Radial (6 Axes)",
+            "Radial (8 Axes)",
+            "Radial (12 Axes)",
+            "Radial (16 Axes)",
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Dynamic Symmetry")
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> vm.symmetry = DrawingViewModel.Symmetry.OFF
+                    1 -> vm.symmetry = DrawingViewModel.Symmetry.VERTICAL
+                    2 -> vm.symmetry = DrawingViewModel.Symmetry.HORIZONTAL
+                    3 -> vm.symmetry = DrawingViewModel.Symmetry.FOUR_WAY
+                    4 -> { vm.symmetry = DrawingViewModel.Symmetry.RADIAL; vm.radialSymmetryAxes = 4 }
+                    5 -> { vm.symmetry = DrawingViewModel.Symmetry.RADIAL; vm.radialSymmetryAxes = 6 }
+                    6 -> { vm.symmetry = DrawingViewModel.Symmetry.RADIAL; vm.radialSymmetryAxes = 8 }
+                    7 -> { vm.symmetry = DrawingViewModel.Symmetry.RADIAL; vm.radialSymmetryAxes = 12 }
+                    8 -> { vm.symmetry = DrawingViewModel.Symmetry.RADIAL; vm.radialSymmetryAxes = 16 }
+                }
+                getSharedPreferences("workspace_ui", MODE_PRIVATE).edit()
+                    .putInt("symmetry", vm.symmetry.ordinal)
+                    .putInt("radial_axes", vm.radialSymmetryAxes)
+                    .apply()
+                canvasView.requestSceneRepaint()
+                updateStripStates()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showPredictiveStrokeDialog() {
+        val vm = canvasView.viewModel
+        val labels = arrayOf(
+            "Off",
+            "Level 1 — Gentle Smoothing",
+            "Level 2 — Smooth + Line/Circle",
+            "Level 3 — Balanced Shapes & Arcs",
+            "Level 4 — Strong Geometric Assist",
+            "Level 5 — Maximum Shape Snap",
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Predictive Stroke (Level ${vm.predictiveStrokeLevel})")
+            .setSingleChoiceItems(labels, vm.predictiveStrokeLevel) { dialog, which ->
+                vm.predictiveStrokeLevel = which
+                getSharedPreferences("workspace_ui", MODE_PRIVATE).edit()
+                    .putInt("predictive_level", which)
+                    .apply()
+                updateStripStates()
+                toast(if (which == 0) "Predictive Stroke OFF" else "Predictive Stroke Level $which")
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showSelectionModeDialog() {
+        val vm = canvasView.viewModel
+        val modes = DrawingViewModel.SelectionMode.entries
+        val labels = arrayOf("Marquee Rectangle", "Freehand Lasso", "Magic Wand (Color Tolerance)")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Selection Tool")
+            .setSingleChoiceItems(labels, vm.selectionMode.ordinal) { dialog, which ->
+                vm.selectionMode = modes[which]
+                canvasView.tool = ZoomableCanvasView.Tool.SELECT
+                updateStripStates()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAddTextDialog() {
+        val input = android.widget.EditText(this).apply {
+            hint = "Enter text to place on canvas"
+            setSingleLine()
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Add Text")
+            .setView(input)
+            .setPositiveButton("Place") { _, _ ->
+                val txt = input.text.toString().trim()
+                if (txt.isEmpty()) return@setPositiveButton
+                placeTextBitmapOnNewLayer(txt)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun placeTextBitmapOnNewLayer(text: String) {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = canvasView.viewModel.currentBrush.color
+            textSize = 96f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        }
+        val pad = 32f
+        val fm = paint.fontMetrics
+        val tw = (paint.measureText(text) + pad * 2f).toInt().coerceIn(64, 2048)
+        val th = (fm.descent - fm.ascent + pad * 2f).toInt().coerceIn(64, 512)
+        val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawText(text, pad, pad - fm.ascent, paint)
+        val dir = File(filesDir, "imports").apply { mkdirs() }
+        val file = File(dir, "text_${System.currentTimeMillis()}.png")
+        runCatching {
+            FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            canvasView.viewModel.importImageOnNewLayer("imports/${file.name}", tw.toFloat() / th.toFloat())
+            canvasView.requestSceneRepaint()
+            refreshToolbar()
+            toast("Placed text layer")
+        }.onFailure { toast("Could not place text: ${it.message}") }
+        bmp.recycle()
     }
 
     /** Wraps a panel view in a draggable FloatingPanel shell (shellOf
@@ -526,6 +1179,10 @@ class MainActivity : AppCompatActivity() {
             "Select" to (tool == ZoomableCanvasView.Tool.SELECT),
             "Shapes" to (tool == ZoomableCanvasView.Tool.SHAPE),
             "Blend" to (tool == ZoomableCanvasView.Tool.SMUDGE),
+            "Fill" to (tool == ZoomableCanvasView.Tool.FILL),
+            "Guides" to (vm.guideState.mode != GuideMode.NONE),
+            "Symmetry" to (vm.symmetry != DrawingViewModel.Symmetry.OFF),
+            "Predictive" to (vm.predictiveStrokeLevel > 0),
             "Lazy" to vm.lazyEnabled,
         )
         for ((desc, icon) in stripChips) {
@@ -724,13 +1381,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateSwatch() {
+        val activeColor = canvasView.viewModel.currentBrush.color
         if (::colorSwatch.isInitialized) {
             colorSwatch.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(canvasView.viewModel.currentBrush.color)
+                setColor(activeColor)
                 setStroke(maxOf(1, (resources.displayMetrics.density).toInt()),
                     GlassStyle.BORDER)
             }
+        }
+        if (::leftBrushPalette.isInitialized) {
+            leftBrushPalette.setActiveColor(activeColor)
         }
     }
 
@@ -1009,6 +1670,18 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         overlay.autoHideEnabled = AppSettings.getAutoHide(this)
         canvasView.fingerDrawingEnabled = AppSettings.getFingerDrawing(this)
+        if (::lagoonMenu.isInitialized) {
+            val mirrored = AppSettings.getLagoonMirrored(this)
+            lagoonMenu.mirrored = mirrored
+            val lp = lagoonMenu.layoutParams as? FrameLayout.LayoutParams
+            if (lp != null) {
+                lp.gravity = Gravity.BOTTOM or (if (mirrored) Gravity.END else Gravity.START)
+                lagoonMenu.layoutParams = lp
+            }
+        }
+        if (::brushPuck.isInitialized && !overlay.allPalettesHidden) {
+            brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
+        }
         scheduleAutosave()
     }
 

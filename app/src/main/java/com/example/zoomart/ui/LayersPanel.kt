@@ -2,8 +2,12 @@ package com.example.zoomart.ui
 
 import android.content.ClipData
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.view.DragEvent
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -18,6 +22,7 @@ import com.example.zoomart.model.LayerBlend
 import com.example.zoomart.model.LayerData
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 import kotlin.math.abs
 
 /**
@@ -49,6 +54,9 @@ class LayersPanel(
 
     private val listContainer = LinearLayout(context).apply { orientation = VERTICAL }
     private val chevron = Button(context)
+    private val headerBlendBtn = Button(context)
+    private val headerOpacityLabel = TextView(context)
+    private val headerOpacityTrack: ActiveOpacityTrackView
 
     /** P2.4: collapse state of the rows section. */
     var collapsed = false
@@ -67,7 +75,8 @@ class LayersPanel(
         val pad = (resources.displayMetrics.density * 10).toInt()
         setPadding(pad, pad, pad, pad)
 
-        // header: title + collapse/expand chevron
+        // header: title + 11-mode Blend dropdown + collapse/expand chevron
+        val d = resources.displayMetrics.density
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -77,6 +86,22 @@ class LayersPanel(
             textSize = 16f
             setTextColor(GlassStyle.TEXT_PRIMARY)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        headerBlendBtn.apply {
+            text = "Blend: Normal ▾"
+            textSize = 11.5f
+            isAllCaps = false
+            minWidth = 0; minimumWidth = 0
+            minHeight = (36 * d).toInt()
+            background = StudioOverlayTokens.chipBackground(d, false, cornerDp = 8f)
+            setTextColor(StudioOverlayTokens.ACCENT_AMBER)
+            setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
+            contentDescription = "Active layer blend mode"
+            setOnClickListener { showAllBlendModesPicker() }
+        }
+        Springs.attachPressFeedback(headerBlendBtn)
+        header.addView(headerBlendBtn, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            rightMargin = (6 * d).toInt()
+        })
         chevron.apply {
             textSize = 14f
             minWidth = 0
@@ -93,6 +118,42 @@ class LayersPanel(
         Springs.attachPressFeedback(chevron)
         header.addView(chevron, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // Header active-layer opacity bar (Sketchbook Tablet sleek glass track)
+        val activeOpRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (4 * d).toInt(), 0, (6 * d).toInt())
+        }
+        headerOpacityLabel.apply {
+            text = "Opacity 100%"
+            textSize = 11.5f
+            setTextColor(GlassStyle.TEXT_SECONDARY)
+        }
+        headerOpacityTrack = ActiveOpacityTrackView(
+            context = context,
+            onStart = { pendingOpacityStart = doc().activeLayer.opacity },
+            onScrub = { value01 ->
+                val active = doc().activeLayer
+                active.opacity = value01
+                headerOpacityLabel.text = "Opacity ${(value01 * 100f).toInt()}%"
+                view.requestSceneRepaint()
+            },
+            onEnd = {
+                val before = pendingOpacityStart
+                pendingOpacityStart = null
+                if (before != null) {
+                    doc().setLayerOpacity(doc().activeLayerIndex, doc().activeLayer.opacity, before)
+                }
+                refresh()
+                onChanged()
+            },
+        )
+        activeOpRow.addView(headerOpacityLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            rightMargin = (8 * d).toInt()
+        })
+        activeOpRow.addView(headerOpacityTrack, LayoutParams(0, (24 * d).toInt(), 1f))
+        addView(activeOpRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         addView(listContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -161,8 +222,26 @@ class LayersPanel(
             setOnClickListener { onClick(); Springs.pulse(this) }
         }
 
-    private fun blendLabel(blend: LayerBlend): String =
-        blend.name.lowercase().replaceFirstChar { it.uppercase() }
+    private fun blendLabel(blend: LayerBlend): String = blend.displayName
+
+    /** Opens a dialog exposing all 11 Sketchbook blend modes for the active layer. */
+    private fun showAllBlendModesPicker() {
+        val document = doc()
+        val idx = document.activeLayerIndex
+        val modes = LayerBlend.entries
+        val names = modes.map { it.displayName }.toTypedArray()
+        AlertDialog.Builder(context)
+            .setTitle("Blend Mode — ${document.activeLayer.name}")
+            .setSingleChoiceItems(names, document.activeLayer.blend.ordinal) { dialog, which ->
+                document.setLayerBlend(idx, modes[which])
+                refresh()
+                view.requestSceneRepaint()
+                onChanged()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 
     /** P2.4: tap-the-name rename dialog (blank input keeps the old name). */
     private fun showRenameDialog(index: Int, layer: LayerData) {
@@ -188,18 +267,25 @@ class LayersPanel(
 
     fun refresh() {
         syncChevron()
+        val document = doc()
+        val activeLayer = document.activeLayer
+        headerBlendBtn.text = "Blend: ${activeLayer.blend.displayName} ▾"
+        val activePct = (activeLayer.opacity * 100f).toInt().coerceIn(0, 100)
+        headerOpacityLabel.text = "Opacity $activePct%"
+        headerOpacityTrack.value01 = activeLayer.opacity
+
         listContainer.visibility = if (collapsed) GONE else VISIBLE
         listContainer.removeAllViews()
         if (collapsed) return
 
-        val document = doc()
+        val d = resources.displayMetrics.density
         document.layers.forEachIndexed { index, layer ->
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             if (index == document.activeLayerIndex) {
-                row.setBackgroundColor(0x152E66F6) // active sheet highlight
+                row.background = StudioOverlayTokens.studioCardBackground(d, active = true)
             }
 
             row.addView(RadioButton(context).apply {
@@ -212,6 +298,11 @@ class LayersPanel(
                 }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
+            // Miniature live layer preview thumbnail
+            row.addView(LayerThumbView(context, layer), LayoutParams((34 * d).toInt(), (34 * d).toInt()).apply {
+                rightMargin = (8 * d).toInt()
+            })
+
             // P5 gap: long-press on a row starts a drag reorder.
             row.setOnLongClickListener {
                 row.tag = index
@@ -221,11 +312,16 @@ class LayersPanel(
             }
 
             row.addView(TextView(context).apply {
-                text = (if (layer.locked) "\uD83D\uDD12 " else "") + layer.name +
+                val flags = buildString {
+                    if (layer.clippingMask) append("↳ ")
+                    if (layer.locked) append("\uD83D\uDD12 ")
+                    if (layer.alphaLock) append("α ")
+                }
+                text = flags + layer.name +
                     if (layer.strokes.isEmpty()) "" else " (" + layer.strokes.size + ")"
                 setTextColor(GlassStyle.TEXT_PRIMARY)
-                maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
-                minimumHeight=(48*resources.displayMetrics.density).toInt();gravity=Gravity.CENTER_VERTICAL
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                minimumHeight = (48 * resources.displayMetrics.density).toInt(); gravity = Gravity.CENTER_VERTICAL
                 contentDescription = "rename " + layer.name
                 setOnClickListener { showRenameDialog(index, layer) }
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -240,13 +336,29 @@ class LayersPanel(
                 }
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-            val actions=LinearLayout(context).apply { orientation=HORIZONTAL }
+            val actions = LinearLayout(context).apply { orientation = HORIZONTAL }
             actions.addView(compactButton(if (layer.locked) "Unlock" else "Lock") {
                 doc().setLayerLocked(index, !layer.locked)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+
+            actions.addView(compactButton(if (layer.alphaLock) "α On" else "α Lock") {
+                doc().setLayerAlphaLock(index, !layer.alphaLock)
+                refresh()
+                view.requestSceneRepaint()
+                onChanged()
+            }.apply { contentDescription = "Alpha lock ${layer.name}" },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+
+            actions.addView(compactButton(if (layer.clippingMask) "Clip On" else "Clip") {
+                doc().setLayerClippingMask(index, !layer.clippingMask)
+                refresh()
+                view.requestSceneRepaint()
+                onChanged()
+            }.apply { contentDescription = "Clipping mask ${layer.name}" },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
             actions.addView(compactButton("Dup") {
                 doc().duplicateLayer(index)
@@ -343,5 +455,156 @@ class LayersPanel(
             }
         }
         return bestLayer.coerceIn(0, listContainer.childCount / 2 - 1)
+    }
+
+    /** Lightweight miniature thumbnail preview for each layer row. */
+    private class LayerThumbView(
+        context: Context,
+        private val layer: LayerData,
+    ) : View(context) {
+        private val d = resources.displayMetrics.density
+        private val checkerA = Paint().apply { color = 0xFF232C40.toInt() }
+        private val checkerB = Paint().apply { color = 0xFF1A2233.toInt() }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f * d
+            color = StudioOverlayTokens.PANEL_BORDER
+        }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = 1.6f * d
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            val cell = (6 * d).coerceAtLeast(3f)
+            var y = 0f; var rowIdx = 0
+            while (y < h) {
+                var x = 0f; var colIdx = 0
+                while (x < w) {
+                    canvas.drawRect(x, y, (x + cell).coerceAtMost(w), (y + cell).coerceAtMost(h),
+                        if ((rowIdx + colIdx) % 2 == 0) checkerA else checkerB)
+                    x += cell; colIdx++
+                }
+                y += cell; rowIdx++
+            }
+
+            if (layer.strokes.isNotEmpty() || layer.shapes.isNotEmpty()) {
+                var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+                var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+                for (s in layer.strokes) {
+                    if (s.points.isEmpty()) continue
+                    minX = minOf(minX, s.minX); maxX = maxOf(maxX, s.maxX)
+                    minY = minOf(minY, s.minY); maxY = maxOf(maxY, s.maxY)
+                }
+                for (sh in layer.shapes) {
+                    val b = sh.bbox()
+                    minX = minOf(minX, b[0]); minY = minOf(minY, b[1])
+                    maxX = maxOf(maxX, b[2]); maxY = maxOf(maxY, b[3])
+                }
+                if (maxX > minX || maxY > minY) {
+                    val pad = 4f * d
+                    val spanX = (maxX - minX).coerceAtLeast(1f)
+                    val spanY = (maxY - minY).coerceAtLeast(1f)
+                    val sc = minOf((w - pad * 2) / spanX, (h - pad * 2) / spanY)
+                    val ox = (w - spanX * sc) * 0.5f - minX * sc
+                    val oy = (h - spanY * sc) * 0.5f - minY * sc
+                    for (s in layer.strokes.takeLast(24)) {
+                        if (s.points.size < 2) continue
+                        strokePaint.color = s.brush.color
+                        strokePaint.alpha = (s.brush.opacity * layer.opacity * 255f).toInt().coerceIn(40, 255)
+                        for (i in 1 until s.points.size) {
+                            canvas.drawLine(
+                                s.points[i - 1].x * sc + ox, s.points[i - 1].y * sc + oy,
+                                s.points[i].x * sc + ox, s.points[i].y * sc + oy,
+                                strokePaint,
+                            )
+                        }
+                    }
+                    for (sh in layer.shapes.takeLast(12)) {
+                        strokePaint.color = if (sh.fillOn) sh.fillColor else sh.outlineColor
+                        strokePaint.alpha = (layer.opacity * 255f).toInt().coerceIn(60, 255)
+                        canvas.drawRect(
+                            minOf(sh.x0, sh.x1) * sc + ox, minOf(sh.y0, sh.y1) * sc + oy,
+                            maxOf(sh.x0, sh.x1) * sc + ox, maxOf(sh.y0, sh.y1) * sc + oy,
+                            strokePaint,
+                        )
+                    }
+                }
+            }
+            canvas.drawRect(0.5f, 0.5f, w - 0.5f, h - 0.5f, borderPaint)
+        }
+    }
+
+    /** Sleek dark-glass active-layer opacity scrubber track in the Layers header. */
+    private class ActiveOpacityTrackView(
+        context: Context,
+        private val onStart: () -> Unit,
+        private val onScrub: (Float) -> Unit,
+        private val onEnd: () -> Unit,
+    ) : View(context) {
+        private val d = resources.displayMetrics.density
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = StudioOverlayTokens.PANEL_BORDER
+            style = Paint.Style.FILL
+        }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = StudioOverlayTokens.ACCENT_AMBER
+            style = Paint.Style.FILL
+        }
+        private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = StudioOverlayTokens.TEXT_PRIMARY
+            style = Paint.Style.FILL
+        }
+
+        var value01: Float = 1f
+            set(value) {
+                field = value.coerceIn(0f, 1f)
+                invalidate()
+            }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val pad = 7f * d
+            val cy = h * 0.5f
+            val r = 2.5f * d
+            val leftX = pad
+            val rightX = (w - pad).coerceAtLeast(leftX + 1f)
+            val thumbX = leftX + (rightX - leftX) * value01
+            canvas.drawRoundRect(leftX, cy - r, rightX, cy + r, r, r, trackPaint)
+            canvas.drawRoundRect(leftX, cy - r, thumbX, cy + r, r, r, fillPaint)
+            canvas.drawCircle(thumbX, cy, 6f * d, thumbPaint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val pad = 7f * d
+            val span = (width - pad * 2f).coerceAtLeast(1f)
+            val v = ((event.x - pad) / span).coerceIn(0f, 1f)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    onStart()
+                    value01 = v
+                    onScrub(v)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    value01 = v
+                    onScrub(v)
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    value01 = v
+                    onScrub(v)
+                    onEnd()
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return true
+                }
+            }
+            return false
+        }
     }
 }

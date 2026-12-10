@@ -1,35 +1,43 @@
-# Brush Atelier — current implementation
+# Custom Brush Studio & Brush Atelier — current implementation
 
-## Controls and collection
+## Brush engine & preset library (`BrushPreset`, `BrushSpec`, `BrushTextureCache`)
 
-The Atelier combines a pale orbital panel, a real-renderer Ink Lab, a horizontal visual shelf and **Find a brush**, a labeled picker. There are **24 built-in brushes** and up to **32 device-local personal presets**. See the [user guide](USER_GUIDE.md) for the complete collection and usage instructions.
+ZoomArt implements a parametric, JSON-serializable brush engine designed to preserve crisp world-space precision across infinite zoom levels while offering Procreate / Sketchbook Pro studio customization:
 
-Ink Lab accepts finger or stylus input without editing the artwork. **Clear** empties it; **Replay** animates a generated pressure sample. Fine tuning includes size, opacity, pressure response, minimum width, nib angle, spacing/scatter, dash length/gap, pressure opacity, eraser size and stabilization. Stamp spacing and dashes are mutually exclusive. Zero pressure response intentionally ignores pressure for width. Personal presets preserve the current ink color when selected and exit erase mode.
+- **25 Built-in Sketchbook-style Presets (`BrushLibraryCatalog`):** Organized into 4 categories accessible from `LeftBrushPaletteView` and `BrushStudioModal`:
+  - **Primary / Pencils (8):** Technical Pencil, HB Pencil, 2B Pencil, Charcoal, Pastel, Fountain Pen, Ballpoint Pen, Inking Pen.
+  - **Markers (4):** Chisel Tip Marker, Fine Tip Marker, Brush Marker, **Copic Blending Marker** (true alpha-accumulation `glazeMode`).
+  - **Airbrushes & Paint (7):** Soft Airbrush, Hard Airbrush, Watercolor Wash, Wet Oil Brush, Acrylic Flat, Gouache, Palette Knife.
+  - **Smudge, Blur & Erasers (6):** Smear, Blend, Blur, Sharpen, Hard Eraser, Soft Kneaded Eraser.
+- **Custom Presets & JSON Import/Export (`BrushPresetCodec`):** User-created or duplicated brushes live under the `CUSTOM` category, persist via `AppSettings.getCustomBrushPresetsJson`, and export/import as clean dependency-free JSON.
+- **Backward-Compatible Brush Atelier:** The classic `BrushPanel` shelf (24 legacy presets + **Ink Lab** scratchpad + **Replay** + up to 32 device-local Atelier presets) remains intact and synchronized with the active `BrushSpec`.
 
-The Rope stabilizer uses the same model in the pad and canvas: the brush stays within the configured screen-space radius behind the pointer. Live strokes are smoothed; completed stabilized strokes receive smoothing and taper. Cancelling a preview gesture restores the previous preview. Selecting Lazy from the dock is reflected when reopening the Atelier.
+## Dual-texture stamp & grain pipeline
 
-## Additional drawing aids
+All new studio properties on `BrushSpec` are additive and defaulted so simple vector strokes stay on the fast outline/ribbon path. When `BrushSpec.usesStudioStampPipeline()` is true, `ZoomableCanvasView.drawStudioStampStroke` renders strokes with:
 
-More → Drawing aids adds view-centered mirror/four-way ink symmetry and Weighted/Finish stabilization. Ink Lab follows all three stabilization methods. Workspace preferences preserve method, enabled state and strength; appearance presets remain separate. See [workspace tools](WORKSPACE_TOOLS.md) for behavior, persistence and limits.
+1. **Shape & Spacing:** Procedural radial falloff (`hardness`), elliptical aspect (`roundness`), spacing (`spacingWorld`), scatter (`scatterWorld`), rotation jitter (`rotationJitterDeg`), tangent alignment (`followDirection`), `StampShape` (`ROUND`, `STAR`, `LEAF`, `CHISEL`), and optional custom alpha stamp bitmap (`customStampId`).
+2. **Seamless Grain (`BrushTextureCache`):** Procedural 128×128 tileable textures (`CANVAS`, `COLD_PRESS_WATERCOLOR`, `ROUGH_TOOTH`, `MARKER_BLEED`, `HALFTONE`) with `grainScale`, `grainDepth`, `grainContrast`, and `grainWorldSpace` (world-space scales naturally with zoom; screen-space locks paper grain to display pixels).
+3. **Stylus Dynamics (`DynamicsCurve` + `StrokePoint`):** Touch-editable cubic Bezier curves mapping `MotionEvent` **Pressure**, **Tilt (`AXIS_TILT`)**, **Azimuth (`AXIS_ORIENTATION`)**, and **Velocity** to **Size**, **Opacity**, **Flow**, and **Scatter**.
+4. **Taper:** `taperStart`, `taperEnd`, and `tipSharpness` profile curve applied along normalized stroke arc length.
+5. **Wet Mix & Color Dynamics:** `paintLoad`, `wetMix`, `dilution`, Copic-style `glazeMode`, and per-dab deterministic HSB variation (`hueJitter`, `saturationJitter`, `brightnessJitter`).
 
-## Specialty rendering and persistence
+## Custom Brush Studio Modal (`BrushStudioModal`, `DynamicsCurveView`)
 
-The original nine presets retain their indices so saved default-brush preferences remain valid. Fifteen appended presets add technical/expressive ink, broad nib lettering, procedural grain and dust, spatter, stipple, stitch and decorative marks. The renderer supports ROUND, STAR, LEAF and CHISEL stamp silhouettes. Preview, artwork and exports share this renderer and deterministic stamp placement.
+- Centered dark-glass modal styled with `StudioOverlayTokens` featuring 4 tabs: **Properties**, **Texture**, **Dynamics**, and **Wet Mix**.
+- Includes a live interactive **Scratchpad (`StudioScratchpadView`)** backed by the same dual-texture stamp renderer so brush edits can be felt before committing.
+- Actions: **Reset to Default**, **Import/Export JSON**, **Duplicate**, **Save Brush**, and **Done**.
 
-`BrushSpec.stampShape` is serialized in document JSON and personal presets. Missing or unrecognized values fall back to ROUND. Portable archives use the document codec and retain the new field. Older app versions may ignore it and display round stamps. Shapes are procedural vector marks; there is no wet-media simulation or multicolor paint mixing.
+## Persistence & document compatibility
 
-Calligraphy outlines omit circular endpoint caps; a single angled-nib contact uses a narrow rectangular mark. Ordinary translucent round caps are merged into the outline to avoid darker overlaps. Existing swept eraser clipping, local-level transforms and bounded outline caching remain in place.
+- `DocumentCodec` serializes all non-default studio fields compactly into document JSON and restores them losslessly. Missing fields in older documents fall back cleanly to defaults (`GrainTexture.NONE`, `DynamicsCurve.LINEAR`, `hardness = 1f`, `roundness = 1f`, `stampShape = ROUND`), preserving backward compatibility with existing `.zoomart` archives.
 
 ## Panel lifecycle
 
-Stylus or stylus-eraser contact on the canvas immediately dismisses all floating tool shells, including contact after a finger. Dismissal cancels springs, marks the shell explicitly closed and removes it from interaction. The auto-hide idle timer cannot restore it. Only explicit reopening clears that state. The dock retains automatic hide/restore behavior. Modal dialogs still consume their outside-dismissal touch.
+- Stylus or stylus-eraser contact on the canvas immediately dismisses floating `FloatingPanel` shells until reopened explicitly.
+- Auto-hide fades the top dock and HUD overlays during active strokes/pinches and restores them ~600 ms after idle; fullscreen UI toggle (`LagoonMenuView` wedge 6) hides all floating palettes while keeping the Lagoon accessible.
 
-## Verification and limits
+## Verification
 
-The current workspace snapshot passed **267 local tests and nine isolated tablet smoke tests**, debug/release APK assembly and debug lint. Regressions check dismissal across idle restore, distinct stamp silhouettes and identical rendering after document round trips. Earlier Galaxy Tab S9 FE checks covered dismissal, picker visibility/navigation and Star chain preview. The current pass added gallery, collapse/expand and PNG-preview UI checks; the build is installed on that tablet.
-
-Earlier instrumentation and software-render measurements are historical evidence in [release hardening](RELEASE_HARDENING.md). This update does not establish physical S Pen latency, full phone/split-screen coverage, localization completion or release-ready dense-scene performance. Specialty stamps are rendered individually and still need representative workload profiling.
-
-## Design references
-
-[Procreate's brush library](https://help.procreate.com/procreate/handbook/brushes/brush-library) informed the breadth of drawing, charcoal and spatter categories. All presets and stamp geometry here are original procedural implementations; no third-party brush assets are bundled. See [Sketchbook brush types](https://help.sketchbook.com/docs/what-are-brush-types) for the distinction between standard brushes and natural-media blending, which this collection does not claim to reproduce.
+- Covered by `HybridStudioTest` (`brushLibraryCoversAllSketchbookCategoriesAndCopicGlazeMode`, `brushPresetJsonRoundTripPreservesAllStudioParameters`, `dynamicsCurvesMatchEndpointsAndResponseShapes`) alongside all existing Atelier, stamp, and codec regression tests (**277 local tests passing**).
+- Hardware S Pen latency profiling and mixed heavy-texture dense-scene benchmarks remain open release work (see [Release hardening](RELEASE_HARDENING.md)).

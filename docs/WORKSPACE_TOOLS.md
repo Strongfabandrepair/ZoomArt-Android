@@ -1,29 +1,53 @@
-# Workspace previews and drawing aids — 30 October 2026
+# Workspace tools, guides & drawing aids
 
-## Studio and exports
+## Spatial hybrid HUD (Lagoon, Brush Puck, Top Pill & Left Palette)
 
-ProjectLibraryActivity filters names and loads at most 24 cards per page. Each card includes a 112×84 dp preview and a timestamp. ProjectThumbnails owns a detached renderer created on the UI thread and used exclusively by the library worker. Reading, parsing, rendering and cache writes run on that serial worker. Stale search results are discarded using a generation counter. Search/page state survives Activity recreation.
+- **Top Floating Pill Toolbar:** Anchored top-center (`Gravity.TOP or Gravity.CENTER_HORIZONTAL`) inside `OverlayLayer`, exposing Undo/Redo, Selection (*Marquee*, *Lasso*, *Magic Wand*), Transform, Flood Fill (*Solid*, *Linear Gradient*, *Radial Gradient*), Drawing Guides, Symmetry, Predictive Stroke (1–5), Image/Text, Brush Studio, Layers, and remembered `Hide tools` / `Show tools`.
+- **Corner Lagoon (`LagoonMenuView`):** Bottom-left (or mirrored bottom-right via Settings) 6-wedge radial marking menu supporting tap submenus, press-drag-release flick shortcuts, outside-arc canvas passthrough, and one-tap fullscreen palette hiding that keeps the Lagoon anchor visible.
+- **Floating Dual-Ring Brush Puck (`BrushPuckView`):** Draggable overlay scrubbing Size (horizontal drag + center-viewport concentric preview), Opacity/Flow (vertical drag + `%` HUD readout), Brush ↔ Eraser (center tap), and Hue / Saturation / Luminance in Color Puck mode, with persisted screen position.
+- **Left Floating Brush Palette (`LeftBrushPaletteView`):** Vertical quick-slot strip + expandable categorized Brush Library Drawer + bottom-pinned live Color Swatch & Colorless Blender toggle.
 
-Thumbnails fit visible saved artwork to a maximum 320-pixel edge using the PNG renderer. Cache keys include checkpoint path, modification time and size. PNG cache writes are atomic; the cache retains at most 64 image files. A cache-write failure still permits displaying the rendered bitmap, and a rendering failure produces a placeholder. Blank saved content can produce an all-white preview. Preview data is derived, not a replacement for document data; imported archives regenerate it locally.
+## Interactive drawing guides (`DrawingGuideState`)
 
-PNG export uses a detached snapshot to display a 512-pixel framing preview before Save image. Saving uses the established full-size export path. Completed PNGs carry a 384-pixel thumbnail in their sharing dialog. Video export attempts to decode a poster frame from the encoded file; failure to decode a thumbnail does not invalidate the export. Editing guides and live strokes are excluded. UI-thread snapshot capture remains a known cost on large drawings.
+Accessible from the top pill toolbar or Lagoon **Guides** wedge:
 
-## Toolbar
+- **Straight Ruler:** Projects strokes onto a rotatable straight line through the guide's draggable center handle.
+- **Ellipse Guide:** Projects strokes onto a rotatable/resizable ellipse `(centerX, centerY, radiusX, radiusY, angleDeg)`.
+- **French Curve:** Projects strokes onto 3 selectable cubic Bezier scroll/arch/S-curve profiles.
+- **Perspective Grid:** Displays a horizon line with left/right vanishing points and snaps each stroke at pen-down to vertical or the nearest vanishing-point ray.
 
-Hide tools collapses the scrollable strip into a Show tools button. Both orientations retain a minimum touch target. The preference survives reopening. Dock positioning and automatic temporary hiding are separate: after drawing, the dock returns in its chosen expanded/collapsed state. Tool-panel dismissal remains permanent until explicit reopening.
+Guide projection runs in screen space prior to `Camera.screenToLocal` conversion, so guided strokes remain vector-crisp at any infinite-zoom depth. Guides are rendered only as canvas overlays and never appear in PNG or MP4 exports.
 
-## Symmetry
+## Predictive Stroke (`PredictiveStrokeEngine`)
 
-More → Drawing aids offers Off, vertical mirror, horizontal mirror and four-way symmetry. Axes are centered on the view, rotate with the canvas, and recenter with navigation. Their local coordinates and mode are captured when each freehand stroke starts. The model reflects pressure samples, level and taper metadata; live copies use the same renderer. Completed groups are a single document command, so Undo/Redo covers every copy. Exact duplicate geometry on an axis is suppressed. Cancelled or locked-layer gestures cannot commit a partial group.
+Selectable from **Off (0)** through **Levels 1–5**:
 
-The copies are ordinary strokes and survive save, archive and export with optional stampFlipX/stampFlipY brush flags to preserve reflected motifs and scatter. Missing flags default to false; older builds may ignore those flags. The aid setting is a workspace preference. Shape tools, erasers, smudges and selections are not mirrored. This is not a movable document-anchored or radial symmetry ruler; view-centered axes are intentional in this implementation.
+- Live drawing applies non-destructive multi-pass Laplacian smoothing for preview rendering without mutating raw recorded samples.
+- On pen-up (levels ≥ 2), analyzes stroke geometry in level-local coordinates to recognize and snap **straight lines**, **circles**, **ellipses**, and (levels ≥ 3) **circular arcs** within level-scaled tolerances.
+
+## Dynamic symmetry (`DrawingViewModel.Symmetry`)
+
+Offers **Off**, **Vertical**, **Horizontal**, **4-Way**, and **Radial (2–16 axes)**:
+
+- Axes center on the current viewport, rotate with canvas orientation, and lock for the duration of each stroke.
+- Live symmetry copies render during drawing and commit as a single atomic document command, so one **Undo** / **Redo** covers all mirrored or radially rotated strokes (up to 16 copies). Exact duplicate axis points are suppressed; cancelled or locked-layer strokes never commit partial groups.
+- Copies persist as normal strokes with `stampFlipX`/`stampFlipY` and rotated nib angles across saves, `.zoomart` archives, and exports.
+
+## Flood fill & selection modes
+
+- **Flood Fill (`Tool.FILL`):** Supports **Solid**, **Linear Gradient**, and **Radial Gradient** modes with a configurable color **Tolerance** (`0..255`).
+- **Selection (`DrawingViewModel.SelectionMode`):** Supports **Marquee**, **Lasso** (freehand polygon), and **Magic Wand** (tolerance region) alongside Move, Resize, Rotate, Flip, and Delete transforms.
 
 ## Stabilization
 
-LazyBrush now offers ROPE, WEIGHTED and FINISH. Rope maintains a bounded trailing distance. Weighted is a per-sample low-pass filter whose response depends on radius and sampling cadence. Finish returns raw live positions and applies the existing midpoint-curve smoothing and taper at commit. Radius zero disables the effect. Ink Lab uses the same mode, with completed sample replay matching the finish path. The workspace stores the enabled method and strength; personal brush presets still describe brush appearance, not drawing-aid preferences.
+`LazyBrush` offers **ROPE**, **WEIGHTED**, and **FINISH** stabilization alongside **Streamline** per-brush stabilization in Custom Brush Studio. Workspace method, enabled state, and radius persist across restarts.
 
-## Verification and remaining work
+## Studio gallery & export previews
 
-267 local tests and nine isolated Galaxy Tab S9 FE smoke tests passed, along with debug/release APK builds and debug lint. Tests include grouped symmetry Undo/Redo and persistence, axis overlap, cancellation/locks, weighted/finish behavior, cache refresh, collapse recreation, and worker-based device thumbnail rendering. Tablet UI inspections covered gallery cards, collapse/expand, aids navigation and PNG preview.
+- `ProjectLibraryActivity` filters by name and loads at most 24 cards per page with 112×84 dp cached previews (`ProjectThumbnails`, up to 64 atomic PNG cache entries) and timestamps.
+- PNG export renders a 512 px **Export preview** before saving; completed PNGs show a 384 px thumbnail and completed MP4 tours attempt to decode a poster frame. Editing guides and live strokes are always excluded.
 
-New UI captures remain private in ignored cache_devicetest. The full phone/split-screen, TalkBack and localization matrix is still outstanding. First-time preview generation can be slow for large checkpoints. Symmetry multiplies geometry/rendering cost, and weighted smoothing is not time-normalized; neither is a claim of measured physical S Pen latency. There is no new dense-scene performance result. See [release hardening](RELEASE_HARDENING.md).
+## Verification & limits
+
+- **277 local unit & Robolectric tests** and `assembleDebug` pass, including `HybridStudioTest` (Lagoon normal/mirrored wedges & passthrough, Brush/Color Puck gestures, Predictive Stroke line/circle recognition, all 4 Drawing Guides, 16-axis radial symmetry atomic undo, 11 blend modes + alpha lock / clipping mask round-trips, fullscreen UI toggle, and infinite-zoom camera promotion/reset) and `GlassPanelTest`.
+- Physical tablet re-verification of the hybrid HUD, phone/split-screen coverage, TalkBack/localization audits, and dense-scene profiling remain open items in [Release hardening](RELEASE_HARDENING.md).

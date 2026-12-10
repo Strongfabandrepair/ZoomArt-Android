@@ -8,7 +8,7 @@
   </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9336)-C7A1FF?style=flat-square&logo=android&logoColor=111929" alt="Android API 26-36" />
   <img src="https://img.shields.io/badge/Kotlin-JDK%2017-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin / JDK 17" />
-  <img src="https://img.shields.io/badge/Version-0.7.0%20(dev)-FFC38A?style=flat-square" alt="Version 0.7.0" />
+  <img src="https://img.shields.io/badge/Version-0.7.0%20(dev)-FFC38A?style=flat-square&logo=android&logoColor=111929" alt="Version 0.7.0" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-F4F1FA?style=flat-square" alt="MIT License" />
   </a>
@@ -18,7 +18,7 @@
 
 **A little mark. An endless world.**
 
-ZoomArt is an Android drawing studio for pressure-sensitive ink, layered artwork, and exploring detail across nested zoom levels. Its orbital visual identity connects the animated welcome screen, Brush Atelier, floating controls, and searchable project library.
+ZoomArt is an Android infinite-zoom drawing studio combining a **Sketchbook Tablet + Sketchbook Pro hybrid workspace** with a **Custom Brush Studio** and nested local zoom-coordinate rendering. Its orbital dark-glass visual identity unifies the animated welcome screen, corner **Lagoon** marking menu, draggable **Brush Puck**, vertical **Brush Palette**, floating **Layer Stack**, and searchable project library.
 
 > **Development Status:** Currently **0.7.0** (pre-release) for **Android 8.0+ (API 26)**, targeting **API 36**. Deep zoom has resource and precision limits; imported images remain raster images.
 
@@ -26,9 +26,10 @@ ZoomArt is an Android drawing studio for pressure-sensitive ink, layered artwork
 
 ## Start Here
 
-- **[User Guide](docs/USER_GUIDE.md)** — drawing, navigation, all 24 brushes, projects, and exports (also bundled offline in the app).
-- **[Documentation Index](docs/README.md)** — current references and historical implementation notes.
-- **[Brand & Icon System](docs/BRAND_GUIDE.md)** — orbital palette, vector artwork, adaptive launcher, and icon catalog.
+- **[User Guide](docs/USER_GUIDE.md)** — drawing, Lagoon & Brush Puck gestures, Custom Brush Studio, guides, symmetry, layers, projects, and exports (also bundled offline in the app).
+- **[Hybrid Studio Architecture](docs/HYBRID_STUDIO.md)** — spatial HUD layout, Lagoon marking menu, Brush/Color Puck, Custom Brush Engine, and overlay tokens.
+- **[Documentation Index](docs/README.md)** — current references and historical engineering records.
+- **[Brand & Icon System](docs/BRAND_GUIDE.md)** — orbital palette, semantic overlay tokens, vector artwork, adaptive launcher, and icon catalog.
 - **[Release Hardening](docs/RELEASE_HARDENING.md)** — measured performance, verification, and remaining release work.
 - **[Changelog](CHANGELOG.md)** — development snapshot history.
 
@@ -36,16 +37,25 @@ ZoomArt is an Android drawing studio for pressure-sensitive ink, layered artwork
 
 ## What Is Implemented
 
-- **Pressure-Sensitive Drawing & Navigation:** Stylus drawing with optional finger drawing, smooth pan/pinch navigation, and cancellation rollback.
-- **Brush Atelier (24 Built-in Brushes):** Labeled brush picker, live ink trials, Clear/Replay, personal presets, and pressure/stabilization controls. Specialty stamps include stars, leaves, and chisels; textures include charcoal grain, pastel dust, and ink spatter.
-- **Drawing Aids & Collapsible Dock:** Remembered Hide/Show tools state in either dock orientation, view-centered mirror and four-way ink symmetry with grouped Undo, and Rope / Weighted / Finish stabilization.
-- **Non-Intrusive Floating Panels:** Floating panels close immediately on stylus contact and stay closed until reopened, while the dock retains its separate automatic hide/restore behavior.
-- **Offline User Guide:** Built into the title screen with Topics navigation, packaged directly from `docs/USER_GUIDE.md`.
-- **Layers, Shapes & Selection Tools:** Multi-layer compositing, shape tools, image tracing, selections, swept vector erasing, bookmark flights, and undo/redo.
-- **Searchable Studio Gallery:** Cached artwork thumbnails, modification dates, name search, and bounded pagination.
-- **Resilient Project Storage:** Background session serialization with atomic replacement, named project checkpoints, recoverable trash, and portable `.zoomart` archives with image assets.
-- **Exports:** PNG framing previews before saving, image thumbnails after export, and MP4 bookmark tours with poster frames where available.
-- **Orbital Theme:** Reduced ambient motion on controls, system-animation and Battery Saver safeguards, and a consistent original 24-unit vector icon family.
+- **Sketchbook Tablet + Sketchbook Pro Hybrid HUD:**
+  - **Bottom-Left Corner Lagoon:** Quarter-circle 6-wedge radial marking menu (*File/Canvas*, *Edit/Transform*, *Brush & Color*, *Tools/Guides*, *View/Navigation*, *UI Visibility Toggle*) supporting tap submenus, press-drag-release flick gestures, outside-arc canvas passthrough, and a left-handed bottom-right mirror option in Settings.
+  - **Floating Dual-Ring Brush Puck & Color Puck:** Draggable overlay with horizontal brush-size scrubbing (with live center-viewport concentric preview), vertical opacity/flow scrubbing, center-tap Brush ↔ Eraser toggle, and a Color Puck mode for Hue ring + Saturation/Luminance scrubbing.
+  - **Top Floating Minimalist Pill Toolbar:** Undo/Redo, Selection (*Marquee*, *Lasso*, *Magic Wand*), Transform, Flood Fill (*Solid*, *Linear Gradient*, *Radial Gradient* + tolerance), Drawing Guides, Dynamic Symmetry, Predictive Stroke (Levels 1–5), Add Image/Text, Brush Studio, Layers, and remembered `Hide tools`/`Show tools`.
+  - **Left Floating Brush Palette & Tool Drawer:** Quick-access vertical category slots, expandable categorized Brush Library Drawer, Studio edit launcher, and a pinned live Color Swatch + Colorless Blender toggle.
+  - **Right Floating Layer Stack:** Live miniature layer thumbnails, visibility, lock, undoable **Alpha Lock** and **Clipping Mask**, header active-layer opacity track, per-layer opacity sliders, drag/button reorder, and **11 Blend Modes** (`Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, `Color Dodge`, `Color Burn`, `Soft Light`, `Hard Light`, `Add/Glow`).
+- **Custom Brush Engine & Brush Studio:**
+  - Parametric, JSON-serializable `BrushPreset` schema with **25 built-in Sketchbook-inspired presets** across *Primary / Pencils*, *Markers* (including **Copic Blending Marker** with true alpha-accumulation glaze mode), *Airbrushes & Paint*, and *Smudge, Blur & Erasers*.
+  - Dual-texture stamp + procedural seamless grain pipeline (`Canvas`, `Cold Press Watercolor`, `Rough Tooth`, `Marker Bleed`, `Halftone`) in world-space or screen-space.
+  - Interactive cubic Bezier **Stylus Dynamics** curves mapping `MotionEvent` Pressure, Tilt/Azimuth, and Velocity to Size, Opacity, Flow, and Scatter.
+  - Start/end taper, tip sharpness, wet mix/paint load/dilution, per-dab HSB jitter, live interactive **Scratchpad**, and JSON preset import/export.
+- **Precision Drawing Aids:**
+  - **Interactive Guides:** Straight Ruler, Ellipse Guide, French Curve (3 profiles), and Perspective Grid with draggable handles and stroke projection.
+  - **Dynamic Symmetry:** Vertical, Horizontal, 4-Way, and **Radial Symmetry (2–16 axes)** with single-step atomic Undo/Redo.
+  - **Predictive Stroke (Levels 1–5):** Non-destructive live curve smoothing plus pen-up recognition for straight lines, circles, ellipses, and arcs.
+- **Infinite-Zoom Canvas & Resilient Studio Storage:**
+  - Nested local zoom-coordinate frames (`LevelTree` / `Camera`), spatial stroke culling (`StrokeIndex`), bookmark flights, searchable project gallery with cached thumbnails, atomic background saves (`SessionWriter`), checkpoints, recoverable trash, portable `.zoomart` archives, PNG framing previews, and MP4 bookmark tours.
+- **Orbital Theme & Offline Guide:**
+  - Preserved ZoomArt orbital palette (`#111929`, `#29233B`, `#173039`, `#C7A1FF`, `#88DFD0`, `#FFC38A`, `#FFAD01`), original 24-unit vector icon family, power/animation safeguards, and an offline Title-screen User Guide packaged directly from `docs/USER_GUIDE.md`.
 
 ---
 
@@ -55,7 +65,7 @@ ZoomArt is an Android drawing studio for pressure-sensitive ink, layered artwork
   <img src="docs/brand/zoomart-mark.svg" alt="ZoomArt Orbital Mark" width="96" />
 </p>
 
-ZoomArt's orbital mark pairs nested lavender (`#C7A1FF`) and teal (`#88DFD0`) depth rings with a warm copper (`#FFC38A`) drawing nib on a deep cosmic backdrop (`#111929`). All toolbar icons are original 24×24 rounded-stroke vectors authored for this project.
+ZoomArt's orbital mark pairs nested lavender (`#C7A1FF`) and teal (`#88DFD0`) depth rings with a warm copper (`#FFC38A`) drawing nib on a deep cosmic backdrop (`#111929`). All new hybrid HUD controls and Custom Brush Studio panels derive their surfaces, rings, and accents from ZoomArt's orbital tokens via `StudioOverlayTokens`.
 
 <details>
 <summary>View Toolbar Icon Catalog</summary>
@@ -64,7 +74,7 @@ ZoomArt's orbital mark pairs nested lavender (`#C7A1FF`) and teal (`#88DFD0`) de
 </p>
 </details>
 
-See [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) for full palette tokens, launcher layers, and motion guidelines.
+See [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) for full palette tokens, semantic overlay tokens, launcher layers, and motion guidelines.
 
 ---
 
@@ -99,26 +109,21 @@ The full device suite includes an isolated drawing frame profile. For functional
 
 ## Verification & Known Limits
 
-The 30 October workspace snapshot passed **267 local tests**, **9 isolated tablet smoke tests**, debug/release APK assembly, and debug lint with zero errors. Galaxy Tab S9 FE (Android 16) UI checks covered studio thumbnails, toolbar collapse/expand, drawing-aids navigation, and PNG framing preview. Regression tests cover symmetry grouping/cancellation, duplicate-axis suppression, smoothing modes, thumbnail caching, and toolbar recreation.
+The current Hybrid Studio & Custom Brush Engine snapshot passes **277 local unit & Robolectric tests** and `assembleDebug` with zero failures. Automated coverage spans `BrushPreset` JSON round-trips, all 25 built-in presets (including Copic glaze mode), Bezier `DynamicsCurve` evaluation, `PredictiveStrokeEngine` shape recognition, `DrawingGuideState` constraints, 16-axis radial symmetry undo/redo, all 11 `LayerBlend` modes + alpha-lock/clipping-mask persistence, `LagoonMenuView` wedge resolution & passthrough, `BrushPuckView` brush/color gestures, fullscreen UI toggle, compact/RTL layouts, and infinite-zoom `Camera` level transitions.
 
-Release-bundle and release-lint results from earlier snapshots remain historical; production signing and remote CI execution remain unverified.
-
-Dense drawings remain a performance concern: a 10,000-stroke workload improved substantially but still measured roughly 114–150 ms median frame duration in earlier device runs. Full localization, accessibility auditing, actual split-screen/phone coverage, process-death durability, and resumable archive operations remain unfinished. See [docs/RELEASE_HARDENING.md](docs/RELEASE_HARDENING.md) for details.
+On-device tablet smoke tests, release-bundle/release-lint runs, and dense-scene frame profiles from earlier snapshots remain historical until rerun on hardware; production signing and remote CI execution remain unverified. Dense drawings (10,000+ visible strokes), full localization/accessibility audits, physical phone/split-screen coverage, process-death durability, and resumable archive operations remain open release work. See [docs/RELEASE_HARDENING.md](docs/RELEASE_HARDENING.md) for details.
 
 ---
 
 ## Architecture
 
-Kotlin model code stores geometry in a tree of local zoom-coordinate frames:
+ZoomArt uses programmatic Kotlin Android Views with strict canvas/overlay separation and pure-JVM model code:
 
-- `Camera` composes transforms between zoom levels.
-- `StrokeIndex` narrows visible candidates for rendering and hit-testing.
-- `ZoomableCanvasView` renders the scene and routes stylus/touch input.
-- `DocumentCodec` and `DocumentValidation` handle persistence boundaries.
-- `SessionWriter` manages queued background saves; `ProjectLibrary` manages checkpoints and `.zoomart` archives.
-- Exporters reuse the scene renderer. UI panels live separately from the canvas so their animations do not trigger artwork repaints.
-
-CI builds, tests, and lints the app, produces unsigned release artifacts, and defines API 26/36 emulator smoke jobs. Device captures, artwork backups, local build output, and machine configuration are excluded from Git.
+- **Infinite-Zoom Core:** `Camera`, `LevelTree`, and `StrokeIndex` compose nested local coordinate frames and viewport culling.
+- **Brush & Assist Engine:** `BrushSpec`, `BrushPreset` / `BrushPresetCodec`, `BrushTextureCache`, `PredictiveStrokeEngine`, and `DrawingGuideState` power dual-texture stamping, stylus dynamics, predictive geometry, and screen-space guides while storing finalized strokes in level-local world coordinates.
+- **Scene & Layer Pipeline:** `DrawingViewModel`, `LayerData` (11 blend modes, alpha lock, clipping mask), and `ZoomableCanvasView` own rendering, flood fill, selections, and touch/stylus routing.
+- **Hybrid HUD Layer:** `OverlayLayer` (gesture-isolated sibling above the canvas) hosts the top floating `FloatingPanel` pill dock, 6 draggable tool shells (`BrushPanel`, `LayersPanel`, `PinsPanel`, `ShapesPanel`, `BlendPanel`, `ImagePanel`), and the 4 Sketchbook hybrid HUD widgets (`LeftBrushPaletteView`, `BrushPuckView`, `LagoonMenuView`, `BrushStudioModal`) styled with `StudioOverlayTokens`.
+- **Persistence & Export:** `DocumentCodec`, `DocumentValidation`, `SessionWriter`, `ProjectLibrary`, and PNG/MP4 exporters handle atomic background saves, checkpoints, portable `.zoomart` archives, and previews.
 
 ---
 

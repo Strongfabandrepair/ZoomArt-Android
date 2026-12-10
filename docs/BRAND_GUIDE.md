@@ -18,10 +18,20 @@ The orbital mark combines nested rings with a drawing nib: navigation and making
 | Lavender orbit / dark-surface controls | `#C7A1FF` |
 | Teal orbit | `#88DFD0` |
 | Copper nib / warm emphasis | `#FFC38A` |
+| Active tool / puck highlight amber | `#FFAD01` |
 | Primary text / icon strokes | `#F4F1FA` |
 | Supporting text | `#C7C4D5` |
 
 Amber remains a distinct selected-tool indicator. On pale Atelier surfaces, use darker control tints rather than pale lavender to preserve contrast. Avoid placing text directly over bright particles. Legacy blue resource names remain for compatibility; the orbital palette is the current brand identity.
+
+## Semantic HUD overlay tokens (`StudioOverlayTokens`)
+
+All Sketchbook Tablet + Pro hybrid HUD widgets (`LagoonMenuView`, `BrushPuckView`, `LeftBrushPaletteView`, `BrushStudioModal`, and enhanced `LayersPanel` cards) map strictly onto ZoomArt's orbital palette through `ui/glass/StudioOverlayTokens.kt` without altering `colors.xml`, `studio_theme.xml`, `Brand`, or `GlassStyle`:
+
+- **Floating surfaces:** Translucent `#111929` glass cards and vertical strips with subtle hairline borders so the infinite-zoom canvas remains unobstructed.
+- **Lagoon wedges:** Idle orbital slate wedges shifting to translucent violet (`#29233B`) on touch and warm amber accent arcs on active/flick gestures.
+- **Brush & Color Puck rings:** Deep orbital dark core with amber (`#FFAD01` / `#FFC38A`) size ring, teal (`#88DFD0`) opacity ring, and crisp light telemetry labels.
+- **Brush Studio & Layer cards:** Translucent orbital surface cards with lavender (`#C7A1FF`) / teal (`#88DFD0`) Bezier curve handles and active amber borders.
 
 ## Toolbar icons
 
@@ -39,14 +49,10 @@ Keep the application ID and display name stable. Updating these assets does not 
 
 ## Typography, surfaces and motion
 
-Use the system sans-serif family: bold for the product name, medium for section labels, regular for explanatory text. Use sentence case in controls. The title, Settings and library share the animated orbital backdrop. Dock and panel shells use quieter variants, with a pale treatment for the Atelier; dialogs share the static gradient.
+Use the system sans-serif family: bold for the product name, medium for section labels, regular for explanatory text. Use sentence case in controls. The title, Settings and library share the animated orbital backdrop. Dock, Lagoon, Puck, Left Brush Palette, and panel shells use quieter dark-glass treatments; dialogs share the static gradient.
 
 Decorative motion pauses during drawing, while hidden/unfocused, when system animations are disabled and in Battery Saver. It must not become part of exported artwork. The current ambient animation is deliberately capped below full display refresh; do not advertise it as a 90/120 fps renderer. See [theme implementation](STUDIO_THEME.md) for lifecycle and performance details.
 
-## Guide and specialty-brush presentation
+## Guide, Brush Studio and workspace presentation
 
-The title screen includes an open-book User Guide icon in the same rounded vector style. The offline guide uses native selectable text and a Topics picker. Brush cards and Ink Lab display actual rendered marks, including star, leaf and chisel stamps; a decorative icon must not substitute for a brush preview. The expanded shelf contains 24 presets and a labeled Find a brush entry. Keep labels readable on both the pale shelf and native selection dialog. Pen dismissal is immediate and permanent until reopening; the dock retains its separate idle restoration.
-
-## Workspace previews and drawing aids
-
-Artwork thumbnails are content, not branding: fit them without distortion on a quiet white/neutral field. Gallery cards include visible names and dates and accessible preview descriptions. PNG previews omit editing guides and use the same framing renderer as the export. The dock’s Hide tools / Show tools control must remain readable and reachable in both orientations. Symmetry guides are editing aids only and must not appear in preview images or exports. See [workspace tools](WORKSPACE_TOOLS.md).
+The title screen includes an open-book User Guide icon in the same rounded vector style. The offline guide uses native selectable text and a Topics picker. Custom Brush Studio and Ink Lab render live strokes through the real dual-texture stamp renderer. Artwork thumbnails fit saved visible artwork without distortion on a neutral field, and editing guides (Rulers, Perspective Grid, Symmetry axes, Puck preview HUD) are never included in exports. See [Hybrid Studio Architecture](HYBRID_STUDIO.md) and [Workspace tools](WORKSPACE_TOOLS.md).

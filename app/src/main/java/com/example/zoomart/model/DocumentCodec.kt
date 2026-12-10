@@ -66,6 +66,8 @@ object DocumentCodec {
             // locked=false, blend=NORMAL on read; lossless migration)
             append(",\"locked\":").append(layer.locked)
             append(",\"blend\":\"").append(layer.blend.name).append("\"")
+            if (layer.alphaLock) append(",\"alphaLock\":true")
+            if (layer.clippingMask) append(",\"clippingMask\":true")
             append(",\"images\":[")
             layer.images.forEachIndexed { ii, img ->
                 if (ii > 0) append(",")
@@ -103,6 +105,36 @@ object DocumentCodec {
                 if (stroke.brush.scatterWorld != 0f) append(",\"scatter\":").append(stroke.brush.scatterWorld)
                 if (stroke.brush.spacingWorld != 0f) append(",\"spacing\":").append(stroke.brush.spacingWorld)
                 if (stroke.brush.erase) append(",\"erase\":true")
+                // Custom Brush Studio extended fields (emitted only when non-default for byte stability)
+                val b = stroke.brush
+                if (b.flow != 1f) append(",\"flow\":").append(b.flow)
+                if (b.hardness != 1f) append(",\"hardness\":").append(b.hardness)
+                if (b.roundness != 1f) append(",\"roundness\":").append(b.roundness)
+                if (b.rotationJitterDeg != 0f) append(",\"rotJitter\":").append(b.rotationJitterDeg)
+                if (b.followDirection) append(",\"followDir\":true")
+                if (b.streamline != 0f) append(",\"streamline\":").append(b.streamline)
+                if (b.grainTexture != GrainTexture.NONE) append(",\"grain\":\"").append(b.grainTexture.name).append("\"")
+                if (b.grainScale != 1f) append(",\"grainScale\":").append(b.grainScale)
+                if (b.grainDepth != 0f) append(",\"grainDepth\":").append(b.grainDepth)
+                if (b.grainContrast != 1f) append(",\"grainContrast\":").append(b.grainContrast)
+                if (!b.grainWorldSpace) append(",\"grainWorld\":false")
+                if (b.taperStart != 0f) append(",\"taperStart\":").append(b.taperStart)
+                if (b.taperEnd != 0f) append(",\"taperEnd\":").append(b.taperEnd)
+                if (b.tipSharpness != 0.5f) append(",\"tipSharp\":").append(b.tipSharpness)
+                if (b.wetMix != 0f) append(",\"wetMix\":").append(b.wetMix)
+                if (b.paintLoad != 1f) append(",\"paintLoad\":").append(b.paintLoad)
+                if (b.dilution != 0f) append(",\"dilution\":").append(b.dilution)
+                if (b.hueJitter != 0f) append(",\"hueJ\":").append(b.hueJitter)
+                if (b.saturationJitter != 0f) append(",\"satJ\":").append(b.saturationJitter)
+                if (b.brightnessJitter != 0f) append(",\"briJ\":").append(b.brightnessJitter)
+                if (b.glazeMode) append(",\"glaze\":true")
+                if (!b.sizeCurve.isLinear()) append(",\"sizeCurve\":\"").append(b.sizeCurve.toCompactString()).append("\"")
+                if (!b.opacityCurve.isLinear()) append(",\"opCurve\":\"").append(b.opacityCurve.toCompactString()).append("\"")
+                if (b.tiltToSize != 0f) append(",\"tiltSize\":").append(b.tiltToSize)
+                if (b.tiltToOpacity != 0f) append(",\"tiltOp\":").append(b.tiltToOpacity)
+                if (b.velocityToSize != 0f) append(",\"velSize\":").append(b.velocityToSize)
+                if (b.velocityToScatter != 0f) append(",\"velScatter\":").append(b.velocityToScatter)
+                if (b.customStampId.isNotEmpty()) append(",\"stampId\":\"").append(escape(b.customStampId)).append("\"")
                 append("}")
                 append(",\"level\":").append(stroke.levelId)
                 // P3.2: lazy-brush taper (absent in pre-P3 files -> 0)
@@ -230,6 +262,8 @@ object DocumentCodec {
             // P2.5: lock + blend; absent fields default (pre-P2 v3 files)
             layer.locked = lm["locked"] as? Boolean ?: false
             layer.blend = LayerBlend.fromName(lm["blend"] as? String)
+            layer.alphaLock = lm["alphaLock"] as? Boolean ?: false
+            layer.clippingMask = lm["clippingMask"] as? Boolean ?: false
             (lm["images"] as? List<*>)?.forEach { imgAny ->
                 val im = imgAny as? Map<*, *> ?: return@forEach
                 val path = im["path"] as? String ?: return@forEach
@@ -270,6 +304,34 @@ object DocumentCodec {
                     stampFlipY = bm?.get("stampFlipY") as? Boolean ?: false,
                     stampShape = StampShape.values().firstOrNull { it.name == bm?.get("stampShape") } ?: StampShape.ROUND,
                     minOpacity = (bm?.get("minOp") as? Double ?: BrushSpec.DEFAULT_MIN_OPACITY.toDouble()).toFloat(),
+                    flow = (bm?.get("flow") as? Double ?: 1.0).toFloat().coerceIn(0.02f, 1f),
+                    hardness = (bm?.get("hardness") as? Double ?: 1.0).toFloat().coerceIn(0f, 1f),
+                    roundness = (bm?.get("roundness") as? Double ?: 1.0).toFloat().coerceIn(0.1f, 1f),
+                    rotationJitterDeg = (bm?.get("rotJitter") as? Double ?: 0.0).toFloat().coerceIn(0f, 360f),
+                    followDirection = bm?.get("followDir") as? Boolean ?: false,
+                    streamline = (bm?.get("streamline") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    grainTexture = GrainTexture.fromName(bm?.get("grain") as? String),
+                    grainScale = (bm?.get("grainScale") as? Double ?: 1.0).toFloat().coerceIn(0.25f, 4f),
+                    grainDepth = (bm?.get("grainDepth") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    grainContrast = (bm?.get("grainContrast") as? Double ?: 1.0).toFloat().coerceIn(0.2f, 2.5f),
+                    grainWorldSpace = bm?.get("grainWorld") as? Boolean ?: true,
+                    taperStart = (bm?.get("taperStart") as? Double ?: 0.0).toFloat().coerceIn(0f, 0.5f),
+                    taperEnd = (bm?.get("taperEnd") as? Double ?: 0.0).toFloat().coerceIn(0f, 0.5f),
+                    tipSharpness = (bm?.get("tipSharp") as? Double ?: 0.5).toFloat().coerceIn(0f, 1f),
+                    wetMix = (bm?.get("wetMix") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    paintLoad = (bm?.get("paintLoad") as? Double ?: 1.0).toFloat().coerceIn(0f, 1f),
+                    dilution = (bm?.get("dilution") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    hueJitter = (bm?.get("hueJ") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    saturationJitter = (bm?.get("satJ") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    brightnessJitter = (bm?.get("briJ") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    glazeMode = bm?.get("glaze") as? Boolean ?: false,
+                    sizeCurve = DynamicsCurve.fromCompactString(bm?.get("sizeCurve") as? String),
+                    opacityCurve = DynamicsCurve.fromCompactString(bm?.get("opCurve") as? String),
+                    tiltToSize = (bm?.get("tiltSize") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    tiltToOpacity = (bm?.get("tiltOp") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    velocityToSize = (bm?.get("velSize") as? Double ?: 0.0).toFloat().coerceIn(-1f, 1f),
+                    velocityToScatter = (bm?.get("velScatter") as? Double ?: 0.0).toFloat().coerceIn(0f, 1f),
+                    customStampId = bm?.get("stampId") as? String ?: "",
                 )
                 val stroke = StrokeData(brush = brush)
                 stroke.levelId =

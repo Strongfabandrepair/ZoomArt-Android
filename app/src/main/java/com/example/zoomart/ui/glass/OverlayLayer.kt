@@ -32,7 +32,14 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
 
     private val shells = ArrayList<FloatingPanel>()
     private var dock: FloatingPanel? = null
+    private data class HudEntry(val view: View, val keepVisibleOnUiHide: Boolean)
+    private val hudWidgets = ArrayList<HudEntry>()
+    private val hudPreHideVis = HashMap<View, Int>()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** True when the user toggled Fullscreen / Hide UI via the Lagoon. */
+    var allPalettesHidden: Boolean = false
+        private set
 
     /** The auto-hide pipeline; exposed for the state-machine tests. */
     val autoHide = AutoHideStateMachine(
@@ -40,6 +47,37 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
         onHide = { applyAutoHidden(true) },
         onShow = { applyAutoHidden(false) },
     )
+
+    /** Adds a non-FloatingPanel HUD widget (Lagoon, Brush Puck, Left Palette, Studio Modal). */
+    fun addHudWidget(view: View, lp: LayoutParams, keepVisibleOnUiHide: Boolean = false) {
+        addView(view, lp)
+        hudWidgets.add(HudEntry(view, keepVisibleOnUiHide))
+    }
+
+    /** One-tap UI visibility toggle (Lagoon wedge #6): hides all floating palettes while keeping Lagoon accessible. */
+    fun setAllPalettesHidden(hidden: Boolean) {
+        if (allPalettesHidden == hidden) return
+        allPalettesHidden = hidden
+        if (hidden) {
+            dock?.visibility = INVISIBLE
+            for (s in shells) {
+                if (s.isShowing) s.dismissImmediately()
+            }
+            for (entry in hudWidgets) {
+                if (!entry.keepVisibleOnUiHide) {
+                    hudPreHideVis[entry.view] = entry.view.visibility
+                    entry.view.visibility = GONE
+                }
+            }
+        } else {
+            dock?.visibility = VISIBLE
+            for (entry in hudWidgets) {
+                if (!entry.keepVisibleOnUiHide) {
+                    entry.view.visibility = hudPreHideVis.remove(entry.view) ?: VISIBLE
+                }
+            }
+        }
+    }
 
     fun addShell(
         shell: FloatingPanel,
@@ -86,18 +124,28 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
         }
 
     private fun applyAutoHidden(hidden: Boolean) {
-        if (!autoHideEnabled) return
+        if (!autoHideEnabled || allPalettesHidden) return
         if (hidden) {
             for (s in shells) {
                 if (s.isShowing) s.setAutoHidden(true)
             }
             dock?.setAutoHidden(true)
+            for (entry in hudWidgets) {
+                if (!entry.keepVisibleOnUiHide && entry.view.visibility == VISIBLE) {
+                    entry.view.animate().alpha(0.18f).setDuration(140L).start()
+                }
+            }
         } else {
             // Restore every shell — docks were set to INVISIBLE when hidden,
             // so isShowing() is false for them and they must be restored
             // unconditionally here.
             for (s in shells) s.setAutoHidden(false)
             dock?.setAutoHidden(false)
+            for (entry in hudWidgets) {
+                if (!entry.keepVisibleOnUiHide && entry.view.visibility == VISIBLE) {
+                    entry.view.animate().alpha(1f).setDuration(160L).start()
+                }
+            }
         }
     }
 

@@ -230,10 +230,10 @@ class GlassPanelTest {
         controller.setup()
         val activity = controller.get()
 
-        // the dock + panel shells live in the overlay; the canvas is a
-        // sibling BELOW it (gesture isolation by construction)
+        // the dock + panel shells + hybrid HUD widgets live in the overlay;
+        // the canvas is a sibling BELOW it (gesture isolation by construction)
         val overlay = activity.overlay
-        assertEquals(7, overlay.childCount)
+        assertEquals(11, overlay.childCount)
 
         val content = overlay.parent as FrameLayout
         assertEquals("content = canvas below + glass overlay above",
@@ -241,11 +241,13 @@ class GlassPanelTest {
         assertTrue(content.getChildAt(0) is ZoomableCanvasView)
         assertTrue(content.getChildAt(1) === overlay)
 
+        val floatingPanels = (0 until overlay.childCount)
+            .map { overlay.getChildAt(it) }
+            .filterIsInstance<FloatingPanel>()
+        assertEquals("7 floating shells (1 dock + 6 panels)", 7, floatingPanels.size)
+
         var docks = 0
-        for (i in 0 until overlay.childCount) {
-            val child = overlay.getChildAt(i)
-            assertTrue("every overlay child is a floating shell", child is FloatingPanel)
-            val fp = child as FloatingPanel
+        for (fp in floatingPanels) {
             if (fp.kind == FloatingPanel.Kind.DOCK) {
                 docks++
                 assertEquals("dock starts visible", View.VISIBLE, fp.visibility)
@@ -255,13 +257,20 @@ class GlassPanelTest {
         }
         assertEquals("one dock", 1, docks)
 
+        // Verify hybrid Sketchbook HUD widgets are attached inside overlay
+        val nonShells = (0 until overlay.childCount)
+            .map { overlay.getChildAt(it) }
+            .filter { it !is FloatingPanel }
+        assertEquals("4 hybrid HUD widgets (palette, puck, lagoon, studio modal)", 4, nonShells.size)
+        assertEquals(View.VISIBLE, activity.lagoonMenu.visibility)
+        assertEquals(View.VISIBLE, activity.leftBrushPalette.visibility)
+        assertEquals(View.GONE, activity.brushStudioModal.visibility)
+
         // Regression (found on-device): a MATCH_PARENT fill child inside the
         // WRAP_CONTENT shell used to blow the shell up to the whole screen.
         // The dock is really laid out at setup — it must hug its content.
         val screenH = activity.resources.displayMetrics.heightPixels
-        val dockShell = (0 until overlay.childCount)
-            .map { overlay.getChildAt(it) as FloatingPanel }
-            .first { it.kind == FloatingPanel.Kind.DOCK }
+        val dockShell = floatingPanels.first { it.kind == FloatingPanel.Kind.DOCK }
         assertTrue("laid-out dock height ${dockShell.height} must be a small strip",
             dockShell.height in 1 until screenH / 2)
 
@@ -274,9 +283,7 @@ class GlassPanelTest {
         // regression where a MATCH_PARENT child blew the shell up to the
         // whole screen) is WRAP-vs-FILL: the shell must measure strictly
         // below the AT_MOST space it is offered, not expand into it.
-        val panelShell = (0 until overlay.childCount)
-            .map { overlay.getChildAt(it) as FloatingPanel }
-            .first { it.kind != FloatingPanel.Kind.DOCK }
+        val panelShell = floatingPanels.first { it.kind != FloatingPanel.Kind.DOCK }
         val atMost = View.MeasureSpec.makeMeasureSpec(screenH * 3, View.MeasureSpec.AT_MOST)
         panelShell.measure(atMost, atMost)
         assertTrue("panel must wrap its content, not fill the offered space (h=${panelShell.measuredHeight})",

@@ -25,7 +25,52 @@ data class BrushSpec(
     val stampFlipX: Boolean = false,
     val stampFlipY: Boolean = false,
     val erase: Boolean = false,      // v0.7.0: erase-as-modifier — carve instead of draw
+    // ----- Custom Brush Studio parametric extensions (additive, defaulted) -----
+    val flow: Float = 1f,                                   // per-stamp alpha flow 0..1
+    val hardness: Float = 1f,                               // 0 = soft airbrush, 1 = crisp edge
+    val roundness: Float = 1f,                              // 0.1..1 stamp aspect ratio
+    val rotationJitterDeg: Float = 0f,                      // 0..360 random rotation per stamp
+    val followDirection: Boolean = false,                   // align stamp with stroke tangent
+    val streamline: Float = 0f,                             // 0..1 live input stabilization
+    val grainTexture: GrainTexture = GrainTexture.NONE,     // dual-texture grain source
+    val grainScale: Float = 1f,                             // 0.25..4 texture scale
+    val grainDepth: Float = 0f,                             // 0..1 texture modulation depth
+    val grainContrast: Float = 1f,                          // 0.2..2.5 grain contrast
+    val grainWorldSpace: Boolean = true,                    // true = world-space, false = screen-space
+    val taperStart: Float = 0f,                             // 0..0.5 start taper fraction
+    val taperEnd: Float = 0f,                               // 0..0.5 end taper fraction
+    val tipSharpness: Float = 0.5f,                         // 0..1 taper tip profile
+    val wetMix: Float = 0f,                                 // 0..1 wet mixing/pull ratio
+    val paintLoad: Float = 1f,                              // 0..1 paint load before thinning
+    val dilution: Float = 0f,                               // 0..1 pigment dilution
+    val hueJitter: Float = 0f,                              // 0..1 per-dab hue variation
+    val saturationJitter: Float = 0f,                       // 0..1 per-dab saturation variation
+    val brightnessJitter: Float = 0f,                       // 0..1 per-dab brightness variation
+    val glazeMode: Boolean = false,                         // Copic-style alpha accumulation
+    val sizeCurve: DynamicsCurve = DynamicsCurve.LINEAR,    // Bezier pressure->size curve
+    val opacityCurve: DynamicsCurve = DynamicsCurve.LINEAR, // Bezier pressure->opacity curve
+    val tiltToSize: Float = 0f,                             // 0..1 stylus tilt widens stroke
+    val tiltToOpacity: Float = 0f,                          // 0..1 stylus tilt modulates alpha
+    val velocityToSize: Float = 0f,                         // -1..1 velocity widens/narrows stroke
+    val velocityToScatter: Float = 0f,                      // 0..1 velocity increases scatter
+    val customStampId: String = "",                         // custom imported alpha stamp id
 ) {
+    /** True when any dual-texture / softness / wet / glaze / jitter studio feature is enabled. */
+    fun usesStudioStampPipeline(): Boolean =
+        grainTexture != GrainTexture.NONE && grainDepth > 0.01f ||
+            hardness < 0.98f ||
+            roundness < 0.98f ||
+            flow < 0.99f ||
+            rotationJitterDeg > 0.5f ||
+            followDirection ||
+            hueJitter > 0.005f ||
+            saturationJitter > 0.005f ||
+            brightnessJitter > 0.005f ||
+            glazeMode ||
+            wetMix > 0.01f ||
+            dilution > 0.01f ||
+            customStampId.isNotEmpty()
+
     /**
      * Maps normalized pressure [0..1] to a stroke width. The result is in the
      * units of [baseWidthWorld]: screen px at 1x for new strokes (commit-time
@@ -33,8 +78,23 @@ data class BrushSpec(
      */
     fun widthForPressure(pressure01: Float): Float {
         val p = pressure01.coerceIn(0f, 1f)
-        val shaped = if (pressureResponse <= 0f) 1f else p.pow(pressureResponse)
+        val curved = if (sizeCurve.isLinear()) p else sizeCurve.evaluate(p)
+        val shaped = if (pressureResponse <= 0f) 1f else curved.pow(pressureResponse)
         return baseWidthWorld * (minWidthRatio + (1f - minWidthRatio) * shaped)
+    }
+
+    /** Full stylus dynamics width evaluator (pressure + tilt + velocity). */
+    fun widthForDynamics(pressure01: Float, tiltRad: Float = 0f, velocityPxPerSec: Float = 0f): Float {
+        var w = widthForPressure(pressure01)
+        if (tiltToSize > 0.001f && tiltRad > 0f) {
+            val tiltNorm = (tiltRad / 1.25f).coerceIn(0f, 1f)
+            w *= (1f + tiltToSize * 1.4f * tiltNorm)
+        }
+        if (kotlin.math.abs(velocityToSize) > 0.001f && velocityPxPerSec > 0f) {
+            val velNorm = (velocityPxPerSec / 1800f).coerceIn(0f, 1f)
+            w *= (1f + velocityToSize * 0.55f * velNorm).coerceAtLeast(0.15f)
+        }
+        return w
     }
 
     /**
@@ -47,7 +107,21 @@ data class BrushSpec(
     fun alphaForPressure(pressure01: Float): Float {
         if (!pressureOpacity) return opacity
         val p = pressure01.coerceIn(0f, 1f)
-        return (opacity * (minOpacity + (1f - minOpacity) * p)).coerceIn(0f, 1f)
+        val curved = if (opacityCurve.isLinear()) p else opacityCurve.evaluate(p)
+        return (opacity * (minOpacity + (1f - minOpacity) * curved)).coerceIn(0f, 1f)
+    }
+
+    /** Full stylus dynamics alpha evaluator (pressure + tilt + dilution + flow). */
+    fun alphaForDynamics(pressure01: Float, tiltRad: Float = 0f): Float {
+        var a = alphaForPressure(pressure01) * flow.coerceIn(0.02f, 1f)
+        if (tiltToOpacity > 0.001f && tiltRad > 0f) {
+            val tiltNorm = (tiltRad / 1.25f).coerceIn(0f, 1f)
+            a *= (1f - tiltToOpacity * 0.55f * tiltNorm).coerceAtLeast(0.05f)
+        }
+        if (dilution > 0.001f) {
+            a *= (1f - dilution * 0.55f).coerceAtLeast(0.08f)
+        }
+        return a.coerceIn(0.01f, 1f)
     }
 
     /**
@@ -79,6 +153,9 @@ data class StrokePoint(
     val x: Float,
     val y: Float,
     val pressure01: Float,
+    val tiltRad: Float = 0f,
+    val azimuthRad: Float = 0f,
+    val velocityPxPerSec: Float = 0f,
 )
 
 /**

@@ -17,15 +17,15 @@ ZoomArt implements a parametric, JSON-serializable brush engine designed to pres
 All new studio properties on `BrushSpec` are additive and defaulted so simple vector strokes stay on the fast outline/ribbon path. When `BrushSpec.usesStudioStampPipeline()` is true, `ZoomableCanvasView.drawStudioStampStroke` renders strokes with:
 
 1. **Shape & Spacing:** Procedural radial falloff (`hardness`), elliptical aspect (`roundness`), spacing (`spacingWorld`), scatter (`scatterWorld`), rotation jitter (`rotationJitterDeg`), tangent alignment (`followDirection`), `StampShape` (`ROUND`, `STAR`, `LEAF`, `CHISEL`), and optional custom alpha stamp bitmap (`customStampId`).
-2. **Seamless Grain (`BrushTextureCache`):** Procedural 128×128 tileable textures (`CANVAS`, `COLD_PRESS_WATERCOLOR`, `ROUGH_TOOTH`, `MARKER_BLEED`, `HALFTONE`) with `grainScale`, `grainDepth`, `grainContrast`, and `grainWorldSpace` (world-space scales naturally with zoom; screen-space locks paper grain to display pixels).
-3. **Stylus Dynamics (`DynamicsCurve` + `StrokePoint`):** Touch-editable cubic Bezier curves mapping `MotionEvent` **Pressure**, **Tilt (`AXIS_TILT`)**, **Azimuth (`AXIS_ORIENTATION`)**, and **Velocity** to **Size**, **Opacity**, **Flow**, and **Scatter**.
+2. **Seamless Grain (`BrushTextureCache`):** Procedural 128×128 tileable textures (`CANVAS`, `COLD_PRESS_WATERCOLOR`, `ROUGH_TOOTH`, `MARKER_BLEED`, `HALFTONE`) with synchronized bounded LRU caches for tinted grain `BitmapShader`s (`48`) and soft-dab `RadialGradient`s (`128`), supporting `grainScale`, `grainDepth`, `grainContrast`, and `grainWorldSpace` (world-space scales naturally with zoom; screen-space locks paper grain to display pixels).
+3. **Stylus Dynamics (`DynamicsCurve` + `StrokePoint`):** Touch-editable and Switch Access/TalkBack-accessible cubic Bezier curves (`DynamicsCurveView`) mapping `MotionEvent` **Pressure**, **Tilt (`AXIS_TILT`)**, **Azimuth (`AXIS_ORIENTATION`)**, and **Velocity** to **Size**, **Opacity**, **Flow**, and **Scatter**.
 4. **Taper:** `taperStart`, `taperEnd`, and `tipSharpness` profile curve applied along normalized stroke arc length.
-5. **Wet Mix & Color Dynamics:** `paintLoad`, `wetMix`, `dilution`, Copic-style `glazeMode`, and per-dab deterministic HSB variation (`hueJitter`, `saturationJitter`, `brightnessJitter`).
+5. **Wet Mix & Color Dynamics:** `paintLoad`, `wetMix`, `dilution`, Copic-style `glazeMode`, and per-dab deterministic HSB variation (`hueJitter`, `saturationJitter`, `brightnessJitter`). When scenes exceed `400` root-level strokes, `ZoomableCanvasView` pairs dual-texture brushes with the `512×512` `RetainedTileCache` (bypassed automatically where `glazeMode`, non-normal layer blends, clipping masks, or alpha locks require exact per-pass accumulation).
 
 ## Custom Brush Studio Modal (`BrushStudioModal`, `DynamicsCurveView`)
 
 - Centered dark-glass modal styled with `StudioOverlayTokens` featuring 4 tabs: **Properties**, **Texture**, **Dynamics**, and **Wet Mix**.
-- Includes a live interactive **Scratchpad (`StudioScratchpadView`)** backed by the same dual-texture stamp renderer so brush edits can be felt before committing.
+- Includes a live interactive **Scratchpad (`StudioScratchpadView`)** reusing `BrushTextureCache` soft-dab gradients so brush edits can be felt before committing, plus viewport-responsive sizing (`onSizeChanged`), scrollable tab/footer bars for compact windows and large `fontScale`, and `MainActivity` recreation state restoration (`restoreState`).
 - Actions: **Reset to Default**, **Import/Export JSON**, **Duplicate**, **Save Brush**, and **Done**.
 
 ## Persistence & document compatibility
@@ -34,10 +34,10 @@ All new studio properties on `BrushSpec` are additive and defaulted so simple ve
 
 ## Panel lifecycle
 
-- Stylus or stylus-eraser contact on the canvas immediately dismisses floating `FloatingPanel` shells until reopened explicitly.
+- Stylus or stylus-eraser contact on the canvas immediately dismisses floating `FloatingPanel` shells until reopened explicitly; `FloatingPanel.reclampToParent()` keeps open panels on-screen during split-screen resize and rotation without overwriting persisted fullscreen coordinates.
 - Auto-hide fades the top dock and HUD overlays during active strokes/pinches and restores them ~600 ms after idle; fullscreen UI toggle (`LagoonMenuView` wedge 6) hides all floating palettes while keeping the Lagoon accessible.
 
 ## Verification
 
-- Covered by `HybridStudioTest` (`brushLibraryCoversAllSketchbookCategoriesAndCopicGlazeMode`, `brushPresetJsonRoundTripPreservesAllStudioParameters`, `dynamicsCurvesMatchEndpointsAndResponseShapes`) alongside all existing Atelier, stamp, and codec regression tests (**277 local tests passing**).
-- Hardware S Pen latency profiling and mixed heavy-texture dense-scene benchmarks remain open release work (see [Release hardening](RELEASE_HARDENING.md)).
+- Covered by `HybridStudioTest`, `DenseRenderingPerformanceTest` (shader/gradient LRUs, allocation-free `StrokeIndex.queryVisibleLevelSet`, pixel-exact `RetainedTileCache` equivalence across mixed glaze/grain layers), `AccessibilityAndLocalizationTest` (`DynamicsCurveView` & modal accessibility/localization), and `MultiWindowPhoneMatrixTest` alongside all Atelier, stamp, and codec regression tests (**309 local unit & Robolectric tests across 40 suites passing**).
+- On-device hardware S Pen latency profiling (`DrawingFrameProfileTest.mixedDualTextureGlazeProfile`) remains open release work on physical tablet hardware (see [Release hardening](RELEASE_HARDENING.md)).

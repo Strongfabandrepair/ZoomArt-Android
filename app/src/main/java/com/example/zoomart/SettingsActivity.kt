@@ -90,7 +90,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Settings"
+            text = getString(R.string.settings_title)
             textSize = 28f
             setTextColor(Brand.WHITE)
             typeface = android.graphics.Typeface.create(
@@ -100,15 +100,19 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(title)
 
         // ----- default brush preset -----
-        col.addView(sectionRow("Default brush", BrushPresets.all[brushIndex].first))
+        col.addView(sectionRow(getString(R.string.default_brush), BrushPresets.all[brushIndex].first))
         val presetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setGravity(Gravity.CENTER) }
         presetLabel = TextView(this).apply {
             text = BrushPresets.all[brushIndex].first
             setTextColor(GlassStyle.TEXT_PRIMARY)
             textSize = 14f
         }
-        val prevBtn = smallButton("‹") { brushIndex = (brushIndex - 1 + BrushPresets.all.size) % BrushPresets.all.size; refreshPreset() }
-        val nextBtn = smallButton("›") { brushIndex = (brushIndex + 1) % BrushPresets.all.size; refreshPreset() }
+        val prevBtn = smallButton("‹", getString(R.string.prev_option)) {
+            brushIndex = (brushIndex - 1 + BrushPresets.all.size) % BrushPresets.all.size; refreshPreset()
+        }
+        val nextBtn = smallButton("›", getString(R.string.next_option)) {
+            brushIndex = (brushIndex + 1) % BrushPresets.all.size; refreshPreset()
+        }
         presetRow.addView(prevBtn)
         presetRow.addView(presetLabel)
         presetRow.addView(nextBtn)
@@ -116,8 +120,11 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(spacer())
 
         // ----- auto-hide toggle -----
-        col.addView(sectionRow("Auto-hide panels while drawing", if (AppSettings.getAutoHide(this)) "On" else "Off"))
-        val autoHideRow = toggleRow("Auto-hide", AppSettings.getAutoHide(this)) { checked ->
+        col.addView(sectionRow(
+            getString(R.string.auto_hide_panels),
+            getString(if (AppSettings.getAutoHide(this)) R.string.on_label else R.string.off_label),
+        ))
+        val autoHideRow = toggleRow(getString(R.string.auto_hide_short), AppSettings.getAutoHide(this)) { checked ->
             AppSettings.putAutoHide(this, checked)
             refreshAutohideLabel(checked)
         }
@@ -125,19 +132,19 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(spacer())
 
         // ----- autosave interval -----
-        col.addView(toggleRow("Draw with finger (two fingers to navigate)", AppSettings.getFingerDrawing(this)) {
+        col.addView(toggleRow(getString(R.string.draw_with_finger), AppSettings.getFingerDrawing(this)) {
             AppSettings.putFingerDrawing(this, it)
         })
         col.addView(spacer())
 
-        col.addView(sectionRow("Autosave interval", autosaveMsLabel(autosaveMs)))
+        col.addView(sectionRow(getString(R.string.autosave_interval), autosaveMsLabel(autosaveMs)))
         val autosaveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         autosaveLabel = TextView(this).apply {
             text = autosaveMsLabel(autosaveMs)
             setTextColor(GlassStyle.TEXT_PRIMARY)
             textSize = 14f
         }
-        val asPrev = smallButton("‹") {
+        val asPrev = smallButton("‹", getString(R.string.prev_option)) {
             autosaveMs = when (autosaveMs) {
                 15_000L -> 0L
                 30_000L -> 15_000L
@@ -147,7 +154,7 @@ class SettingsActivity : AppCompatActivity() {
             AppSettings.putAutosaveMs(this, autosaveMs)
             autosaveLabel.text = autosaveMsLabel(autosaveMs)
         }
-        val asNext = smallButton("›") {
+        val asNext = smallButton("›", getString(R.string.next_option)) {
             autosaveMs = when (autosaveMs) {
                 0L -> 15_000L
                 15_000L -> 30_000L
@@ -164,24 +171,27 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(spacer(heightDp = 24f))
 
         // ----- dock orientation -----
-        col.addView(sectionRow("Dock orientation", if (AppSettings.getDockOrientation(this) == 0) "Horizontal" else "Vertical"))
+        col.addView(sectionRow(
+            getString(R.string.dock_orientation),
+            getString(if (AppSettings.getDockOrientation(this) == 0) R.string.orientation_horizontal else R.string.orientation_vertical),
+        ))
         val dockOrientRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setGravity(Gravity.CENTER) }
         val dockLabel = TextView(this).apply {
-            text = if (AppSettings.getDockOrientation(this@SettingsActivity) == 0) "Horizontal" else "Vertical"
+            text = getString(if (AppSettings.getDockOrientation(this@SettingsActivity) == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
             setTextColor(GlassStyle.TEXT_PRIMARY)
             textSize = 14f
         }
-        val dockPrev = smallButton("‹") {
+        val dockPrev = smallButton("‹", getString(R.string.prev_option)) {
             val cur = AppSettings.getDockOrientation(this)
             val nxt = if (cur == 0) 1 else 0
             AppSettings.putDockOrientation(this, nxt)
-            dockLabel.text = if (nxt == 0) "Horizontal" else "Vertical"
+            dockLabel.text = getString(if (nxt == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
         }
-        val dockNext = smallButton("›") {
+        val dockNext = smallButton("›", getString(R.string.next_option)) {
             val cur = AppSettings.getDockOrientation(this)
             val nxt = if (cur == 0) 1 else 0
             AppSettings.putDockOrientation(this, nxt)
-            dockLabel.text = if (nxt == 0) "Horizontal" else "Vertical"
+            dockLabel.text = getString(if (nxt == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
         }
         dockOrientRow.addView(dockPrev)
         dockOrientRow.addView(dockLabel)
@@ -190,16 +200,16 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(spacer())
 
         // ----- corner lagoon & floating puck -----
-        col.addView(toggleRow("Mirror Lagoon to bottom-right (left-handed)", AppSettings.getLagoonMirrored(this)) {
+        col.addView(toggleRow(getString(R.string.mirror_lagoon), AppSettings.getLagoonMirrored(this)) {
             AppSettings.putLagoonMirrored(this, it)
         })
-        col.addView(toggleRow("Show floating Brush Puck", AppSettings.getShowBrushPuck(this)) {
+        col.addView(toggleRow(getString(R.string.show_brush_puck), AppSettings.getShowBrushPuck(this)) {
             AppSettings.putShowBrushPuck(this, it)
         })
         col.addView(spacer())
 
         // ----- done button -----
-        val doneBtn = glassButton("Done") {
+        val doneBtn = glassButton(getString(R.string.done_action)) {
             setResult(RESULT_OK)
             finish()
             overridePendingTransition(0, 0)
@@ -268,6 +278,8 @@ class SettingsActivity : AppCompatActivity() {
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f))
         val sw = Switch(this).apply {
             isChecked = checked
+            contentDescription = label
+            minimumHeight = (resources.displayMetrics.density * 48).toInt()
             setOnCheckedChangeListener { _, c -> onChange(c) }
         }
         row.addView(sw, LinearLayout.LayoutParams(
@@ -277,14 +289,19 @@ class SettingsActivity : AppCompatActivity() {
         return row
     }
 
-    private fun smallButton(label: String, onClick: () -> Unit): Button =
+    private fun smallButton(label: String, desc: String, onClick: () -> Unit): Button =
         Button(this).apply {
             text = label
             textSize = 18f
+            contentDescription = desc
             GlassStyle.button(this)
             Springs.attachPressFeedback(this)
             setOnClickListener { onClick() }
-            minHeight = (resources.displayMetrics.density * 36).toInt()
+            val minTap = (resources.displayMetrics.density * 48).toInt()
+            minimumWidth = minTap
+            minimumHeight = minTap
+            minWidth = minTap
+            minHeight = minTap
             setPadding((resources.displayMetrics.density * 10).toInt(), 0,
                 (resources.displayMetrics.density * 10).toInt(), 0)
         }
@@ -296,7 +313,9 @@ class SettingsActivity : AppCompatActivity() {
             GlassStyle.button(this)
             Springs.attachPressFeedback(this)
             setOnClickListener { onClick() }
-            minHeight = (resources.displayMetrics.density * 44).toInt()
+            val minTap = (resources.displayMetrics.density * 48).toInt()
+            minimumHeight = minTap
+            minHeight = minTap
             setAllCaps(false)
         }
 
@@ -308,11 +327,11 @@ class SettingsActivity : AppCompatActivity() {
         }
 
     private fun autosaveMsLabel(ms: Long): String = when (ms) {
-        0L -> "Off"
-        15_000L -> "15 s"
-        30_000L -> "30 s"
-        60_000L -> "60 s"
-        else -> ms.toString() + " ms"
+        0L -> getString(R.string.autosave_off)
+        15_000L -> getString(R.string.autosave_15s)
+        30_000L -> getString(R.string.autosave_30s)
+        60_000L -> getString(R.string.autosave_60s)
+        else -> getString(R.string.autosave_ms_fmt, ms.toInt())
     }
 
     @SuppressLint("SetTextI18n")

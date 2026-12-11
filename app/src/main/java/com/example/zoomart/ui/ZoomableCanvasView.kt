@@ -30,6 +30,7 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.OverScroller
 import android.widget.Toast
+import com.example.zoomart.R
 import com.example.zoomart.model.Bookmark
 import com.example.zoomart.model.Camera
 import com.example.zoomart.model.DrawingGuideState
@@ -57,8 +58,13 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.sin
 
 /**
@@ -306,6 +312,17 @@ class ZoomableCanvasView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
     private val grainMatrix = Matrix()
+    private val dabMatrix = Matrix()
+    private val imageRect = RectF()
+    private val glazeBoundsRect = RectF()
+    private val tileBlitRect = RectF()
+    private val tileBlitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val passVisiblePool = object : ThreadLocal<ArrayList<HashSet<StrokeData>>>() {
+        override fun initialValue(): ArrayList<HashSet<StrokeData>> = ArrayList()
+    }
+    internal val tileCache = RetainedTileCache()
+    internal var tileCacheStrokeThreshold: Int = 400
+    internal var tileCacheEnabled: Boolean = true
 
     /** Maps all 11 LayerBlend modes onto API 29+ BlendMode or API 26-28 PorterDuff fallback. */
     private fun applyBlendTo(paint: Paint, blend: LayerBlend) {
@@ -549,7 +566,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
         if (gestureTool != Tool.EYEDROPPER && viewModel.document.activeLayer.locked) {
             // P2.2: locked layers reject new strokes, the eraser and
             // marquee selection; visible content stays untouched.
-            Toast.makeText(context, "Layer is locked", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.layer_locked_toast), Toast.LENGTH_SHORT).show()
             penGesture = false // no tool gesture runs
             return
         }
@@ -798,6 +815,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 levelId = cam.level.id,
             )
             layer.images.add(placed)
+            viewModel.document.notifyContentMutated()
             imageCache.put(filename, fillBmp)
         }.onFailure {
             fillBmp.recycle()
@@ -1439,7 +1457,11 @@ class ZoomableCanvasView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, radius + 4f * d, hudBorderPaint)
 
         val hudText = if (puckPreviewLabel.isNotBlank()) puckPreviewLabel
-        else String.format("Size %.0f px · Opacity %d%%", puckPreviewSizePx, (puckPreviewOpacity * 100f).toInt())
+        else context.getString(
+            R.string.puck_preview_readout,
+            puckPreviewSizePx.toInt(),
+            (puckPreviewOpacity * 100f).toInt(),
+        )
         val tw = readoutPaint.measureText(hudText)
         val padH = 14f * d
         val padV = 6f * d
@@ -1483,7 +1505,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
     fun cameraReadout(): String {
         val cam = viewModel.camera
         // P4.5: total magnification + depth level, ALWAYS surfaced
-        return String.format("%.1fx · level %d", cam.rootMagnification(), cam.level.depth)
+        return context.getString(R.string.canvas_zoom_readout, cam.rootMagnification(), cam.level.depth)
     }
 
     private fun drawSelectionOverlay(canvas: Canvas) {
@@ -1562,7 +1584,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
         fingerPanning = false
         val cam = viewModel.camera
         val uv = unrotateScreen(lastPinScreenX, lastPinScreenY)
-        val label = "Pin " + (viewModel.document.bookmarks.size + 1)
+        val label = context.getString(R.string.pin_default_label, viewModel.document.bookmarks.size + 1)
         viewModel.addBookmark(cam.screenToLocalX(uv[0]), cam.screenToLocalY(uv[1]), label)
         onStateChanged?.invoke()
         invalidate()
@@ -1596,6 +1618,175 @@ class ZoomableCanvasView @JvmOverloads constructor(
         allDescendants: Boolean = false,
     ) {
         val doc = viewModel.document
+        val clip = canvas.clipBounds
+        val activeLayer = doc.activeLayer
+        val activeIdx = doc.layers.indexOfFirst { it === activeLayer }
+        val hasVisibleLayerAboveActive = activeIdx in 0 until (doc.layers.size - 1) &&
+            (activeIdx + 1 until doc.layers.size).any { idx ->
+                val upper = doc.layers[idx]
+                upper.isVisible && upper.opacity > 0f
+            }
+        val liveGesturePresent = includeInProgress && (
+            viewModel.inProgress != null || viewModel.inProgressShape != null || viewModel.inProgressSmudge != null
+            )
+        val canCompositeLiveOnTop = !liveGesturePresent || (
+            activeLayer.isVisible &&
+                activeLayer.blend == LayerBlend.NORMAL &&
+                activeLayer.opacity >= 0.999f &&
+                !activeLayer.clippingMask &&
+                !activeLayer.alphaLock &&
+                !hasVisibleLayerAboveActive
+            )
+
+        if (tileCacheEnabled &&
+            !allDescendants &&
+            canCompositeLiveOnTop &&
+            clip.width() > 0 &&
+            clip.height() > 0 &&
+            camera.scale.isFinite() &&
+            camera.scale in minRenderableScale..maxRenderableScale &&
+            camera.transX.isFinite() &&
+            camera.transY.isFinite()
+        ) {
+            var visibleCommittedStrokes = 0
+            for (i in 0 until doc.layers.size) {
+                val layer = doc.layers[i]
+                if (layer.isVisible && layer.opacity > 0f) {
+                    visibleCommittedStrokes += layer.strokes.size
+                }
+            }
+            if (visibleCommittedStrokes >= tileCacheStrokeThreshold) {
+                val scaleBucket = round(ln(camera.scale.toDouble()) / ln(2.0) * 2.0).toInt()
+                val tileScale = 2.0.pow(scaleBucket / 2.0).toFloat()
+                if (tileScale.isFinite() && tileScale > 0f) {
+                    val tileWorldSize = RetainedTileCache.TILE_SIZE / tileScale
+                    val worldLeft = (clip.left - camera.transX) / camera.scale
+                    val worldTop = (clip.top - camera.transY) / camera.scale
+                    val worldRight = (clip.right - camera.transX) / camera.scale
+                    val worldBottom = (clip.bottom - camera.transY) / camera.scale
+                    val eps = tileWorldSize * 1e-4f
+                    val tx0 = floor(worldLeft / tileWorldSize).toInt()
+                    val tx1 = maxOf(tx0, floor((worldRight - eps) / tileWorldSize).toInt())
+                    val ty0 = floor(worldTop / tileWorldSize).toInt()
+                    val ty1 = maxOf(ty0, floor((worldBottom - eps) / tileWorldSize).toInt())
+                    val tileCount = (tx1 - tx0 + 1L) * (ty1 - ty0 + 1L)
+                    if (tileCount in 1L..36L) {
+                        tileCache.syncDigest(computeSceneDigest(doc))
+                        for (ty in ty0..ty1) {
+                            for (tx in tx0..tx1) {
+                                val key = RetainedTileCache.TileKey(camera.level.id, scaleBucket, tx, ty)
+                                val tileBmp = tileCache.getOrRender(key) { tileCanvas ->
+                                    val tileCam = Camera(
+                                        tileScale,
+                                        -tx * RetainedTileCache.TILE_SIZE.toFloat(),
+                                        -ty * RetainedTileCache.TILE_SIZE.toFloat(),
+                                        camera.level,
+                                    )
+                                    drawSceneDirect(
+                                        tileCanvas,
+                                        tileCam,
+                                        includeInProgress = false,
+                                        allDescendants = false,
+                                    )
+                                }
+                                val dstLeft = tx * tileWorldSize * camera.scale + camera.transX
+                                val dstTop = ty * tileWorldSize * camera.scale + camera.transY
+                                val dstRight = (tx + 1) * tileWorldSize * camera.scale + camera.transX
+                                val dstBottom = (ty + 1) * tileWorldSize * camera.scale + camera.transY
+                                tileBlitRect.set(dstLeft, dstTop, dstRight, dstBottom)
+                                canvas.drawBitmap(tileBmp, null, tileBlitRect, tileBlitPaint)
+                            }
+                        }
+                        if (includeInProgress) {
+                            drawInProgressAndBookmarks(canvas, camera, clip)
+                        }
+                        return
+                    }
+                }
+            }
+        }
+        drawSceneDirect(canvas, camera, includeInProgress, allDescendants)
+    }
+
+    private fun computeSceneDigest(doc: com.example.zoomart.model.DrawingDocument): Long {
+        var h = doc.contentRevision * 31L + doc.layers.size
+        for (i in 0 until doc.layers.size) {
+            val l = doc.layers[i]
+            h = h * 31L + (if (l.isVisible) 1L else 0L)
+            h = h * 31L + java.lang.Float.floatToIntBits(l.opacity).toLong()
+            h = h * 31L + l.blend.ordinal.toLong()
+            h = h * 31L + (if (l.clippingMask) 1L else 0L)
+            h = h * 31L + (if (l.alphaLock) 1L else 0L)
+            h = h * 31L + l.strokes.size.toLong()
+            h = h * 31L + l.shapes.size.toLong()
+            h = h * 31L + l.smudges.size.toLong()
+            h = h * 31L + l.images.size.toLong()
+            for (j in 0 until l.images.size) {
+                val img = l.images[j]
+                h = h * 31L + img.path.hashCode().toLong()
+                h = h * 31L + java.lang.Float.floatToIntBits(img.x).toLong()
+                h = h * 31L + java.lang.Float.floatToIntBits(img.y).toLong()
+                h = h * 31L + java.lang.Float.floatToIntBits(img.w).toLong()
+                h = h * 31L + java.lang.Float.floatToIntBits(img.h).toLong()
+                h = h * 31L + java.lang.Float.floatToIntBits(img.alpha).toLong()
+                h = h * 31L + img.displayFilter.ordinal.toLong()
+                h = h * 31L + java.lang.Float.floatToIntBits(img.rotation).toLong()
+                h = h * 31L + (if (img.flipH) 1L else 0L)
+            }
+        }
+        return h
+    }
+
+    private fun drawInProgressAndBookmarks(canvas: Canvas, camera: Camera, clip: android.graphics.Rect) {
+        val doc = viewModel.document
+        val tree = camera.level.tree
+        val k = camera.scale
+        if (k.isFinite() && k in minRenderableScale..maxRenderableScale &&
+            camera.transX.isFinite() && camera.transY.isFinite()
+        ) {
+            canvas.save()
+            canvas.translate(camera.transX, camera.transY)
+            canvas.scale(k, k)
+            viewModel.inProgress?.takeIf { it.levelId == camera.level.id }?.let { stroke ->
+                val basePts = if (viewModel.lazyActive && viewModel.lazyBrush.mode != LazyBrush.Mode.FINISH && stroke.points.size >= 2)
+                    LazyBrush.smoothPoints(stroke.points.toList()) else null
+                val pts = if (viewModel.predictiveStrokeLevel > 0 && stroke.points.size >= 3)
+                    PredictiveStrokeEngine.smoothPreview(basePts ?: stroke.points, viewModel.predictiveStrokeLevel)
+                else basePts
+                drawStroke(canvas, stroke, 1f, pts, passScale = k)
+                viewModel.symmetryCopies(stroke, pts ?: stroke.points).forEach {
+                    drawStroke(canvas, it, 1f, it.points, passScale = k)
+                }
+            }
+            viewModel.inProgressShape?.takeIf { it.levelId == camera.level.id }?.let {
+                drawShape(canvas, it, 1f)
+            }
+            viewModel.inProgressSmudge?.takeIf { it.levelId == camera.level.id }?.let {
+                for (stamp in it.stamps) drawStamp(canvas, stamp, 1f)
+            }
+            canvas.restore()
+        }
+        val levels = generateSequence(camera.level) { it.parent }.toList().asReversed() + tree.childrenOf(camera.level)
+        for (bookmark in doc.bookmarks) {
+            val level = tree.byId(bookmark.levelId) ?: continue
+            if (level !in levels) continue
+            val t = camera.transformTo(level)
+            if (!t[0].isFinite() || t[0] !in minRenderableScale..maxRenderableScale) continue
+            val x = bookmark.worldX * t[0] + t[1]
+            val y = bookmark.worldY * t[0] + t[2]
+            if (x >= clip.left - 20 && x <= clip.right + 20 &&
+                y >= clip.top - 20 && y <= clip.bottom + 20)
+                canvas.drawCircle(x, y, 10f, bookmarkPaint)
+        }
+    }
+
+    internal fun drawSceneDirect(
+        canvas: Canvas,
+        camera: Camera = viewModel.camera,
+        includeInProgress: Boolean = true,
+        allDescendants: Boolean = false,
+    ) {
+        val doc = viewModel.document
         val tree = camera.level.tree
         // clipBounds includes the inverse canvas rotation, avoiding clipped corners.
         val clip = canvas.clipBounds
@@ -1605,6 +1796,8 @@ class ZoomableCanvasView @JvmOverloads constructor(
             candidate !== camera.level && generateSequence(candidate.parent) { it.parent }.any { it === camera.level }
         } else tree.childrenOf(camera.level)
         val levels = generateSequence(camera.level) { it.parent }.toList().asReversed() + descendants
+        val pool = passVisiblePool.get()!!
+        var passIdx = 0
         val passes = levels.mapNotNull { level ->
             val t = camera.transformTo(level)
             val k = t[0]
@@ -1612,8 +1805,9 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 !t[1].isFinite() || !t[2].isFinite()) return@mapNotNull null
             val rect = floatArrayOf((clip.left - t[1]) / k, (clip.top - t[2]) / k,
                 (clip.right - t[1]) / k, (clip.bottom - t[2]) / k)
-            val visible = doc.strokeIndex.queryVisibleLevel(level.id,
-                rect[0], rect[1], rect[2], rect[3]).map { it.first }.toHashSet()
+            while (pool.size <= passIdx) pool.add(HashSet())
+            val visible = pool[passIdx++]
+            doc.strokeIndex.queryVisibleLevelSet(level.id, rect[0], rect[1], rect[2], rect[3], visible)
             Pass(level, k, t[1], t[2], rect, visible)
         }
         fun intersects(b: FloatArray, r: FloatArray, pad: Float = 0f) =
@@ -1713,17 +1907,16 @@ class ZoomableCanvasView @JvmOverloads constructor(
         // only; the bitmap data is never touched (UI-state, not serialized)
         imagePaint.colorFilter = when (img.displayFilter) {
             ImageDisplayFilter.NONE -> null
-            ImageDisplayFilter.GRAYSCALE ->
-                ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-            ImageDisplayFilter.HIGH_CONTRAST ->
-                ColorMatrixColorFilter(ColorMatrix(HIGH_CONTRAST_MATRIX))
+            ImageDisplayFilter.GRAYSCALE -> GRAYSCALE_FILTER
+            ImageDisplayFilter.HIGH_CONTRAST -> HIGH_CONTRAST_FILTER
         }
         val left = img.x
         val top = img.y
         val right = img.x + img.w
         val bottom = img.y + img.h
+        imageRect.set(left, top, right, bottom)
         if (img.rotation == 0f && !img.flipH) {
-            canvas.drawBitmap(bmp, null, RectF(left, top, right, bottom), imagePaint)
+            canvas.drawBitmap(bmp, null, imageRect, imagePaint)
         } else {
             // P4.2/P5: rotate about the image center (two-finger pinch)
             // and/or horizontal mirror (FLIP tool)
@@ -1732,7 +1925,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
             val cy = img.y + img.h / 2f
             if (img.flipH) canvas.scale(-1f, 1f, cx, cy)
             if (img.rotation != 0f) canvas.rotate(img.rotation, cx, cy)
-            canvas.drawBitmap(bmp, null, RectF(left, top, right, bottom), imagePaint)
+            canvas.drawBitmap(bmp, null, imageRect, imagePaint)
             canvas.restore()
         }
         imagePaint.colorFilter = null
@@ -1745,6 +1938,9 @@ class ZoomableCanvasView @JvmOverloads constructor(
         0f, 0f, 1.8f, 0f, -102f,
         0f, 0f, 0f, 1f, 0f,
     )
+
+    private val GRAYSCALE_FILTER = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+    private val HIGH_CONTRAST_FILTER = ColorMatrixColorFilter(ColorMatrix(HIGH_CONTRAST_MATRIX))
 
     /**
      * P3.3: all smudges of [levelId] on [layer] (committed gestures; the
@@ -2092,10 +2288,24 @@ class ZoomableCanvasView @JvmOverloads constructor(
         // individual stamps blend seamlessly within one pass and accumulate cleanly across passes!
         val useGlazeLayer = brush.glazeMode && brush.opacity < 0.98f
         if (useGlazeLayer) {
+            var gMinX = Float.POSITIVE_INFINITY
+            var gMinY = Float.POSITIVE_INFINITY
+            var gMaxX = Float.NEGATIVE_INFINITY
+            var gMaxY = Float.NEGATIVE_INFINITY
+            for (i in 0 until pts.size) {
+                val pt = pts[i]
+                if (pt.x < gMinX) gMinX = pt.x
+                if (pt.y < gMinY) gMinY = pt.y
+                if (pt.x > gMaxX) gMaxX = pt.x
+                if (pt.y > gMaxY) gMaxY = pt.y
+            }
+            val pad = maxOf(brush.baseWidthWorld * 2f, brush.baseWidthWorld + brush.scatterWorld * 2f) +
+                brush.baseWidthWorld * brush.velocityToScatter * 2f + 8f
+            glazeBoundsRect.set(gMinX - pad, gMinY - pad, gMaxX + pad, gMaxY + pad)
             layerBlendPaint.xfermode = null
             if (Build.VERSION.SDK_INT >= 29) layerBlendPaint.blendMode = BlendMode.SRC_OVER
             layerBlendPaint.alpha = (brush.opacity * layerOpacity * 255f).toInt().coerceIn(1, 255)
-            canvas.saveLayer(null, layerBlendPaint)
+            canvas.saveLayer(glazeBoundsRect, layerBlendPaint)
         }
 
         fun depositDab(
@@ -2145,7 +2355,8 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 studioStampPaint.color = dabColor
                 studioStampPaint.alpha = dabAlphaInt
                 studioStampPaint.colorFilter = android.graphics.PorterDuffColorFilter(dabColor, PorterDuff.Mode.SRC_IN)
-                canvas.drawBitmap(customBmp, null, RectF(-radius, -radius, radius, radius), studioStampPaint)
+                glazeBoundsRect.set(-radius, -radius, radius, radius)
+                canvas.drawBitmap(customBmp, null, glazeBoundsRect, studioStampPaint)
                 studioStampPaint.colorFilter = null
             } else if (grainShader != null && brush.hardness >= 0.65f) {
                 studioStampPaint.shader = grainShader
@@ -2153,16 +2364,11 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 drawStampGeometry(canvas, brush.stampShape, radius, studioStampPaint)
                 studioStampPaint.shader = null
             } else if (brush.hardness < 0.98f) {
-                val hardStop = brush.hardness.coerceIn(0.01f, 0.98f)
-                val rgb = dabColor and 0x00FFFFFF
-                val solid = (dabAlphaInt shl 24) or rgb
-                val edge = rgb
-                studioStampPaint.shader = RadialGradient(
-                    0f, 0f, radius.coerceAtLeast(0.5f),
-                    intArrayOf(solid, solid, edge),
-                    floatArrayOf(0f, hardStop, 1f),
-                    Shader.TileMode.CLAMP,
-                )
+                val grad = BrushTextureCache.getSoftDabGradient(dabColor, dabAlphaInt, brush.hardness)
+                val rScale = radius.coerceAtLeast(0.5f)
+                dabMatrix.setScale(rScale, rScale)
+                grad.setLocalMatrix(dabMatrix)
+                studioStampPaint.shader = grad
                 studioStampPaint.alpha = 255
                 drawStampGeometry(canvas, brush.stampShape, radius, studioStampPaint)
                 studioStampPaint.shader = null
@@ -2417,6 +2623,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
         smudgeSnapshot = null
         imageCache.evictAll()
         outlineCache.evictAll()
+        tileCache.clear()
         super.onDetachedFromWindow()
     }
 

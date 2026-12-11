@@ -3,12 +3,15 @@ package com.example.zoomart.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Color
+import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.util.LruCache
 import com.example.zoomart.model.GrainTexture
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -18,9 +21,62 @@ import kotlin.math.sin
 object BrushTextureCache {
 
     private const val TILE_SIZE = 128
+    private const val MAX_GRAIN_SHADERS = 48
+    private const val MAX_SOFT_DAB_GRADIENTS = 128
 
+    private data class GrainShaderKey(
+        val texture: GrainTexture,
+        val rgb: Int,
+        val depthBucket: Int,
+        val contrastBucket: Int,
+    )
+
+    private data class SoftDabKey(
+        val rgb: Int,
+        val alpha: Int,
+        val hardnessBucket: Int,
+    )
+
+    private val cacheLock = Any()
     private val grainCache = HashMap<GrainTexture, Bitmap>()
     private val customStamps = LinkedHashMap<String, Bitmap>()
+    private val grainShaderCache = LruCache<GrainShaderKey, BitmapShader>(MAX_GRAIN_SHADERS)
+    private val softDabCache = LruCache<SoftDabKey, RadialGradient>(MAX_SOFT_DAB_GRADIENTS)
+    private val hsvScratch = object : ThreadLocal<FloatArray>() {
+        override fun initialValue(): FloatArray = FloatArray(3)
+    }
+
+    @Volatile
+    var grainShaderHits: Long = 0L
+        private set
+
+    @Volatile
+    var grainShaderMisses: Long = 0L
+        private set
+
+    @Volatile
+    var softDabHits: Long = 0L
+        private set
+
+    @Volatile
+    var softDabMisses: Long = 0L
+        private set
+
+    fun grainShaderCacheSize(): Int = synchronized(cacheLock) { grainShaderCache.size() }
+
+    fun softDabCacheSize(): Int = synchronized(cacheLock) { softDabCache.size() }
+
+    /** Clears dynamically created grain shaders and soft-dab gradients and resets hit/miss metrics. */
+    fun clearDynamicCaches() {
+        synchronized(cacheLock) {
+            grainShaderCache.evictAll()
+            softDabCache.evictAll()
+            grainShaderHits = 0L
+            grainShaderMisses = 0L
+            softDabHits = 0L
+            softDabMisses = 0L
+        }
+    }
 
     /** Registers a custom alpha stamp bitmap (e.g. imported from device or generated). */
     fun registerCustomStamp(id: String, bitmap: Bitmap) {
@@ -34,16 +90,33 @@ object BrushTextureCache {
     /** Returns a cached seamless 128x128 alpha-modulated grain tile for [texture]. */
     fun grainBitmap(texture: GrainTexture): Bitmap? {
         if (texture == GrainTexture.NONE) return null
-        return grainCache.getOrPut(texture) { generateGrainTile(texture) }
+        return synchronized(cacheLock) {
+            grainCache.getOrPut(texture) { generateGrainTile(texture) }
+        }
     }
 
-    /** Creates a REPEAT BitmapShader tinted to [color] with [depth] and [contrast]. */
+    /** Returns a cached REPEAT BitmapShader tinted to [color] with [depth] and [contrast]. */
     fun createTintedGrainShader(
         texture: GrainTexture,
         color: Int,
         depth: Float,
         contrast: Float,
     ): BitmapShader? {
+        if (texture == GrainTexture.NONE) return null
+        val d = depth.coerceIn(0f, 1f)
+        val c = contrast.coerceIn(0.2f, 2.5f)
+        val key = GrainShaderKey(
+            texture = texture,
+            rgb = color and 0x00FFFFFF,
+            depthBucket = (d * 100f).roundToInt(),
+            contrastBucket = (c * 100f).roundToInt(),
+        )
+        synchronized(cacheLock) {
+            grainShaderCache.get(key)?.let { cached ->
+                grainShaderHits++
+                return cached
+            }
+        }
         val base = grainBitmap(texture) ?: return null
         val w = base.width
         val h = base.height
@@ -52,8 +125,6 @@ object BrushTextureCache {
         val r = Color.red(color)
         val g = Color.green(color)
         val b = Color.blue(color)
-        val d = depth.coerceIn(0f, 1f)
-        val c = contrast.coerceIn(0.2f, 2.5f)
         for (i in pixels.indices) {
             val raw = Color.alpha(pixels[i]) / 255f
             val contrasted = ((raw - 0.5f) * c + 0.5f).coerceIn(0f, 1f)
@@ -61,7 +132,46 @@ object BrushTextureCache {
             pixels[i] = Color.argb((alpha * 255f).toInt().coerceIn(0, 255), r, g, b)
         }
         val tinted = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
-        return BitmapShader(tinted, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val shader = BitmapShader(tinted, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        synchronized(cacheLock) {
+            grainShaderCache.get(key)?.let { existing ->
+                grainShaderHits++
+                return existing
+            }
+            grainShaderMisses++
+            grainShaderCache.put(key, shader)
+        }
+        return shader
+    }
+
+    /**
+     * Returns a unit-radius (1f) cached [RadialGradient] for soft brush dabs.
+     * Callers scale it to the dab radius via [android.graphics.Shader.setLocalMatrix].
+     */
+    fun getSoftDabGradient(rgb: Int, alphaInt: Int, hardness: Float): RadialGradient {
+        val cleanRgb = rgb and 0x00FFFFFF
+        val clampedAlpha = alphaInt.coerceIn(0, 255)
+        val hardBucket = (hardness.coerceIn(0.01f, 0.98f) * 100f).roundToInt()
+        val key = SoftDabKey(cleanRgb, clampedAlpha, hardBucket)
+        synchronized(cacheLock) {
+            softDabCache.get(key)?.let { cached ->
+                softDabHits++
+                return cached
+            }
+            val hardStop = (hardBucket / 100f).coerceIn(0.01f, 0.98f)
+            val solid = (clampedAlpha shl 24) or cleanRgb
+            val gradient = RadialGradient(
+                0f,
+                0f,
+                1f,
+                intArrayOf(solid, solid, cleanRgb),
+                floatArrayOf(0f, hardStop, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            softDabMisses++
+            softDabCache.put(key, gradient)
+            return gradient
+        }
     }
 
     /** Applies deterministic per-dab Hue/Saturation/Brightness jitter to [baseColor]. */
@@ -73,7 +183,7 @@ object BrushTextureCache {
         rnd: Random,
     ): Int {
         if (hueJitter <= 0.001f && satJitter <= 0.001f && briJitter <= 0.001f) return baseColor
-        val hsv = FloatArray(3)
+        val hsv = hsvScratch.get()!!
         Color.colorToHSV(baseColor, hsv)
         if (hueJitter > 0.001f) {
             hsv[0] = (hsv[0] + (rnd.nextFloat() * 2f - 1f) * 180f * hueJitter + 360f) % 360f

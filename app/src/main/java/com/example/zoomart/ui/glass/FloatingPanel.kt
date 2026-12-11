@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+import com.example.zoomart.R
 
 /**
  * U1 (UI overhaul): the reusable floating glass shell that hosts every
@@ -446,6 +447,24 @@ class FloatingPanel(
         }
     }
 
+    /** Clamps an attached panel into updated parent bounds (e.g. split-screen / rotation)
+     *  without overwriting persisted fullscreen coordinates. */
+    fun reclampToParent() {
+        val p = parent as? View ?: return
+        if (p.width <= 0 || p.height <= 0 || width <= 0 || height <= 0) return
+        val lp = layoutParams as? FrameLayout.LayoutParams
+        val curX = if (restFrozen && lp != null) lp.leftMargin.toFloat() + translationX else left.toFloat() + translationX
+        val curY = if (restFrozen && lp != null) lp.topMargin.toFloat() + translationY else top.toFloat() + translationY
+        val clamped = PanelGeometry.clampOffset(curX, curY, p.width, p.height, width, height)
+        if (restFrozen) {
+            if (clamped[0] != curX || clamped[1] != curY || translationX != 0f || translationY != 0f) {
+                applyRest(clamped[0], clamped[1])
+            }
+        } else if (curX < 0f || curY < 0f || curX + width > p.width || curY + height > p.height) {
+            applyRest(clamped[0], clamped[1])
+        }
+    }
+
     // A touch anywhere inside the shell can restore the auto-hidden
     // overlay (the handle drag + every control still work normally).
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -482,7 +501,7 @@ class FloatingPanel(
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
-            contentDescription = "drag handle"
+            contentDescription = context.getString(R.string.panel_drag_handle)
             val grip = View(context).apply {
                 background = if (light)
                     GradientDrawable().apply {

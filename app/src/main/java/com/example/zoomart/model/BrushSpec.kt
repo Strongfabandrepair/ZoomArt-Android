@@ -168,7 +168,9 @@ class StrokeData(
 ) {
     /** Owning zoom level (P0). Root (0) == legacy world space. */
     var levelId: Long = ZoomLevels.ROOT_ID
-    val points = mutableListOf<StrokePoint>()
+    private var _points = ArrayList<StrokePoint>()
+    @Volatile private var sharedPoints = false
+    val points: List<StrokePoint> get() = _points
     var geometryRevision = 0L
         private set
 
@@ -186,9 +188,17 @@ class StrokeData(
     var minY = Float.MAX_VALUE
     var maxY = -Float.MAX_VALUE
 
+    private fun detachPointsIfShared() {
+        if (sharedPoints) {
+            _points = ArrayList(_points)
+            sharedPoints = false
+        }
+    }
+
     fun addPoint(p: StrokePoint) {
+        detachPointsIfShared()
         geometryRevision++
-        points.add(p)
+        _points.add(p)
         if (p.x < minX) minX = p.x
         if (p.x > maxX) maxX = p.x
         if (p.y < minY) minY = p.y
@@ -201,17 +211,40 @@ class StrokeData(
     /** Replaces all points and recomputes the bounding box (transforms). */
     fun setPoints(pts: List<StrokePoint>) {
         geometryRevision++
-        points.clear()
-        points.addAll(pts)
+        if (sharedPoints || pts === _points) {
+            _points = ArrayList(pts)
+            sharedPoints = false
+        } else {
+            _points.clear()
+            _points.addAll(pts)
+        }
         minX = Float.MAX_VALUE; maxX = -Float.MAX_VALUE
         minY = Float.MAX_VALUE; maxY = -Float.MAX_VALUE
-        for (p in pts) {
+        for (p in _points) {
             if (p.x < minX) minX = p.x
             if (p.x > maxX) maxX = p.x
             if (p.y < minY) minY = p.y
             if (p.y > maxY) maxY = p.y
         }
     }
+
+    /** O(1) copy-on-write snapshot sharing the immutable point buffer until either copy is mutated. */
+    fun cowCopy(): StrokeData {
+        sharedPoints = true
+        val copy = StrokeData(brush = brush)
+        copy.levelId = levelId
+        copy.taper = taper
+        copy._points = _points
+        copy.sharedPoints = true
+        copy.geometryRevision = geometryRevision
+        copy.minX = minX
+        copy.maxX = maxX
+        copy.minY = minY
+        copy.maxY = maxY
+        return copy
+    }
+
+    internal fun sharesPointBufferWith(other: StrokeData): Boolean = _points === other._points
 }
 
 /**

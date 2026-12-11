@@ -2,154 +2,442 @@ package com.example.zoomart
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
 import com.example.zoomart.model.*
+import com.example.zoomart.ui.glass.GlassStyle
 import java.io.File
 import java.util.concurrent.Executors
 
 class ProjectLibraryActivity : AppCompatActivity() {
-    private val worker=Executors.newSingleThreadExecutor()
+    private val worker = Executors.newSingleThreadExecutor()
     private lateinit var library: ProjectLibrary
     private lateinit var list: LinearLayout
-    private var deleted=false
-    private var page=0
-    private var query=""
-    @Volatile private var generation=0
+    private lateinit var jobsContainer: LinearLayout
+    private lateinit var trashBtn: Button
+    private var deleted = false
+    private var page = 0
+    private var query = ""
+    @Volatile private var generation = 0
     private lateinit var thumbnails: com.example.zoomart.ui.ProjectThumbnails
-    private var exporting: ProjectLibrary.Entry?=null
-    private val importFile=registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if(uri!=null) work { contentResolver.openInputStream(uri)!!.use { library.importArchive(it,getString(R.string.imported_project)) } }
+    private var exporting: ProjectLibrary.Entry? = null
+    private val seenSucceededJobs = HashSet<String>()
+
+    private val jobListener: (List<ArchiveJobManager.JobRecord>) -> Unit = { records ->
+        if (!isDestroyed && !isFinishing) {
+            renderJobs(records)
+            var newlySucceeded = false
+            for (r in records) {
+                if (r.state == ArchiveJobManager.State.SUCCEEDED && seenSucceededJobs.add(r.id)) {
+                    newlySucceeded = true
+                }
+            }
+            if (newlySucceeded && ::list.isInitialized) refresh()
+        }
     }
-    private val exportFile=registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        val entry=exporting
-        if(uri!=null && entry!=null) work { contentResolver.openOutputStream(uri,"wt")!!.use { library.archive(entry,it) } }
+
+    private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ArchiveJobManager.enqueueImport(applicationContext, uri, getString(R.string.imported_project))
+            Toast.makeText(this, R.string.archive_jobs_started, Toast.LENGTH_SHORT).show()
+        }
     }
+
+    private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val entry = exporting
+        if (uri != null && entry != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            ArchiveJobManager.enqueueExport(applicationContext, entry, uri)
+            Toast.makeText(this, R.string.archive_jobs_started, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onSaveInstanceState(out: Bundle) {
-        out.putBoolean("trash",deleted);out.putString("exportPath",exporting?.file?.path)
-        out.putInt("page",page);out.putString("query",query)
+        out.putBoolean("trash", deleted)
+        out.putString("exportPath", exporting?.file?.path)
+        out.putInt("page", page)
+        out.putString("query", query)
         super.onSaveInstanceState(out)
     }
+
     override fun onCreate(state: Bundle?) {
-        super.onCreate(state); library=ProjectLibrary(filesDir)
-        thumbnails=com.example.zoomart.ui.ProjectThumbnails(this)
-        deleted=state?.getBoolean("trash") ?: false
-        page=state?.getInt("page") ?: 0;query=state?.getString("query") ?: ""
-        exporting=state?.getString("exportPath")?.let { ProjectLibrary.Entry(File(it),"") }
-        val density=resources.displayMetrics.density
-        val root=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL; setPadding((20*density).toInt(),(20*density).toInt(),(20*density).toInt(),0)
+        super.onCreate(state)
+        library = ProjectLibrary(filesDir)
+        thumbnails = com.example.zoomart.ui.ProjectThumbnails(this)
+        deleted = state?.getBoolean("trash") ?: false
+        page = state?.getInt("page") ?: 0
+        query = state?.getString("query") ?: ""
+        exporting = state?.getString("exportPath")?.let { ProjectLibrary.Entry(File(it), "") }
+
+        for (r in ArchiveJobManager.jobs(applicationContext)) {
+            if (r.state == ArchiveJobManager.State.SUCCEEDED) seenSucceededJobs.add(r.id)
+        }
+        ArchiveJobManager.resumePendingJobs(applicationContext)
+
+        val density = resources.displayMetrics.density
+        val minTap = (48 * density).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt(), 0)
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
-        root.addView(TextView(this).apply { text=getString(R.string.project_library);textSize=28f;setTextColor(-1) })
-        val actions=LinearLayout(this)
-        fun action(label: Int, run: () -> Unit) { actions.addView(Button(this).apply {
-            setText(label);isAllCaps=false;setOnClickListener { run() }
-        },LinearLayout.LayoutParams(0,-2,1f)) }
-        action(R.string.save_checkpoint) { nameDialog(getString(R.string.untitled_project)) { name -> work {
-            SessionWriter.awaitIdle()
-            val file=File(filesDir,"zoomart_session.json")
-            val session=SessionWriter.latest(file) ?: DocumentCodec.fromJson(android.util.AtomicFile(file).openRead().bufferedReader().use { it.readText() })
-            library.save(name,session)
-        } } }
-        action(R.string.import_project) { importFile.launch(arrayOf("application/zip","application/octet-stream","*/*")) }
-        action(R.string.trash_projects) { deleted=!deleted;refresh() }
+        root.addView(TextView(this).apply {
+            text = getString(R.string.project_library)
+            textSize = 28f
+            setTextColor(-1)
+            ViewCompat.setAccessibilityHeading(this, true)
+        })
+
+        val actions = LinearLayout(this)
+        fun action(label: Int, run: () -> Unit): Button {
+            val btn = Button(this).apply {
+                setText(label)
+                isAllCaps = false
+                minHeight = minTap
+                setOnClickListener { run() }
+            }
+            actions.addView(btn, LinearLayout.LayoutParams(0, -2, 1f))
+            return btn
+        }
+        action(R.string.save_checkpoint) {
+            nameDialog(getString(R.string.untitled_project)) { name ->
+                work {
+                    SessionWriter.awaitIdle()
+                    val file = File(filesDir, "zoomart_session.json")
+                    val session = SessionWriter.latest(file)
+                        ?: SessionJournal.recover(file, File(filesDir, "zoomart_crash_session.json")).session
+                        ?: DocumentCodec.fromJson(android.util.AtomicFile(file).openRead().bufferedReader().use { it.readText() })
+                    library.save(name, session)
+                }
+            }
+        }
+        action(R.string.import_project) {
+            importFile.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+        }
+        trashBtn = action(if (deleted) R.string.back_to_projects else R.string.trash_projects) {
+            deleted = !deleted
+            trashBtn.setText(if (deleted) R.string.back_to_projects else R.string.trash_projects)
+            refresh()
+        }
+        action(R.string.cleanup_unused_assets) {
+            runOrphanCleanup()
+        }
         root.addView(actions)
+
+        jobsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        root.addView(jobsContainer, LinearLayout.LayoutParams(-1, -2))
+
         root.addView(EditText(this).apply {
-            hint=getString(R.string.search_projects); setTextColor(-1); setHintTextColor(0xFFCCCCCC.toInt())
-            isSingleLine=true;setText(query)
-            addTextChangedListener(object: android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
-                override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) {
-                    query=s.toString(); page=0; if(::list.isInitialized) refresh()
+            hint = getString(R.string.search_projects)
+            contentDescription = getString(R.string.search_projects)
+            setTextColor(-1)
+            setHintTextColor(0xFFCCCCCC.toInt())
+            isSingleLine = true
+            minHeight = minTap
+            setText(query)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    query = s.toString(); page = 0; if (::list.isInitialized) refresh()
                 }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
-        },LinearLayout.LayoutParams(-1,-2))
-        list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) },LinearLayout.LayoutParams(-1,0,1f))
-        val scene=FrameLayout(this).apply {
-            addView(com.example.zoomart.ui.StudioBackdrop(this@ProjectLibraryActivity),FrameLayout.LayoutParams(-1,-1))
-            addView(root,FrameLayout.LayoutParams(-1,-1))
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        val scene = FrameLayout(this).apply {
+            addView(com.example.zoomart.ui.StudioBackdrop(this@ProjectLibraryActivity), FrameLayout.LayoutParams(-1, -1))
+            addView(root, FrameLayout.LayoutParams(-1, -1))
         }
-        setContentView(scene); WindowInsetsSupport.apply(root)
+        setContentView(scene)
+        WindowInsetsSupport.apply(root)
+        renderJobs(ArchiveJobManager.jobs(applicationContext))
         refresh()
     }
-    private fun nameDialog(name: String, save: (String) -> Unit) {
-        val input=EditText(this).apply { setText(name);isSingleLine=true;selectAll();filters=arrayOf(android.text.InputFilter.LengthFilter(80)) }
-        AlertDialog.Builder(this).setTitle(R.string.project_name).setView(input).setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(R.string.save_checkpoint) { _,_ -> save(input.text.toString()) }.show()
+
+    override fun onStart() {
+        super.onStart()
+        ArchiveJobManager.addListener(applicationContext, jobListener)
     }
-    private fun work(action: () -> Unit) {
-        worker.execute { val error=runCatching(action).exceptionOrNull()
-            runOnUiThread { if(!isDestroyed) { if(error!=null) Toast.makeText(this,error.message ?: getString(R.string.project_failed),Toast.LENGTH_LONG).show();refresh() } }
+
+    override fun onStop() {
+        ArchiveJobManager.removeListener(jobListener)
+        super.onStop()
+    }
+
+    private fun runOrphanCleanup() {
+        worker.execute {
+            val report = runCatching {
+                SessionWriter.awaitIdle()
+                SessionJournal.flush(300L)
+                library.cleanupOrphanedAssets(
+                    extraSessionFiles = listOf(
+                        File(filesDir, "zoomart_session.json"),
+                        File(filesDir, "zoomart_session.json.bak"),
+                        File(filesDir, "zoomart_crash_session.json"),
+                    )
+                )
+            }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val msg = if (report == null) {
+                    getString(R.string.project_failed)
+                } else if (report.removedFiles == 0 && report.removedDirs == 0) {
+                    getString(R.string.cleanup_nothing)
+                } else {
+                    getString(R.string.cleanup_result, report.removedFiles, (report.reclaimedBytes + 1023L) / 1024L)
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
         }
     }
+
+    private fun renderJobs(records: List<ArchiveJobManager.JobRecord>) {
+        if (!::jobsContainer.isInitialized) return
+        jobsContainer.removeAllViews()
+        if (records.isEmpty()) {
+            jobsContainer.visibility = View.GONE
+            return
+        }
+        jobsContainer.visibility = View.VISIBLE
+        val density = resources.displayMetrics.density
+        val minTap = (48 * density).toInt()
+        for (job in records.take(4)) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xE021293C.toInt())
+                    cornerRadius = 12f * density
+                    setStroke(maxOf(1, density.toInt()), GlassStyle.BORDER)
+                }
+            }
+            val statusText = when (job.state) {
+                ArchiveJobManager.State.QUEUED -> getString(R.string.archive_job_queued, job.projectName)
+                ArchiveJobManager.State.RUNNING -> if (job.type == ArchiveJobManager.Type.IMPORT) {
+                    getString(R.string.archive_job_importing, job.projectName, job.progress)
+                } else {
+                    getString(R.string.archive_job_exporting, job.projectName, job.progress)
+                }
+                ArchiveJobManager.State.SUCCEEDED -> if (job.type == ArchiveJobManager.Type.IMPORT) {
+                    getString(R.string.archive_job_succeeded_import, job.projectName)
+                } else {
+                    getString(R.string.archive_job_succeeded_export, job.projectName)
+                }
+                ArchiveJobManager.State.FAILED -> getString(
+                    R.string.archive_job_failed,
+                    job.projectName,
+                    job.errorMessage ?: getString(R.string.project_failed),
+                )
+                ArchiveJobManager.State.CANCELLED -> getString(R.string.archive_job_cancelled, job.projectName)
+            }
+
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            topRow.addView(TextView(this).apply {
+                text = statusText
+                textSize = 13f
+                setTextColor(GlassStyle.TEXT_PRIMARY)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+
+            when (job.state) {
+                ArchiveJobManager.State.QUEUED, ArchiveJobManager.State.RUNNING -> {
+                    topRow.addView(Button(this).apply {
+                        setText(R.string.cancel_action)
+                        contentDescription = getString(R.string.cancel_action)
+                        isAllCaps = false
+                        minHeight = minTap
+                        setOnClickListener { ArchiveJobManager.cancelJob(applicationContext, job.id) }
+                    })
+                }
+                ArchiveJobManager.State.FAILED, ArchiveJobManager.State.CANCELLED -> {
+                    topRow.addView(Button(this).apply {
+                        setText(R.string.retry_action)
+                        contentDescription = getString(R.string.retry_action)
+                        isAllCaps = false
+                        minHeight = minTap
+                        setOnClickListener { ArchiveJobManager.retryJob(applicationContext, job.id) }
+                    })
+                    topRow.addView(Button(this).apply {
+                        setText(R.string.dismiss_action)
+                        contentDescription = getString(R.string.dismiss_action)
+                        isAllCaps = false
+                        minHeight = minTap
+                        setOnClickListener { ArchiveJobManager.dismissJob(applicationContext, job.id) }
+                    })
+                }
+                ArchiveJobManager.State.SUCCEEDED -> {
+                    topRow.addView(Button(this).apply {
+                        setText(R.string.dismiss_action)
+                        contentDescription = getString(R.string.dismiss_action)
+                        isAllCaps = false
+                        minHeight = minTap
+                        setOnClickListener { ArchiveJobManager.dismissJob(applicationContext, job.id) }
+                    })
+                }
+            }
+            card.addView(topRow)
+
+            if (job.state == ArchiveJobManager.State.QUEUED || job.state == ArchiveJobManager.State.RUNNING) {
+                card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = job.progress
+                    isIndeterminate = job.state == ArchiveJobManager.State.QUEUED
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (4 * density).toInt() })
+            }
+            jobsContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (6 * density).toInt() })
+        }
+    }
+
+    private fun nameDialog(name: String, save: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(name); isSingleLine = true; selectAll()
+            filters = arrayOf(android.text.InputFilter.LengthFilter(80))
+        }
+        AlertDialog.Builder(this).setTitle(R.string.project_name).setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.save_checkpoint) { _, _ -> save(input.text.toString()) }.show()
+    }
+
+    private fun work(action: () -> Unit) {
+        worker.execute {
+            val error = runCatching(action).exceptionOrNull()
+            runOnUiThread {
+                if (!isDestroyed) {
+                    if (error != null) Toast.makeText(this, error.message ?: getString(R.string.project_failed), Toast.LENGTH_LONG).show()
+                    refresh()
+                }
+            }
+        }
+    }
+
     private fun refresh() {
-        val ticket=++generation
-        val showDeleted=deleted; val filter=query; val requestedPage=page
+        val ticket = ++generation
+        val showDeleted = deleted; val filter = query; val requestedPage = page
         list.removeAllViews()
         list.addView(TextView(this).apply { setText(R.string.loading_previews); setTextColor(-1) })
         worker.execute {
-            if(ticket!=generation || isDestroyed) return@execute
-            val result=runCatching { library.entries(showDeleted).filter { it.name.contains(filter,ignoreCase=true) } }
-            val entries=result.getOrDefault(emptyList())
-            val currentPage=requestedPage.coerceIn(0,((entries.size-1)/24).coerceAtLeast(0))
-            val previews=entries.drop(currentPage*24).take(24).map { entry ->
-                entry to if(Thread.currentThread().isInterrupted || ticket!=generation) null else thumbnails.load(library,entry)
+            if (ticket != generation || isDestroyed) return@execute
+            val result = runCatching { library.entries(showDeleted).filter { it.name.contains(filter, ignoreCase = true) } }
+            val entries = result.getOrDefault(emptyList())
+            val currentPage = requestedPage.coerceIn(0, ((entries.size - 1) / 24).coerceAtLeast(0))
+            val previews = entries.drop(currentPage * 24).take(24).map { entry ->
+                entry to if (Thread.currentThread().isInterrupted || ticket != generation) null else thumbnails.load(library, entry)
             }
             runOnUiThread {
-                if(isDestroyed || ticket!=generation) return@runOnUiThread
-                page=currentPage; list.removeAllViews()
-                val density=resources.displayMetrics.density
-                previews.forEach { (entry,preview) ->
-                    val card=LinearLayout(this).apply {
-                        orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
-                        setPadding((8*density).toInt(),(8*density).toInt(),(8*density).toInt(),(8*density).toInt())
-                        isClickable=true; isFocusable=true; contentDescription=entry.name
+                if (isDestroyed || ticket != generation) return@runOnUiThread
+                page = currentPage; list.removeAllViews()
+                val density = resources.displayMetrics.density
+                previews.forEach { (entry, preview) ->
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+                        isClickable = true; isFocusable = true; contentDescription = entry.name
                         setOnClickListener { options(entry) }
-                        background=android.graphics.drawable.GradientDrawable().apply { setColor(0xFFFAF7F3.toInt());cornerRadius=16*density }
+                        background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFFAF7F3.toInt()); cornerRadius = 16 * density }
                     }
                     card.addView(ImageView(this).apply {
-                        scaleType=ImageView.ScaleType.FIT_CENTER
+                        scaleType = ImageView.ScaleType.FIT_CENTER
                         setBackgroundColor(0xFFEEEEEE.toInt())
-                        if(preview!=null) setImageBitmap(preview) else setImageResource(R.drawable.ic_image)
-                        contentDescription=getString(R.string.project_preview,entry.name)
-                    },LinearLayout.LayoutParams((112*density).toInt(),(84*density).toInt()))
+                        if (preview != null) setImageBitmap(preview) else setImageResource(R.drawable.ic_image)
+                        contentDescription = getString(R.string.project_preview, entry.name)
+                    }, LinearLayout.LayoutParams((112 * density).toInt(), (84 * density).toInt()))
                     card.addView(TextView(this).apply {
-                        text=entry.name+"\n"+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(java.util.Date(entry.file.lastModified()))
-                        textSize=16f; setTextColor(0xFF242635.toInt()); setPadding((12*density).toInt(),0,0,0)
-                    },LinearLayout.LayoutParams(0,-2,1f))
-                    list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=(8*density).toInt() })
+                        text = entry.name + "\n" + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(entry.file.lastModified()))
+                        textSize = 16f; setTextColor(0xFF242635.toInt()); setPadding((12 * density).toInt(), 0, 0, 0)
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (8 * density).toInt() })
                 }
-                if(previews.isEmpty()) list.addView(TextView(this).apply {
-                    text=if(result.isFailure) getString(R.string.project_failed) else getString(R.string.no_projects)
-                    setTextColor(-1); textSize=16f
+                if (previews.isEmpty()) list.addView(TextView(this).apply {
+                    text = if (result.isFailure) getString(R.string.project_failed) else getString(R.string.no_projects)
+                    setTextColor(-1); textSize = 16f
                 })
-                if(entries.size>24) {
-                    val paging=LinearLayout(this)
-                    paging.addView(Button(this).apply { setText(R.string.previous_page); isEnabled=page>0; setOnClickListener { page--;refresh() } },LinearLayout.LayoutParams(0,-2,1f))
-                    paging.addView(Button(this).apply { setText(R.string.next_page); isEnabled=(page+1)*24<entries.size; setOnClickListener { page++;refresh() } },LinearLayout.LayoutParams(0,-2,1f))
+                if (entries.size > 24) {
+                    val paging = LinearLayout(this)
+                    paging.addView(Button(this).apply {
+                        setText(R.string.previous_page); isEnabled = page > 0
+                        minHeight = (48 * density).toInt()
+                        setOnClickListener { page--; refresh() }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    paging.addView(Button(this).apply {
+                        setText(R.string.next_page); isEnabled = (page + 1) * 24 < entries.size
+                        minHeight = (48 * density).toInt()
+                        setOnClickListener { page++; refresh() }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
                     list.addView(paging)
                 }
             }
         }
     }
+
     private fun options(entry: ProjectLibrary.Entry) {
-        if(deleted) { AlertDialog.Builder(this).setTitle(entry.name).setPositiveButton(R.string.restore_project) { _,_ -> work { library.moveToTrash(entry,true) } }.setNegativeButton(android.R.string.cancel,null).show();return }
-        val labels=intArrayOf(R.string.open_project,R.string.rename_project,R.string.duplicate_project,R.string.export_project,R.string.trash_projects)
-        AlertDialog.Builder(this).setTitle(entry.name).setItems(labels.map { getString(it) }.toTypedArray()) { _,which ->
-            when(which) {
-                0 -> { startActivity(Intent(this,MainActivity::class.java).putExtra("zoomart.project",entry.file.absolutePath).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));finish() }
-                1 -> nameDialog(entry.name) { work { library.rename(entry,it) } }
-                2 -> work { library.save(entry.name+" · copy",library.read(entry)) }
-                3 -> { exporting=entry;exportFile.launch(entry.name.replace(Regex("[^a-zA-Z0-9 _-]"),"_")+".zoomart") }
-                4 -> AlertDialog.Builder(this).setMessage(R.string.trash_confirmation).setNegativeButton(android.R.string.cancel,null)
-                    .setPositiveButton(R.string.trash_projects) { _,_ -> work { library.moveToTrash(entry) } }.show()
+        if (deleted) {
+            val labels = arrayOf(getString(R.string.restore_project), getString(R.string.delete_permanently))
+            AlertDialog.Builder(this).setTitle(entry.name)
+                .setItems(labels) { _, which ->
+                    if (which == 0) {
+                        work { library.moveToTrash(entry, true) }
+                    } else {
+                        AlertDialog.Builder(this).setMessage(R.string.delete_permanently_confirm)
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.delete_permanently) { _, _ ->
+                                work {
+                                    library.deletePermanently(entry)
+                                    library.cleanupOrphanedAssets(
+                                        extraSessionFiles = listOf(
+                                            File(filesDir, "zoomart_session.json"),
+                                            File(filesDir, "zoomart_session.json.bak"),
+                                            File(filesDir, "zoomart_crash_session.json"),
+                                        )
+                                    )
+                                }
+                            }.show()
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null).show()
+            return
+        }
+        val labels = intArrayOf(R.string.open_project, R.string.rename_project, R.string.duplicate_project, R.string.export_project, R.string.trash_projects)
+        AlertDialog.Builder(this).setTitle(entry.name).setItems(labels.map { getString(it) }.toTypedArray()) { _, which ->
+            when (which) {
+                0 -> {
+                    startActivity(Intent(this, MainActivity::class.java).putExtra("zoomart.project", entry.file.absolutePath).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                    finish()
+                }
+                1 -> nameDialog(entry.name) { work { library.rename(entry, it) } }
+                2 -> work { library.save("${entry.name} · ${getString(R.string.copy_suffix)}", library.read(entry)) }
+                3 -> {
+                    exporting = entry
+                    exportFile.launch(entry.name.replace(Regex("[^a-zA-Z0-9 _-]"), "_") + ".zoomart")
+                }
+                4 -> AlertDialog.Builder(this).setMessage(R.string.trash_confirmation).setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.trash_projects) { _, _ -> work { library.moveToTrash(entry) } }.show()
             }
         }.show()
     }
-    override fun onDestroy() { generation++; worker.shutdownNow();super.onDestroy() }
+
+    override fun onDestroy() {
+        generation++
+        worker.shutdownNow()
+        super.onDestroy()
+    }
 }

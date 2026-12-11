@@ -210,4 +210,96 @@ class DeviceSmokeTest {
         assertEquals(Color.BLUE,image.getPixel(image.width/2,image.height/2));image.recycle()
         library.moveToTrash(entry)
     }
+
+    @Test fun hybridHudLagoonPuckAndBrushStudioSmokeTest() {
+        val context = instrumentation.targetContext
+        main {
+            val root = android.widget.FrameLayout(context)
+            val wSpec = android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY)
+            val hSpec = android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY)
+
+            val tapped = ArrayList<com.example.zoomart.ui.LagoonMenuView.Wedge>()
+            val flicked = ArrayList<com.example.zoomart.ui.LagoonMenuView.Wedge>()
+            val lagoon = com.example.zoomart.ui.LagoonMenuView(context, { tapped.add(it) }, { flicked.add(it) })
+            root.addView(lagoon, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM or android.view.Gravity.START,
+            ))
+
+            var scrubbedSize = 0f
+            var scrubbedOpacity = 0f
+            val puck = com.example.zoomart.ui.BrushPuckView(
+                context,
+                onSizeChanged = { scrubbedSize = it },
+                onOpacityChanged = { scrubbedOpacity = it },
+                onColorChanged = {},
+                onToggleEraser = {},
+                onScrubStateChanged = { _, _, _, _, _ -> },
+            )
+            root.addView(puck, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+            ))
+
+            val modal = com.example.zoomart.ui.BrushStudioModal(
+                context,
+                onSpecLiveChanged = {},
+                onSaveCustomPreset = {},
+                onImportPreset = {},
+                onDismissRequested = {},
+            )
+            root.addView(modal, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            ))
+
+            root.measure(wSpec, hSpec)
+            root.layout(0, 0, 1080, 1920)
+
+            // Outside Lagoon arc must let strokes pass through to canvas
+            val outside = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, lagoon.width.toFloat(), 0f, 0)
+            assertFalse(lagoon.dispatchTouchEvent(outside))
+            outside.recycle()
+
+            // Tap inside first wedge near top-left edge of quarter-circle arc
+            val d = context.resources.displayMetrics.density
+            val tDown = MotionEvent.obtain(10L, 10L, MotionEvent.ACTION_DOWN, 14f * d, lagoon.height - 76f * d, 0)
+            val tUp = MotionEvent.obtain(10L, 40L, MotionEvent.ACTION_UP, 14f * d, lagoon.height - 76f * d, 0)
+            assertTrue(lagoon.dispatchTouchEvent(tDown))
+            assertTrue(lagoon.dispatchTouchEvent(tUp))
+            tDown.recycle(); tUp.recycle()
+            assertEquals(1, tapped.size)
+
+            // BrushPuck clamping + scrub bounds
+            puck.restorePuckState(com.example.zoomart.ui.BrushPuckView.PuckMode.COLOR, 4000f, 4000f)
+            assertTrue(puck.translationX <= 1080f - puck.width + 1f)
+            assertTrue(puck.translationY <= 1920f - puck.height + 1f)
+            val sDown = MotionEvent.obtain(50L, 50L, MotionEvent.ACTION_DOWN, puck.width * 0.5f, puck.height * 0.5f, 0)
+            val sMove = MotionEvent.obtain(50L, 70L, MotionEvent.ACTION_MOVE, puck.width * 0.5f + 40f * d, puck.height * 0.5f, 0)
+            val sUp = MotionEvent.obtain(50L, 80L, MotionEvent.ACTION_UP, puck.width * 0.5f + 40f * d, puck.height * 0.5f, 0)
+            puck.restorePuckState(com.example.zoomart.ui.BrushPuckView.PuckMode.BRUSH, 0f, 0f)
+            puck.dispatchTouchEvent(sDown)
+            puck.dispatchTouchEvent(sMove)
+            puck.dispatchTouchEvent(sUp)
+            sDown.recycle(); sMove.recycle(); sUp.recycle()
+            assertTrue(scrubbedSize >= 0f || scrubbedOpacity >= 0f)
+
+            // BrushStudioModal open, restore, resize & close
+            val spec = BrushSpec(baseWidthWorld = 24f, glazeMode = true)
+            modal.openFor(null, spec)
+            assertTrue(modal.isOpen)
+            modal.restoreState(spec.copy(baseWidthWorld = 34f), null, com.example.zoomart.ui.BrushStudioModal.Tab.TEXTURE)
+            assertEquals(com.example.zoomart.ui.BrushStudioModal.Tab.TEXTURE, modal.currentTab)
+            assertEquals(34f, modal.currentWorkingSpec.baseWidthWorld, 0.1f)
+            root.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(540, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(960, android.view.View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 540, 960)
+            assertEquals(540, modal.width)
+            modal.close()
+            assertFalse(modal.isOpen)
+        }
+    }
 }

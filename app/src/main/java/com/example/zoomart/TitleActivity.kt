@@ -88,6 +88,7 @@ class TitleActivity : AppCompatActivity() {
         // ---- Brand icon (large, top of card) ----
         val brandIcon = ImageView(this).apply {
             setImageResource(R.drawable.ic_studio_mark)
+            contentDescription = getString(R.string.studio_mark_a11y)
             val iconSize = (density * 110).toInt()
             layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
             setPadding(0, 0, 0, (density * 16).toInt())
@@ -112,21 +113,21 @@ class TitleActivity : AppCompatActivity() {
         }
         col.addView(subtitle)
 
-        val resumeBtn = brandButton("Resume Project", R.drawable.ic_resume) {
+        val resumeBtn = brandButton(getString(R.string.resume_project), R.drawable.ic_resume) {
             openResume()
         }
         resumeButton = resumeBtn
-        val newBtn = brandButton("Start New", R.drawable.ic_new) {
+        val newBtn = brandButton(getString(R.string.start_new), R.drawable.ic_new) {
             if (AppSettings.hasResumeableSession(this)) {
                 androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("Start a new drawing?")
-                    .setMessage("Your current drawing will be backed up on this device. Resume opens only the most recent drawing.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Start new") { _, _ -> openCanvas(resume = false) }
+                    .setTitle(R.string.new_drawing_confirm_title)
+                    .setMessage(R.string.new_drawing_confirm_msg)
+                    .setNegativeButton(R.string.cancel_action, null)
+                    .setPositiveButton(R.string.start_new_confirm_btn) { _, _ -> openCanvas(resume = false) }
                     .show()
             } else openCanvas(resume = false)
         }
-        val settingsBtn = brandButton("Settings", R.drawable.ic_settings) {
+        val settingsBtn = brandButton(getString(R.string.settings_title), R.drawable.ic_settings) {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 

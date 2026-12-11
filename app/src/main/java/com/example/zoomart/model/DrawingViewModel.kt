@@ -499,6 +499,7 @@ class DrawingViewModel(
         val cy = (vp[1] + vp[3]) / 2f
         val img = PlacedImage(path, cx - w / 2f, cy - h / 2f, w, h, camera.level.id)
         document.activeLayer.images.add(img)
+        document.notifyContentMutated()
         return img
     }
 
@@ -575,6 +576,7 @@ class DrawingViewModel(
             document.layers.add(layer)
             layers.add(layer)
         }
+        document.notifyContentMutated()
         return DemoPlan(levels, layers)
     }
 

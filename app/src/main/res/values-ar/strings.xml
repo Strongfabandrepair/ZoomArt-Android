@@ -1,0 +1,511 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Release / Core -->
+    <string name="app_name">ZoomArt</string>
+    <string name="brand_tagline">أثر صغير. عالم بلا نهاية.</string>
+    <string name="project_library">الاستوديو</string>
+    <string name="save_checkpoint">حفظ نسخة</string>
+    <string name="import_project">استيراد</string>
+    <string name="trash_projects">سلة المهملات</string>
+    <string name="project_name">سمِّ هذا الرسم</string>
+    <string name="untitled_project">رسم بدون عنوان</string>
+    <string name="imported_project">رسم مستورد</string>
+    <string name="project_failed">تعذّر إتمام عملية المشروع.</string>
+    <string name="no_projects">لا توجد رسومات بعد. احفظ نسخة أو استورد أرشيف ‎.zoomart.</string>
+    <string name="open_project">فتح الرسم</string>
+    <string name="rename_project">إعادة التسمية</string>
+    <string name="duplicate_project">تكرار</string>
+    <string name="export_project">تصدير أرشيف محمول</string>
+    <string name="restore_project">استعادة</string>
+    <string name="trash_confirmation">نقل هذا الرسم إلى سلة المهملات؟ يمكنك استعادته لاحقاً.</string>
+    <string name="more_tools">أدوات الاستوديو</string>
+    <string name="tool_selected">محدَّد</string>
+    <string name="studio_short">استوديو</string>
+    <string name="more_short">المزيد</string>
+    <string name="layer_studio">مكدس الطبقات</string>
+    <string name="shape_studio">استوديو الأشكال</string>
+    <string name="blend_studio">مختبر المزج</string>
+    <string name="image_studio">لوح الصور</string>
+    <string name="pin_studio">رحلات الدبابيس</string>
+    <string name="dock_brush">فرشاة</string>
+    <string name="dock_erase">ممحاة</string>
+    <string name="dock_undo">تراجع</string>
+    <string name="dock_redo">إعادة</string>
+    <string name="dock_pick">قطّارة</string>
+    <string name="dock_select">تحديد</string>
+    <string name="dock_shapes">أشكال</string>
+    <string name="dock_blend">مزج</string>
+    <string name="dock_lazy">تثبيت</string>
+    <string name="dock_layers">طبقات</string>
+    <string name="dock_image">صورة</string>
+    <string name="dock_pins">دبابيس</string>
+    <string name="dock_import">استيراد</string>
+    <string name="dock_delete">حذف</string>
+    <string name="dock_clear">مسح</string>
+    <string name="dock_flip">قلب</string>
+    <string name="dock_rotate">تدوير</string>
+    <string name="dock_zoom_out">تصغير</string>
+    <string name="dock_zoom_in">تكبير</string>
+    <string name="dock_png">PNG</string>
+    <string name="dock_video">فيديو</string>
+    <string name="dock_demo">عرض</string>
+
+    <!-- Workspace -->
+    <string name="search_projects">البحث في المشاريع</string>
+    <string name="loading_previews">جارٍ تحميل المعاينات…</string>
+    <string name="project_preview">معاينة %1$s</string>
+    <string name="previous_page">السابق</string>
+    <string name="next_page">التالي</string>
+    <string name="show_tools">إظهار الأدوات</string>
+    <string name="hide_tools">إخفاء الأدوات</string>
+    <string name="drawing_aids">مساعدات الرسم</string>
+    <string name="symmetry">التناظر · محاور متمركزة في العرض</string>
+    <string name="stabilization">التثبيت</string>
+    <string name="export_preview">معاينة التصدير</string>
+    <string name="export_now">حفظ الصورة</string>
+    <string name="artwork_preview">معاينة العمل الفني</string>
+    <string-array name="symmetry_modes">
+        <item>إيقاف</item>
+        <item>انعكاس يمين/يسار</item>
+        <item>انعكاس أعلى/أسفل</item>
+        <item>أربع جهات</item>
+    </string-array>
+    <string-array name="stabilizer_modes">
+        <item>إيقاف</item>
+        <item>حبل · مسافة تتبع محدودة</item>
+        <item>موزون · حركة تتبع ناعمة</item>
+        <item>إنهاء · تنعيم بعد الرفع</item>
+    </string-array>
+
+    <!-- Guide -->
+    <string name="user_guide">دليل المستخدم</string>
+    <string name="guide_back">رجوع</string>
+    <string name="guide_topics">الموضوعات</string>
+    <string name="guide_intro">جديد هنا؟ ابدأ برسمك الأول ثم استكشف الأدوات على مهلك. يعمل هذا الدليل دون اتصال بالإنترنت.</string>
+
+    <!-- Archive job & asset cleanup -->
+    <string name="archive_job_importing">جارٍ استيراد %1$s (%2$d%%)</string>
+    <string name="archive_job_exporting">جارٍ تصدير %1$s (%2$d%%)</string>
+    <string name="archive_job_queued">في الانتظار: %1$s</string>
+    <string name="archive_job_succeeded_import">تم استيراد %1$s</string>
+    <string name="archive_job_succeeded_export">تم تصدير %1$s</string>
+    <string name="archive_job_failed">فشل (%1$s): %2$s</string>
+    <string name="archive_job_cancelled">تم الإلغاء: %1$s</string>
+    <string name="retry_action">إعادة المحاولة</string>
+    <string name="cancel_action">إلغاء</string>
+    <string name="dismiss_action">تجاهل</string>
+    <string name="delete_permanently">حذف نهائياً</string>
+    <string name="delete_permanently_confirm">هل تريد حذف هذا الرسم نهائياً؟ لا يمكن التراجع عن ذلك.</string>
+    <string name="cleanup_unused_assets">تنظيف غير المستخدمة</string>
+    <string name="cleanup_result">تمت إزالة %1$d ملف غير مستخدم (تحرير %2$d كيلوبايت)</string>
+    <string name="cleanup_nothing">لم يتم العثور على ملفات غير مستخدمة</string>
+    <string name="archive_jobs_started">تمت جدولة مهمة الأرشيف في الخلفية</string>
+    <string name="back_to_projects">النشطة</string>
+
+    <!-- Title & Settings -->
+    <string name="resume_project">استئناف المشروع</string>
+    <string name="start_new">بدء جديد</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="new_drawing_confirm_title">بدء رسم جديد؟</string>
+    <string name="new_drawing_confirm_msg">سيتم حفظ رسمك الحالي احتياطياً على هذا الجهاز. يفتح الاستئناف أحدث رسم فقط.</string>
+    <string name="start_new_confirm_btn">بدء جديد</string>
+    <string name="default_brush">الفرشاة الافتراضية</string>
+    <string name="auto_hide_panels">إخفاء اللوحات تلقائياً أثناء الرسم</string>
+    <string name="auto_hide_short">إخفاء تلقائي</string>
+    <string name="draw_with_finger">الرسم بالإصبع (إصبعان للتنقل)</string>
+    <string name="autosave_interval">فاصل الحفظ التلقائي</string>
+    <string name="autosave_off">إيقاف</string>
+    <string name="autosave_15s">15 ث</string>
+    <string name="autosave_30s">30 ث</string>
+    <string name="autosave_60s">60 ث</string>
+    <string name="autosave_ms_fmt">%1$d مللي ثانية</string>
+    <string name="dock_orientation">اتجاه شريط الأدوات</string>
+    <string name="orientation_horizontal">أفقي</string>
+    <string name="orientation_vertical">عمودي</string>
+    <string name="mirror_lagoon">عكس Lagoon إلى الزاوية السفلية اليمنى (للعسر)</string>
+    <string name="show_brush_puck">إظهار قرص الفرشاة العائم</string>
+    <string name="done_action">تم</string>
+    <string name="on_label">تشغيل</string>
+    <string name="off_label">إيقاف</string>
+    <string name="prev_option">الخيار السابق</string>
+    <string name="next_option">الخيار التالي</string>
+    <string name="studio_mark_a11y">شعار ZoomArt</string>
+
+    <!-- Generic / Dialogs / Chrome -->
+    <string name="panel_drag_handle">مقبض السحب</string>
+    <string name="close_action">إغلاق</string>
+    <string name="save_action">حفظ</string>
+    <string name="ok_action">موافق</string>
+    <string name="keep_action">إبقاء</string>
+    <string name="remove_action">إزالة</string>
+    <string name="share_action">مشاركة</string>
+    <string name="place_action">وضع</string>
+    <string name="copy_suffix">نسخة</string>
+    <string name="could_not_open_drawing">تعذّر فتح الرسم: %1$s</string>
+    <string name="backup_failed_toast">تعذّر حفظ نسخة احتياطية للمشروع السابق؛ سيتم فتحه بدلاً من ذلك</string>
+    <string name="new_project_toast">مشروع جديد</string>
+    <string name="eyedropper_on_toast">القطّارة قيد التشغيل — انقر بالقلم لالتقاط لون</string>
+    <string name="back_to_drawing_toast">العودة إلى الرسم</string>
+    <string name="lazy_on_toast">المثبّت قيد التشغيل (نصف القطر في لوحة الفرشاة)</string>
+    <string name="lazy_off_toast">المثبّت متوقف</string>
+    <string name="layer_locked_toast">الطبقة مقفلة</string>
+    <string name="selection_deleted_toast">تم حذف التحديد (التراجع يستعيده)</string>
+    <string name="image_panel_hint_toast">لوحة الصورة — تعمل على الصورة المحددة أو الأحدث</string>
+    <string name="colorless_blender_on">المازج عديم اللون قيد التشغيل</string>
+    <string name="colorless_blender_off">المازج عديم اللون متوقف</string>
+    <string name="switched_back_to">تمت العودة إلى %1$s</string>
+    <string name="switched_to_eraser">تم التبديل إلى %1$s</string>
+    <string name="reset_zoom_toast">إعادة التعيين إلى عرض الجذر 1.0x</string>
+    <string name="fitted_to_screen_toast">ملاءمة للشاشة</string>
+    <string name="fullscreen_ui_toast">واجهة ملء الشاشة — انقر زاوية Lagoon للاستعادة</string>
+    <string name="palettes_restored_toast">تمت استعادة اللوحات العائمة</string>
+    <string name="predictive_off_toast">الخط التنبؤي متوقف</string>
+    <string name="predictive_level_toast">الخط التنبؤي المستوى %1$d</string>
+    <string name="placed_text_toast">تم وضع طبقة النص</string>
+    <string name="could_not_place_text_toast">تعذّر وضع النص: %1$s</string>
+    <string name="image_placed_toast">تم وضع الصورة على طبقة جديدة</string>
+    <string name="import_failed_toast">فشل الاستيراد: %1$s</string>
+    <string name="could_not_prepare_preview">تعذّر تجهيز المعاينة</string>
+    <string name="could_not_render_preview">تعذّر عرض المعاينة</string>
+    <string name="could_not_prepare_export">تعذّر تجهيز التصدير: %1$s</string>
+    <string name="rendering_png_toast">جارٍ معالجة PNG…</string>
+    <string name="png_export_failed_toast">فشل تصدير PNG: %1$s</string>
+    <string name="add_pins_first_toast">أضف دبابيس أولاً (ثبّت قلم S Pen على اللوحة)</string>
+    <string name="recording_tour_toast">جارٍ تسجيل جولة التكبير (%1$d دبابيس)…</string>
+    <string name="video_export_failed_toast">فشل تصدير الفيديو: %1$s</string>
+    <string name="image_saved_title">تم حفظ الصورة</string>
+    <string name="video_saved_title">تم حفظ الفيديو</string>
+    <string name="saved_gallery_msg">تم الحفظ في مجلد ZoomArt بالمعرض.</string>
+    <string name="saved_device_msg">تم الحفظ على هذا الجهاز. استخدم مشاركة لإرساله أو حفظ نسخة في ملفاتك.</string>
+    <string name="share_artwork">مشاركة العمل الفني</string>
+    <string name="export_clip_label">تصدير ZoomArt</string>
+    <string name="background_save_failed_toast">فشل الحفظ. تم الاحتفاظ بآخر حفظ سليم.</string>
+    <string name="session_saved_toast">تم حفظ الجلسة</string>
+    <string name="save_failed_msg_toast">فشل الحفظ: %1$s</string>
+    <string name="session_recovered_crash_toast">تمت استعادة الجلسة من آخر توقف</string>
+    <string name="session_restored_toast">تمت استعادة الجلسة</string>
+    <string name="session_unreadable_toast">ملف الجلسة غير مقروء؛ بدء جلسة جديدة</string>
+    <string name="export_image_title">تصدير الصورة</string>
+    <string name="export_view_option">العرض الحالي (الاحتفاظ بالتفاصيل المكبرة)</string>
+    <string name="export_entire_option">الرسم بالكامل</string>
+    <string name="dock_text">نص</string>
+    <string name="tools_toggle_a11y">تبديل شريط الأدوات</string>
+
+    <!-- Canvas HUD & Lagoon & Puck -->
+    <string name="lagoon_menu_a11y">قائمة Lagoon الدائرية</string>
+    <string name="lagoon_show">إظهار</string>
+    <string name="lagoon_file">ملف</string>
+    <string name="lagoon_edit">تحرير</string>
+    <string name="lagoon_brush">فرشاة</string>
+    <string name="lagoon_guides">أدلة</string>
+    <string name="lagoon_view">عرض</string>
+    <string name="lagoon_ui">الواجهة</string>
+    <string name="lagoon_hint_save_export">حفظ / تصدير</string>
+    <string name="lagoon_hint_undo">تراجع</string>
+    <string name="lagoon_hint_studio">استوديو الفرش</string>
+    <string name="lagoon_hint_symmetry">التناظر</string>
+    <string name="lagoon_hint_reset_zoom">إعادة التكبير</string>
+    <string name="lagoon_hint_toggle_ui">تبديل الواجهة</string>
+    <string name="lagoon_wedge_a11y">قائمة %1$s، اضغط مطولاً أو اسحب لـ %2$s</string>
+
+    <string name="lagoon_file_title">ملف / لوحة</string>
+    <string name="lagoon_file_new">لوحة جديدة</string>
+    <string name="lagoon_file_save">حفظ الجلسة</string>
+    <string name="lagoon_file_export_view">تصدير PNG (العرض الحالي)</string>
+    <string name="lagoon_file_export_full">تصدير PNG (الرسم بالكامل)</string>
+    <string name="lagoon_file_export_video">تصدير فيديو التكبير</string>
+    <string name="lagoon_file_library">مكتبة المشاريع</string>
+    <string name="lagoon_file_settings">الإعدادات (Lagoon والقرص)</string>
+
+    <string name="lagoon_edit_title">تحرير / تحويل</string>
+    <string name="lagoon_edit_selection_mode">وضع التحديد (مستطيل / لاسو / عصا سحرية)</string>
+    <string name="lagoon_edit_transform">تحويل / تحريك التحديد</string>
+    <string name="lagoon_edit_flip">قلب التحديد أفقياً</string>
+    <string name="lagoon_edit_rotate">تدوير التحديد ‎+15°</string>
+    <string name="lagoon_edit_clear">مسح الطبقة النشطة</string>
+
+    <string name="lagoon_brush_title">الفرشاة واللون</string>
+    <string name="lagoon_brush_toggle_drawer">تبديل درج الفرش</string>
+    <string name="lagoon_brush_open_studio">فتح استوديو الفرش المخصص</string>
+    <string name="lagoon_brush_color_editor">محرر الألوان</string>
+    <string name="lagoon_brush_toggle_puck">تبديل وضع القرص (فرشاة / لون)</string>
+
+    <string name="lagoon_tools_title">الأدوات والأدلة</string>
+    <string name="lagoon_tools_guides">أدلة (مسطرة، قطع ناقص، منحنى فرنسي، منظور)</string>
+    <string name="lagoon_tools_symmetry">تناظر ديناميكي (يشمل الشعاعي 2–16)</string>
+    <string name="lagoon_tools_predictive">الخط التنبؤي (المستويات 1–5)</string>
+    <string name="lagoon_tools_fill">خيارات التعبئة (لون واحد / تدرجات)</string>
+    <string name="lagoon_tools_shapes">أداة الأشكال</string>
+
+    <string name="lagoon_view_title">عرض / تنقل</string>
+    <string name="lagoon_view_reset">إعادة تعيين التكبير اللانهائي (1.0x)</string>
+    <string name="lagoon_view_fit">ملاءمة العمل للشاشة</string>
+    <string name="lagoon_view_toggle_ui">تبديل ملء الشاشة</string>
+    <string name="lagoon_view_zoom_in">تكبير (2x)</string>
+    <string name="lagoon_view_zoom_out">تصغير (0.5x)</string>
+    <string name="lagoon_view_pins">الدبابيس / الإشارات المرجعية</string>
+
+    <string name="brush_puck_a11y">قرص الفرشاة واللون العائم</string>
+    <string name="puck_state_brush">وضع الفرشاة، الحجم %1$d بكسل، الشفافية %2$d%%</string>
+    <string name="puck_state_color">وضع اللون، الصبغة %1$d درجة، الشفافية %2$d%%</string>
+    <string name="puck_preview_readout">الحجم %1$d بكسل · العتامة %2$d%%</string>
+    <string name="puck_hue_readout">الصبغة %1$d°</string>
+    <string name="puck_sat_lum_readout">التشبع %1$d%% · الإضاءة %2$d%%</string>
+    <string name="puck_size_op_readout">الحجم %1$d بكسل · العتامة %2$d%%</string>
+    <string name="puck_op_size_readout">العتامة %1$d%% · الحجم %2$d بكسل</string>
+    <string name="canvas_zoom_readout">%1$.1fx · المستوى %2$d</string>
+    <string name="pin_default_label">دبوس %1$d</string>
+
+    <!-- Dialogs: Fill / Guides / Symmetry / Predictive / Selection / Text -->
+    <string name="flood_fill_title">تعبئة</string>
+    <string name="fill_solid">تعبئة صلبة</string>
+    <string name="fill_linear">تدرج خطي</string>
+    <string name="fill_radial">تدرج شعاعي</string>
+    <string name="fill_tolerance">التسامح: %1$d</string>
+    <string name="use_fill_btn">استخدام التعبئة</string>
+    <string name="exit_fill_btn">إنهاء التعبئة</string>
+
+    <string name="guides_title_fmt">الأدلة والمساعدات (النشط: %1$s)</string>
+    <string name="guide_off">إيقاف</string>
+    <string name="guide_ruler">مسطرة مستقيمة</string>
+    <string name="guide_ellipse">دليل القطع الناقص</string>
+    <string name="guide_french_curve">المنحنى الفرنسي (تبديل المنحنى)</string>
+    <string name="guide_perspective">شبكة المنظور</string>
+    <string name="guide_rotate">تدوير الدليل ‎+15°</string>
+    <string name="guide_center">توسيط الدليل في العرض</string>
+
+    <string name="symmetry_title">التناظر الديناميكي</string>
+    <string name="sym_off">إيقاف</string>
+    <string name="sym_vertical">انعكاس عمودي</string>
+    <string name="sym_horizontal">انعكاس أفقي</string>
+    <string name="sym_four_way">رباعي الاتجاهات</string>
+    <string name="sym_radial_4">شعاعي (4 محاور)</string>
+    <string name="sym_radial_6">شعاعي (6 محاور)</string>
+    <string name="sym_radial_8">شعاعي (8 محاور)</string>
+    <string name="sym_radial_12">شعاعي (12 محوراً)</string>
+    <string name="sym_radial_16">شعاعي (16 محوراً)</string>
+
+    <string name="predictive_title_fmt">الخط التنبؤي (المستوى %1$d)</string>
+    <string name="pred_l1">المستوى 1 — تنعيم لطيف</string>
+    <string name="pred_l2">المستوى 2 — تنعيم + خط/دائرة</string>
+    <string name="pred_l3">المستوى 3 — أشكال وأقواس متوازنة</string>
+    <string name="pred_l4">المستوى 4 — مساعدة هندسية قوية</string>
+    <string name="pred_l5">المستوى 5 — أقصى محاذاة للأشكال</string>
+
+    <string name="selection_tool_title">أداة التحديد</string>
+    <string name="sel_marquee">تحديد مستطيل</string>
+    <string name="sel_lasso">لاسو حر</string>
+    <string name="sel_wand">العصا السحرية (تفاوت اللون)</string>
+
+    <string name="add_text_title">إضافة نص</string>
+    <string name="add_text_hint">أدخل النص لوضعه على اللوحة</string>
+
+    <!-- Left Brush Palette -->
+    <string name="slot_pencil">قلم</string>
+    <string name="slot_copic">كوبيك</string>
+    <string name="slot_paint">طلاء</string>
+    <string name="slot_smudge">تلطيخ</string>
+    <string name="slot_studio">استوديو</string>
+    <string name="quick_color_swatch">عينة اللون السريعة</string>
+    <string name="colorless_blender_toggle">تبديل المازج عديم اللون</string>
+    <string name="brushes_title">الفرش</string>
+    <string name="studio_shortcut">استوديو ✦</string>
+    <string name="close_drawer_a11y">إغلاق درج الفرش</string>
+    <string name="no_custom_brushes">لا توجد فرش مخصصة بعد.\nانقر استوديو ✦ لإنشاء واحدة.</string>
+    <string name="glaze_badge"> · تلميع</string>
+    <string name="size_px_fallback">الحجم %1$d بكسل</string>
+    <string name="edit_preset_a11y">تحرير %1$s في استوديو الفرش</string>
+
+    <!-- Brush Studio Modal & Dynamics Curve -->
+    <string name="brush_studio_header_default">فرشاة مخصصة</string>
+    <string name="brush_studio_header_fmt">استوديو الفرش — %1$s</string>
+    <string name="tab_properties">الخصائص</string>
+    <string name="tab_texture">النسيج</string>
+    <string name="tab_dynamics">الديناميكية</string>
+    <string name="tab_wet_mix">المزج الرطب</string>
+    <string name="stroke_preview_hint">معاينة الخط · ارسم هنا للتجربة</string>
+    <string name="clear_action">مسح</string>
+    <string name="clear_preview_a11y">مسح لوحة اختبار الخط</string>
+    <string name="close_studio_a11y">إغلاق استوديو الفرش</string>
+    <string name="reset_to_default">إعادة للافتراضي</string>
+    <string name="save_brush_caps">حفظ الفرشاة</string>
+    <string name="studio_size">الحجم</string>
+    <string name="studio_opacity">العتامة</string>
+    <string name="studio_flow">التدفق</string>
+    <string name="studio_spacing">تباعد الختم</string>
+    <string name="studio_streamline">الانسيابية / التثبيت</string>
+    <string name="studio_scatter">التشتت / الاهتزاز</string>
+    <string name="studio_rotation_jitter">تفاوت الدوران</string>
+    <string name="studio_start_taper">استدقاق البداية</string>
+    <string name="studio_end_taper">استدقاق النهاية</string>
+    <string name="studio_tip_sharpness">حدة الرأس</string>
+    <string name="studio_follow_dir">اتّباع اتجاه الخط</string>
+    <string name="studio_glaze_mode">تراكم التلميع (وضع Copic)</string>
+    <string name="studio_shape_source">شكل الرأس</string>
+    <string name="studio_hardness">الصلابة</string>
+    <string name="studio_roundness">الاستدارة</string>
+    <string name="studio_nib_angle">زاوية السن</string>
+    <string name="studio_grain_header">الحبيبات / نسيج الورق</string>
+    <string name="grain_watercolor">ألوان مائية</string>
+    <string name="grain_rough_tooth">ملمس خشن</string>
+    <string name="grain_marker">قلم تخطيط</string>
+    <string name="studio_grain_depth">عمق الحبيبات</string>
+    <string name="studio_grain_scale">مقياس الحبيبات</string>
+    <string name="studio_grain_contrast">تباين الحبيبات</string>
+    <string name="studio_grain_world">حبيبات بمساحة العالم (تتغير مع التكبير اللانهائي)</string>
+    <string name="studio_size_curve">منحنى الضغط ← الحجم</string>
+    <string name="studio_opacity_curve">منحنى الضغط ← العتامة</string>
+    <string name="studio_pressure_opacity">الضغط يتحكم بالعتامة</string>
+    <string name="studio_min_width_ratio">أدنى نسبة للعرض</string>
+    <string name="studio_tilt_size">الميل ← الحجم</string>
+    <string name="studio_tilt_opacity">الميل ← العتامة</string>
+    <string name="studio_vel_size">السرعة ← الحجم</string>
+    <string name="studio_vel_scatter">السرعة ← التشتت</string>
+    <string name="studio_wet_mix_pull">المزج الرطب / السحب</string>
+    <string name="studio_paint_load">كمية الطلاء</string>
+    <string name="studio_dilution">التخفيف</string>
+    <string name="studio_color_dynamics">ديناميكية اللون لكل ختما</string>
+    <string name="studio_hue_jitter">تفاوت الصبغة</string>
+    <string name="studio_sat_jitter">تفاوت التشبع</string>
+    <string name="studio_bri_jitter">تفاوت السطوع</string>
+    <string name="curve_linear">خطي</string>
+    <string name="curve_soft">ناعم</string>
+    <string name="curve_firm">ثابت</string>
+    <string name="curve_s">منحنى S</string>
+    <string name="save_custom_preset_title">حفظ إعداد فرشاة مخصص</string>
+    <string name="custom_suffix">مخصص</string>
+    <string name="saved_from_studio_desc">تم الحفظ من استوديو الفرش</string>
+    <string name="saved_quoted">تم حفظ «%1$s»</string>
+    <string name="imported_quoted">تم استيراد «%1$s»</string>
+    <string name="invalid_preset_json">بيانات JSON للفرشاة غير صالحة</string>
+    <string name="preset_json_title">JSON لإعداد الفرشاة (تصدير / استيراد)</string>
+    <string name="import_json_btn">استيراد JSON</string>
+    <string name="dynamics_curve_a11y">محرر منحنى الاستجابة الديناميكية</string>
+    <string name="dynamics_curve_state">نقاط المنحنى %1$s</string>
+
+    <!-- Layers, Brush, Blend, Shapes, Image, Pins Panels -->
+    <string name="layers_title">الطبقات</string>
+    <string name="blend_fmt">المزج: %1$s ▾</string>
+    <string name="active_layer_blend_a11y">وضع مزج الطبقة النشطة</string>
+    <string name="collapse_layers_a11y">طي الطبقات</string>
+    <string name="opacity_pct_fmt">العتامة %1$d%%</string>
+    <string name="active_layer_opacity_a11y">شريط تمرير عتامة الطبقة النشطة</string>
+    <string name="add_layer_btn">+ إضافة طبقة</string>
+    <string name="dup_layer_a11y">تكرار الطبقة</string>
+    <string name="move_down_a11y">تحريك الطبقة لأسفل</string>
+    <string name="move_up_a11y">تحريك الطبقة لأعلى</string>
+    <string name="delete_layer_a11y">حذف الطبقة</string>
+    <string name="blend_mode_title_fmt">وضع المزج — %1$s</string>
+    <string name="layer_name_hint">اسم الطبقة</string>
+    <string name="rename_layer_title">إعادة تسمية الطبقة</string>
+    <string name="activate_layer_a11y">تفعيل %1$s</string>
+    <string name="rename_layer_a11y">إعادة تسمية %1$s</string>
+    <string name="visibility_layer_a11y">رؤية %1$s</string>
+    <string name="layer_unlock">فتح القفل</string>
+    <string name="layer_lock">قفل</string>
+    <string name="layer_alpha_on">ألفا مفعّل</string>
+    <string name="layer_alpha_lock">قفل ألفا</string>
+    <string name="layer_alpha_lock_a11y">قفل ألفا %1$s</string>
+    <string name="layer_clip_on">اقتصاص مفعّل</string>
+    <string name="layer_clip">اقتصاص</string>
+    <string name="layer_clip_a11y">قناع اقتصاص %1$s</string>
+    <string name="layer_dup_short">نسخ</string>
+    <string name="layer_up_short">أعلى</string>
+    <string name="layer_dn_short">أسفل</string>
+    <string name="layer_x_short">X</string>
+    <string name="layer_opacity_inline">  العتامة</string>
+
+    <string name="brush_atelier_subtitle">مرسم الفرش\nاترك أثرك.</string>
+    <string name="brush_atelier_title_fmt">مرسم الفرش\n%1$s</string>
+    <string name="ink_lab_label">مختبر الحبر  ·  ارسم هنا للتجربة</string>
+    <string name="replay_action">إعادة العرض</string>
+    <string name="save_brush_atelier">حفظ الفرشاة</string>
+    <string name="brush_shelf_label">رف الفرش الخاص بك</string>
+    <string name="find_a_brush">ابحث عن فرشاة</string>
+    <string name="choose_your_brush">اختر فرشتك</string>
+    <string name="custom_ink_name">حبر مخصص</string>
+    <string name="fine_tune_expand">ضبط دقيق  +</string>
+    <string name="fine_tune_collapse">ضبط دقيق  −</string>
+    <string name="remove_brush_confirm">إزالة %1$s؟</string>
+    <string name="brush_name_hint">اسم الفرشاة</string>
+    <string name="save_your_brush_title">احفظ فرشتك</string>
+    <string name="atelier_size">الحجم</string>
+    <string name="atelier_opacity">العتامة</string>
+    <string name="atelier_pressure">الضغط</string>
+    <string name="atelier_nib_angle">زاوية السن</string>
+    <string name="atelier_min_width">الحد الأدنى للعرض</string>
+    <string name="atelier_spacing">التباعد</string>
+    <string name="atelier_scatter">التشتت</string>
+    <string name="atelier_dash_len">طول الشرطة</string>
+    <string name="atelier_dash_gap">فراغ الشرطة</string>
+    <string name="atelier_pressure_opacity">الضغط يتحكم بالعتامة</string>
+    <string name="atelier_min_opacity">أدنى عتامة</string>
+    <string name="atelier_erase_size">حجم الممحاة</string>
+    <string name="atelier_stabilizer_off">المثبت · إيقاف</string>
+    <string name="atelier_stabilizer_on">المثبت · تشغيل</string>
+    <string name="atelier_stabilizer_radius">نصف قطر المثبت</string>
+    <string name="atelier_continuous">متصل</string>
+    <string name="atelier_solid">صلب</string>
+    <string name="preview_strip_a11y">منطقة اختبار مباشرة. ارسم لتجربة الفرشاة الحالية</string>
+
+    <string name="blend_panel_title">مزج / تلطيخ</string>
+    <string name="blend_strength">القوة</string>
+    <string name="blend_size">الحجم</string>
+    <string name="blend_softness">النعومة</string>
+
+    <string name="pins_panel_title">الدبابيس (انقر مرتين بالقلم للإضافة)</string>
+    <string name="no_pins_yet">(لا توجد دبابيس بعد)</string>
+
+    <string name="image_panel_title">صورة</string>
+    <string name="image_trace_label">شفّ</string>
+    <string name="image_trace_toast">الشفّ: تم تعتيم الصورة وقفلها، الرسم على طبقة جديدة</string>
+    <string name="image_bitmap_note">الصور المستوردة نقطية — تصبح ضبابية عند التكبير الشديد. الخطوط المرسومة تبقى حادة بأي تكبير.</string>
+    <string name="image_none_toast">لا توجد صورة بعد — استورد واحدة أولاً (أو حدد صورة)</string>
+    <string name="image_none_yet">لا توجد صورة بعد — انقر استيراد</string>
+    <string name="image_selected_fmt">المحدد: %1$s</string>
+    <string name="image_display_off">العرض: إيقاف</string>
+    <string name="image_display_gray">العرض: رمادي</string>
+    <string name="image_display_contrast">العرض: تباين</string>
+    <string name="image_info_a11y">معلومات الصورة</string>
+    <string name="image_trans_slider_a11y">شريط شفافية الصورة</string>
+    <string name="image_lock_a11y">تبديل قفل الصورة</string>
+    <string name="image_trace_a11y">وضع شفّ الصورة</string>
+    <string name="image_filter_a11y">مرشح عرض الصورة</string>
+    <string name="image_bitmap_a11y">ملاحظة الصورة النقطية</string>
+
+    <string name="shapes_width">العرض</string>
+    <string name="shapes_round">الاستدارة</string>
+    <string name="shapes_points">النقاط</string>
+    <string name="shape_line">خط</string>
+    <string name="shape_rect">مستطيل</string>
+    <string name="shape_rrect">مستطيل دائري</string>
+    <string name="shape_oval">بيضاوي</string>
+    <string name="shape_tri">مثلث</string>
+    <string name="shape_poly">مضلع</string>
+    <string name="shape_star">نجمة</string>
+    <string name="shape_arrow">سهم</string>
+    <string name="shape_fill_on">تعبئة ✓</string>
+    <string name="shape_fill_off">تعبئة ✗</string>
+    <string name="shape_constrain_on">تقييد ✓</string>
+    <string name="shape_constrain_off">تقييد ✗</string>
+    <string name="shape_center_on">المركز ✓</string>
+    <string name="shape_center_off">المركز ✗</string>
+    <string name="slider_a11y_fmt">شريط تمرير %1$s</string>
+    <string name="shape_a11y_fmt">شكل %1$s</string>
+    <string name="shape_fill_a11y">تبديل تعبئة الشكل</string>
+    <string name="shape_fill_color_a11y">لون تعبئة الشكل</string>
+    <string name="shape_outline_color_a11y">لون حدود الشكل</string>
+    <string name="shape_constrain_a11y">تبديل تقييد تناسب الشكل</string>
+    <string name="shape_from_center_a11y">تبديل الرسم من المركز</string>
+
+    <string name="clear_layer_title">مسح الطبقة؟</string>
+    <string name="clear_layer_msg">إزالة كل المحتوى من \'%1$s\'؟ (التراجع يستعيده)</string>
+    <string name="clear_layer_btn">مسح</string>
+    <string name="layer_cleared_toast">تم مسح الطبقة (التراجع يستعيدها)</string>
+    <string name="shapes_tool_toast">الأشكال — اسحب للرسم (%1$s)؛ أداة التحديد تنقر وتنقل وتغيّر الحجم</string>
+    <string name="blend_tool_toast">المزج/التلطيخ مفعّل — اسحب لمزج اللون (القوة/الحجم/النعومة في اللوحة)</string>
+    <string name="select_tool_toast">التحديد مفعّل — اسحب مستطيلاً حول الخطوط؛ اسحب بالداخل للنقل، اقرص للتكبير</string>
+    <string name="nothing_selected_toast">لم يتم تحديد شيء — استخدم التحديد أولاً</string>
+    <string name="color_title">اللون</string>
+    <string name="importing_image_toast">جارٍ استيراد الصورة…</string>
+</resources>

@@ -23,3 +23,9 @@ atelier_tests.log
 release_*.log
 gradle_*.log
 *.log
+
+# Release upload keystores and signing credentials (never commit)
+keystore.properties
+*.jks
+*.keystore
+*.p12

@@ -7,8 +7,13 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.example.zoomart.R
 import com.example.zoomart.model.DynamicsCurve
 import com.example.zoomart.ui.glass.StudioOverlayTokens
 import kotlin.math.hypot
@@ -22,6 +27,7 @@ class DynamicsCurveView(context: Context) : View(context) {
     var curve: DynamicsCurve = DynamicsCurve.LINEAR
         set(value) {
             field = value
+            ViewCompat.setStateDescription(this, context.getString(R.string.dynamics_curve_state, value.toCompactString()))
             invalidate()
         }
 
@@ -72,6 +78,44 @@ class DynamicsCurveView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
         color = 0xFFFFFFFF.toInt()
+    }
+
+    init {
+        isFocusable = true
+        contentDescription = context.getString(R.string.dynamics_curve_a11y)
+        ViewCompat.setStateDescription(this, context.getString(R.string.dynamics_curve_state, curve.toCompactString()))
+        ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: AccessibilityNodeInfoCompat,
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.contentDescription = host.context.getString(R.string.dynamics_curve_a11y)
+                info.stateDescription = host.context.getString(R.string.dynamics_curve_state, curve.toCompactString())
+                info.isClickable = true
+                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
+            }
+
+            override fun performAccessibilityAction(
+                host: View,
+                action: Int,
+                args: Bundle?,
+            ): Boolean {
+                if (action == AccessibilityNodeInfoCompat.ACTION_CLICK) {
+                    val presets = listOf(
+                        DynamicsCurve.LINEAR,
+                        DynamicsCurve.SOFT_TOUCH,
+                        DynamicsCurve.FIRM_PRESS,
+                        DynamicsCurve.S_CURVE,
+                    )
+                    val curIdx = presets.indexOfFirst { it == curve }
+                    curve = presets[(curIdx + 1) % presets.size]
+                    onCurveChanged?.invoke(curve)
+                    return true
+                }
+                return super.performAccessibilityAction(host, action, args)
+            }
+        })
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

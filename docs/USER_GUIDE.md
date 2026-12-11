@@ -18,7 +18,7 @@ Open **User Guide** on the title screen to read these instructions offline. Use 
 
 ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop tactile controls on top of its orbital dark-glass theme:
 
-- **Top floating pill toolbar:** Centered at the top of the canvas with quick access to **Undo, Redo, Select** (Marquee, Lasso, Magic Wand), **Transform, Fill** (Solid, Linear Gradient, Radial Gradient), **Guides, Symmetry, Predictive Stroke (Levels 1–5), Image/Text, Brush Studio, Layers**, **Hide/Show tools**, and **More**.
+- **Top floating pill toolbar:** Centered at the top of the canvas with **Hide/Show tools**, **Brush**, **Layers**, contextual **Delete** when a selection is active, and **More** (**Drawing aids**, **Pick**, **Shapes**, **Blend**, **Lazy**, **Image**, **Pins**, **Import**, **Text**, **Clear**, **Zoom out/in**, **PNG**, **Video**, **Demo**). **Undo/Redo**, **Selection**, **Transform**, **Fill**, **Guides**, **Symmetry**, **Predictive Stroke (Levels 1–5)**, and **Custom Brush Studio** remain one tap away on the **Lagoon** and **Left Brush Palette** so the top bar stays compact.
 - **Corner Lagoon (bottom-left by default):** A quarter-circle 6-wedge radial marking menu supporting both tap-to-open submenus and press-drag-release outward flick gestures:
   1. **File:** Tap for New, Save copy, Export PNG/Video, Share; flick to save/export.
   2. **Edit:** Tap for Undo, Redo, Transform/Select, Clear layer; flick to Undo.
@@ -105,7 +105,7 @@ Choose **Select** to switch between **Marquee**, **Lasso**, and **Magic Wand** s
 
 ## Save, reopen and back up
 
-ZoomArt maintains a working session using the autosave interval selected in Settings and saving when the activity pauses. Serialization and file replacement run in the background. A save that has not committed can still be lost if Android terminates the process, so do not treat autosave as an external backup.
+ZoomArt maintains a working session using incremental crash-safe journaling (`SessionJournal`) alongside the autosave interval selected in Settings and saving when the activity pauses. Atomic background commits keep your previous good save safe if an unexpected interruption occurs, though local autosave is still not a replacement for an external `.zoomart` backup.
 
 **Studio → Save copy** creates a named checkpoint of the current session. A checkpoint is a saved snapshot, not a continuously updated project tab. After editing an opened checkpoint, use Save copy again to retain another version.
 
@@ -118,8 +118,10 @@ Tap a checkpoint card to choose:
 | Open drawing | Open the saved snapshot as the current working session. |
 | Rename | Change the checkpoint's name. |
 | Duplicate | Create another saved copy. |
-| Export portable archive | Export a `.zoomart` file containing the document and referenced images. |
+| Export portable archive | Queue a background `.zoomart` export containing the document and referenced images. |
 | Trash | Move the checkpoint into recoverable local trash after confirmation. |
+
+Portable `.zoomart` archive imports and exports run via a resumable background queue with live progress, **Retry**, **Cancel**, and **Dismiss** controls in **Your studio**. Use **Clean unused** in **Your studio** to safely reclaim unreferenced imported image files that are no longer used by your active session, checkpoints, recovery backups, or Trash.
 
 Use **Trash** at the top of the library to restore trashed projects. To move a drawing to another device, export a portable `.zoomart` archive and use **Studio → Import** on the destination device. Uninstalling the app or clearing app data removes local sessions, checkpoints, trash, and device-local custom brush presets.
 
@@ -133,6 +135,8 @@ Use **Trash** at the top of the library to restore trashed projects. To move a d
 
 Settings includes default brush, automatic panel hiding, finger drawing, autosave interval, dock orientation, **Mirror Lagoon to bottom-right (left-handed)**, and **Show floating Brush Puck**. Android's animation setting and Battery Saver pause ambient orbital motion without affecting your drawing.
 
+ZoomArt supports **English**, **Spanish**, **French**, and **Arabic (RTL)** layouts, adapts HUD panels and drawers when resizing across split-screen or portrait/landscape transitions, and provides TalkBack and Switch Access support across the corner Lagoon, floating Brush Puck, Dynamics curves, and Layer opacity scrubber.
+
 | Symptom | Check |
 |---|---|
 | My finger moves the view instead of drawing | Enable finger drawing in Settings, or use a stylus. |
@@ -141,6 +145,6 @@ Settings includes default brush, automatic panel hiding, finger drawing, autosav
 | The brush feels delayed | Reduce **Streamline** in Brush Studio, lower **Predictive Stroke** level, or reduce **Stabilizer** radius. |
 | A saved drawing seems unchanged | Checkpoints are snapshots; create a new Save copy after editing. |
 | An image looks pixelated | Imported images have finite pixel resolution. |
-| Large drawings respond slowly | Dense visible strokes and heavy textured brushes can exceed the frame budget; save a checkpoint before continuing. |
+| Large drawings respond slowly | Save a checkpoint before editing very complex scenes; tile caching accelerates static dense layers while glaze/blend strokes stay exact. |
 
-This build passes 277 automated local unit and Robolectric tests including compact-layout and RTL checks. Full TalkBack/localization review, physical-phone/split-screen coverage, on-device hardware re-verification of the hybrid HUD, and dense-document optimization remain in progress. See [release readiness](RELEASE_HARDENING.md) for current verification evidence and limits.
+This build passes 309 automated local unit and Robolectric tests (across 40 suites) including accessibility, multi-language/RTL, large-font, durability, archive-queue, dense-tiling, and multi-window checks, alongside debug and release lint and release APK/AAB packaging. On-device USB tablet and phone S Pen instrumentation runs remain to be executed on physical hardware. See [release readiness](RELEASE_HARDENING.md) for current verification evidence and limits.

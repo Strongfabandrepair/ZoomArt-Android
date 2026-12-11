@@ -8,7 +8,7 @@ Thank you for your interest in contributing to **ZoomArt**!
 - **Android SDK**: API 36 (minimum supported: Android 8.0 / API 26)
 - **Build system**: Checked-in Gradle wrapper (`./gradlew` on macOS/Linux, `.\gradlew.bat` on Windows)
 
-Configure your Android SDK path via `ANDROID_HOME` / `ANDROID_SDK_ROOT` or a local `local.properties` file (never commit `local.properties` or signing keys).
+Configure your Android SDK path via `ANDROID_HOME` / `ANDROID_SDK_ROOT` or a local `local.properties` file (never commit `local.properties`, `keystore.properties`, or signing keystore binaries). For signed release builds, copy `keystore.properties.example` to `keystore.properties` or set `ZOOMART_UPLOAD_STORE_FILE`, `ZOOMART_UPLOAD_STORE_PASSWORD`, `ZOOMART_UPLOAD_KEY_ALIAS`, and `ZOOMART_UPLOAD_KEY_PASSWORD`.
 
 ## Making Changes
 
@@ -19,16 +19,16 @@ Configure your Android SDK path via `ANDROID_HOME` / `ANDROID_SDK_ROOT` or a loc
 
 ## Verification
 
-Before opening a pull request, run the local unit tests, build, and lint checks:
+Before opening a pull request, run the local unit tests, build, and lint checks (or run the full release verification suite including `lintRelease`, `assembleRelease`, and `bundleRelease`):
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug lintDebug --console=plain
+./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --console=plain
 ```
 
 On Windows PowerShell:
 
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug lintDebug --console=plain
+.\gradlew.bat testDebugUnitTest lintDebug lintRelease assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --console=plain
 ```
 
 ## Pull Requests

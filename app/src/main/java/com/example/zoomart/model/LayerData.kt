@@ -83,11 +83,7 @@ class LayerData(
             alphaLock = alphaLock, clippingMask = clippingMask,
         )
         for (s in strokes) {
-            val ns = StrokeData(brush = s.brush)
-            ns.levelId = s.levelId
-            ns.taper = s.taper
-            ns.setPoints(s.points.toList()) // recomputes the bbox too
-            copy.strokes.add(ns)
+            copy.strokes.add(s.cowCopy())
         }
         for (img in images) {
             val imgCopy = PlacedImage(
@@ -313,16 +309,35 @@ class DrawingDocument {
         override fun undo() { layer.opacity = before }
     }
 
+    sealed class MutationEvent {
+        data class StrokeGroupAdded(val layerIndex: Int, val strokes: List<StrokeData>) : MutationEvent()
+        data class ShapeAdded(val layerIndex: Int, val shape: ShapeData) : MutationEvent()
+        data class SmudgeAdded(val layerIndex: Int, val smudge: SmudgeData) : MutationEvent()
+        data object SnapshotNeeded : MutationEvent()
+    }
+
+    @Volatile var contentRevision: Long = 0L
+        private set
+
+    @Volatile var onMutationCommitted: ((MutationEvent) -> Unit)? = null
+
+    fun notifyContentMutated() {
+        contentRevision++
+        onMutationCommitted?.invoke(MutationEvent.SnapshotNeeded)
+    }
+
     private val undoStack = ArrayDeque<Command>()
     private val redoStack = ArrayDeque<Command>()
 
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
 
-    private fun execute(cmd: Command) {
+    private fun execute(cmd: Command, event: MutationEvent = MutationEvent.SnapshotNeeded) {
         cmd.redo()
         undoStack.addLast(cmd)
         redoStack.clear()
+        contentRevision++
+        onMutationCommitted?.invoke(event)
     }
 
     /**
@@ -333,18 +348,21 @@ class DrawingDocument {
     /** A symmetry gesture is a single atomic undo step. */
     fun commitStrokeGroup(strokes: List<StrokeData>): Boolean {
         if (activeLayer.locked || strokes.isEmpty() || strokes.any { it.points.size < 2 }) return false
+        val snapshot = strokes.map { it.cowCopy() }
         val commands = strokes.map { AddStrokeCommand(this, activeLayer, it) }
         execute(object : Command {
             override fun redo() { commands.forEach { it.redo() } }
             override fun undo() { commands.asReversed().forEach { it.undo() } }
-        })
+        }, MutationEvent.StrokeGroupAdded(activeLayerIndex, snapshot))
         return true
     }
 
     fun commitStroke(stroke: StrokeData): Boolean {
         if (stroke.points.size < 2) return false
         if (activeLayer.locked) return false
-        execute(AddStrokeCommand(this, activeLayer, stroke))
+        val snapshot = stroke.cowCopy()
+        execute(AddStrokeCommand(this, activeLayer, stroke),
+            MutationEvent.StrokeGroupAdded(activeLayerIndex, listOf(snapshot)))
         return true
     }
 
@@ -356,7 +374,8 @@ class DrawingDocument {
     fun commitShape(shape: ShapeData): Boolean {
         if (shape.isDegenerate()) return false
         if (activeLayer.locked) return false
-        execute(AddShapeCommand(activeLayer, shape))
+        execute(AddShapeCommand(activeLayer, shape),
+            MutationEvent.ShapeAdded(activeLayerIndex, shape.deepCopy()))
         return true
     }
 
@@ -367,7 +386,8 @@ class DrawingDocument {
     fun commitSmudge(smudge: SmudgeData): Boolean {
         if (smudge.stamps.isEmpty()) return false
         if (activeLayer.locked) return false
-        execute(AddSmudgeCommand(activeLayer, smudge))
+        execute(AddSmudgeCommand(activeLayer, smudge),
+            MutationEvent.SmudgeAdded(activeLayerIndex, smudge.deepCopy()))
         return true
     }
 
@@ -376,6 +396,7 @@ class DrawingDocument {
         cmd.undo()
         pruneSelectionToActiveLayer()
         redoStack.addLast(cmd)
+        notifyContentMutated()
         return true
     }
 
@@ -384,6 +405,7 @@ class DrawingDocument {
         cmd.redo()
         undoStack.addLast(cmd)
         pruneSelectionToActiveLayer()
+        notifyContentMutated()
         return true
     }
 
@@ -409,6 +431,7 @@ class DrawingDocument {
         for ((stroke, _) in changed) strokeIndex.insert(docOwnerOf(stroke), stroke)
         undoStack.addLast(TransformStrokesCommand(this, changed, changedShapes, changedImages))
         redoStack.clear()
+        notifyContentMutated()
     }
 
     private class TransformStrokesCommand(
@@ -457,6 +480,7 @@ class DrawingDocument {
         undoStack.addLast(RemoveStrokesCommand(this, layer, removed, removedShapes, removedImages))
         redoStack.clear()
         removed.forEach { strokeIndex.remove(it) }
+        notifyContentMutated()
     }
 
     private class RemoveStrokesCommand(
@@ -494,6 +518,7 @@ class DrawingDocument {
         layer.strokes.addAll(replacements)
         strokeIndex.remove(original)
         replacements.forEach { strokeIndex.insert(layer, it) }
+        contentRevision++
         return true
     }
 
@@ -502,6 +527,7 @@ class DrawingDocument {
         if (pairs.isEmpty()) return
         undoStack.addLast(ReplaceStrokeCommand(this, layer, pairs))
         redoStack.clear()
+        notifyContentMutated()
     }
 
     private class ReplaceStrokeCommand(
@@ -656,7 +682,10 @@ class DrawingDocument {
     }
 
     /** Rebuilds the spatial index (after bulk loads, e.g. restore). */
-    fun reindex() = strokeIndex.rebuild(layers)
+    fun reindex() {
+        strokeIndex.rebuild(layers)
+        contentRevision++
+    }
 
     // ----- P4.1/P4.3: image v2 (own-layer import, tracing, clear, alpha/lock) -----
 
@@ -840,6 +869,7 @@ class DrawingDocument {
     fun addBookmark(worldX: Float, worldY: Float, scale: Float, label: String, levelId: Long = ZoomLevels.ROOT_ID): Bookmark {
         val b = Bookmark(worldX, worldY, scale, label, levelId)
         bookmarks.add(b)
+        notifyContentMutated()
         return b
     }
 }

@@ -8,9 +8,14 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.graphics.Typeface
+import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.example.zoomart.R
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.StudioOverlayTokens
 import kotlin.math.abs
@@ -45,18 +50,21 @@ class BrushPuckView(
     var mode: PuckMode = PuckMode.BRUSH
         set(value) {
             field = value
+            updateA11yState()
             invalidate()
         }
 
     var brushSizePx: Float = 16f
         set(value) {
             field = value.coerceIn(1f, 160f)
+            updateA11yState()
             invalidate()
         }
 
     var brushOpacity: Float = 1f
         set(value) {
             field = value.coerceIn(0.05f, 1f)
+            updateA11yState()
             invalidate()
         }
 
@@ -64,12 +72,14 @@ class BrushPuckView(
         set(value) {
             field = value
             Color.colorToHSV(value, hsv)
+            updateA11yState()
             invalidate()
         }
 
     var isEraserToggled: Boolean = false
         set(value) {
             field = value
+            updateA11yState()
             invalidate()
         }
 
@@ -149,13 +159,78 @@ class BrushPuckView(
     }
 
     init {
-        contentDescription = "Brush Puck"
+        isFocusable = true
+        contentDescription = context.getString(R.string.brush_puck_a11y)
         Color.colorToHSV(activeColor, hsv)
+        updateA11yState()
+        ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: AccessibilityNodeInfoCompat,
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.contentDescription = host.context.getString(R.string.brush_puck_a11y)
+                info.stateDescription = currentStateDescription()
+                info.isClickable = true
+                info.isScrollable = true
+                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
+                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_FORWARD)
+                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_BACKWARD)
+            }
+
+            override fun performAccessibilityAction(
+                host: View,
+                action: Int,
+                args: Bundle?,
+            ): Boolean {
+                return when (action) {
+                    AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK.id -> {
+                        GlassStyle.selectionTap(context)
+                        onToggleEraser()
+                        updateA11yState()
+                        true
+                    }
+                    AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_FORWARD.id -> {
+                        stepAdjust(+1)
+                        true
+                    }
+                    AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_BACKWARD.id -> {
+                        stepAdjust(-1)
+                        true
+                    }
+                    else -> super.performAccessibilityAction(host, action, args)
+                }
+            }
+        })
+    }
+
+    private fun currentStateDescription(): String = if (mode == PuckMode.BRUSH) {
+        context.getString(R.string.puck_state_brush, brushSizePx.toInt(), (brushOpacity * 100f).toInt())
+    } else {
+        context.getString(R.string.puck_state_color, hsv[0].toInt(), (brushOpacity * 100f).toInt())
+    }
+
+    private fun updateA11yState() {
+        ViewCompat.setStateDescription(this, currentStateDescription())
+    }
+
+    private fun stepAdjust(dir: Int) {
+        if (mode == PuckMode.BRUSH) {
+            val delta = maxOf(2f, brushSizePx * 0.10f) * dir
+            val next = (brushSizePx + delta).coerceIn(1f, 160f)
+            brushSizePx = next
+            onSizeChanged(next)
+        } else {
+            hsv[0] = (hsv[0] + 18f * dir + 360f) % 360f
+            val newCol = Color.HSVToColor(hsv)
+            activeColor = newCol
+            onColorChanged(newCol)
+        }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        post { restorePosition() }
+        post { restorePosition(); clampToParent() }
     }
 
     private fun restorePosition() {
@@ -169,6 +244,44 @@ class BrushPuckView(
             lp.topMargin = savedY.coerceIn(0, (p.height - sizePx).coerceAtLeast(0))
             layoutParams = lp
         }
+    }
+
+    fun clampToParent() {
+        val p = parent as? View ?: return
+        val pw = p.width
+        val ph = p.height
+        if (pw <= 0 || ph <= 0) return
+        val viewW = width.takeIf { it > 0 } ?: sizePx
+        val viewH = height.takeIf { it > 0 } ?: sizePx
+        val lp = layoutParams as? FrameLayout.LayoutParams
+        if (lp != null && lp.gravity == (android.view.Gravity.TOP or android.view.Gravity.START)) {
+            val maxX = (pw - viewW).coerceAtLeast(0)
+            val maxY = (ph - viewH).coerceAtLeast(0)
+            val clampedX = lp.leftMargin.coerceIn(0, maxX)
+            val clampedY = lp.topMargin.coerceIn(0, maxY)
+            if (clampedX != lp.leftMargin || clampedY != lp.topMargin) {
+                lp.leftMargin = clampedX
+                lp.topMargin = clampedY
+                layoutParams = lp
+            }
+        }
+        val minTx = -left.toFloat()
+        val maxTx = (pw - viewW - left).coerceAtLeast(minTx.toInt()).toFloat()
+        val minTy = -top.toFloat()
+        val maxTy = (ph - viewH - top).coerceAtLeast(minTy.toInt()).toFloat()
+        if (translationX < minTx || translationX > maxTx) {
+            translationX = translationX.coerceIn(minTx, maxTx)
+        }
+        if (translationY < minTy || translationY > maxTy) {
+            translationY = translationY.coerceIn(minTy, maxTy)
+        }
+    }
+
+    fun restorePuckState(puckMode: PuckMode, tx: Float, ty: Float) {
+        mode = puckMode
+        translationX = tx
+        translationY = ty
+        clampToParent()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -320,7 +433,10 @@ class BrushPuckView(
                         val newCol = Color.HSVToColor(hsv)
                         activeColor = newCol
                         onColorChanged(newCol)
-                        onScrubStateChanged(true, brushSizePx, brushOpacity, newCol, "Hue ${hsv[0].toInt()}°")
+                        onScrubStateChanged(
+                            true, brushSizePx, brushOpacity, newCol,
+                            context.getString(R.string.puck_hue_readout, hsv[0].toInt()),
+                        )
                         return true
                     }
                     DragMode.SCRUB_AUTO, DragMode.SCRUB_SIZE, DragMode.SCRUB_OPACITY -> {
@@ -333,7 +449,11 @@ class BrushPuckView(
                             onColorChanged(newCol)
                             onScrubStateChanged(
                                 true, brushSizePx, brushOpacity, newCol,
-                                "Sat ${(hsv[1] * 100).toInt()}% · Lum ${(hsv[2] * 100).toInt()}%",
+                                context.getString(
+                                    R.string.puck_sat_lum_readout,
+                                    (hsv[1] * 100).toInt(),
+                                    (hsv[2] * 100).toInt(),
+                                ),
                             )
                             return true
                         }
@@ -346,7 +466,11 @@ class BrushPuckView(
                             onSizeChanged(nextSize)
                             onScrubStateChanged(
                                 true, nextSize, brushOpacity, activeColor,
-                                "Size ${nextSize.toInt()} px · Opacity ${(brushOpacity * 100).toInt()}%",
+                                context.getString(
+                                    R.string.puck_size_op_readout,
+                                    nextSize.toInt(),
+                                    (brushOpacity * 100).toInt(),
+                                ),
                             )
                         } else {
                             val nextOp = (startOpacity - dy / (150f * d)).coerceIn(0.05f, 1f)
@@ -354,7 +478,11 @@ class BrushPuckView(
                             onOpacityChanged(nextOp)
                             onScrubStateChanged(
                                 true, brushSizePx, nextOp, activeColor,
-                                "Opacity ${(nextOp * 100).toInt()}% · Size ${brushSizePx.toInt()} px",
+                                context.getString(
+                                    R.string.puck_op_size_readout,
+                                    (nextOp * 100).toInt(),
+                                    brushSizePx.toInt(),
+                                ),
                             )
                         }
                         return true

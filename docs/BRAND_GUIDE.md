@@ -26,7 +26,7 @@ Amber remains a distinct selected-tool indicator. On pale Atelier surfaces, use 
 
 ## Semantic HUD overlay tokens (`StudioOverlayTokens`)
 
-All Sketchbook Tablet + Pro hybrid HUD widgets (`LagoonMenuView`, `BrushPuckView`, `LeftBrushPaletteView`, `BrushStudioModal`, and enhanced `LayersPanel` cards) map strictly onto ZoomArt's orbital palette through `ui/glass/StudioOverlayTokens.kt` without altering `colors.xml`, `studio_theme.xml`, `Brand`, or `GlassStyle`:
+All Sketchbook Tablet + Pro hybrid HUD widgets (`LagoonMenuView`, `BrushPuckView`, `LeftBrushPaletteView`, `BrushStudioModal`, and enhanced `LayersPanel` cards) map strictly onto ZoomArt's orbital palette through `ui/glass/StudioOverlayTokens.kt` without altering `colors.xml`, `studio_theme.xml`, or `Brand`, while `GlassStyle` secondary text tokens (`TEXT_SECONDARY` `#B0B8C2`, `LIGHT_INK_SECONDARY` `#555555`) are tuned so primary and supporting labels meet WCAG AA >= 4.5:1 contrast:
 
 - **Floating surfaces:** Translucent `#111929` glass cards and vertical strips with subtle hairline borders so the infinite-zoom canvas remains unobstructed.
 - **Lagoon wedges:** Idle orbital slate wedges shifting to translucent violet (`#29233B`) on touch and warm amber accent arcs on active/flick gestures.

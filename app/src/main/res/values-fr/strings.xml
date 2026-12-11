@@ -1,0 +1,511 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Release / Core -->
+    <string name="app_name">ZoomArt</string>
+    <string name="brand_tagline">Un petit trait. Un monde infini.</string>
+    <string name="project_library">Votre studio</string>
+    <string name="save_checkpoint">Enregistrer copie</string>
+    <string name="import_project">Importer</string>
+    <string name="trash_projects">Corbeille</string>
+    <string name="project_name">Nommer ce dessin</string>
+    <string name="untitled_project">Dessin sans titre</string>
+    <string name="imported_project">Dessin importé</string>
+    <string name="project_failed">Impossible de terminer l\'opération sur le projet.</string>
+    <string name="no_projects">Aucun dessin pour l\'instant. Enregistrez une copie ou importez une archive .zoomart.</string>
+    <string name="open_project">Ouvrir le dessin</string>
+    <string name="rename_project">Renommer</string>
+    <string name="duplicate_project">Dupliquer</string>
+    <string name="export_project">Exporter une archive portable</string>
+    <string name="restore_project">Restaurer</string>
+    <string name="trash_confirmation">Déplacer ce dessin vers la corbeille ? Vous pourrez le restaurer plus tard.</string>
+    <string name="more_tools">Outils studio</string>
+    <string name="tool_selected">Sélectionné</string>
+    <string name="studio_short">Studio</string>
+    <string name="more_short">Plus</string>
+    <string name="layer_studio">Pile de calques</string>
+    <string name="shape_studio">Studio de formes</string>
+    <string name="blend_studio">Labo mélange</string>
+    <string name="image_studio">Table d\'image</string>
+    <string name="pin_studio">Parcours repères</string>
+    <string name="dock_brush">Pinceau</string>
+    <string name="dock_erase">Gomme</string>
+    <string name="dock_undo">Annuler</string>
+    <string name="dock_redo">Rétablir</string>
+    <string name="dock_pick">Pipette</string>
+    <string name="dock_select">Sélection</string>
+    <string name="dock_shapes">Formes</string>
+    <string name="dock_blend">Estompe</string>
+    <string name="dock_lazy">Lissage</string>
+    <string name="dock_layers">Calques</string>
+    <string name="dock_image">Image</string>
+    <string name="dock_pins">Repères</string>
+    <string name="dock_import">Importer</string>
+    <string name="dock_delete">Suppr.</string>
+    <string name="dock_clear">Effacer</string>
+    <string name="dock_flip">Retourner</string>
+    <string name="dock_rotate">Pivoter</string>
+    <string name="dock_zoom_out">Dézoomer</string>
+    <string name="dock_zoom_in">Zoomer</string>
+    <string name="dock_png">PNG</string>
+    <string name="dock_video">Vidéo</string>
+    <string name="dock_demo">Démo</string>
+
+    <!-- Workspace -->
+    <string name="search_projects">Rechercher des projets</string>
+    <string name="loading_previews">Chargement des aperçus…</string>
+    <string name="project_preview">Aperçu de %1$s</string>
+    <string name="previous_page">Précédent</string>
+    <string name="next_page">Suivant</string>
+    <string name="show_tools">Afficher les outils</string>
+    <string name="hide_tools">Masquer les outils</string>
+    <string name="drawing_aids">Aides au dessin</string>
+    <string name="symmetry">Symétrie · axes centrés sur la vue</string>
+    <string name="stabilization">Stabilisation</string>
+    <string name="export_preview">Aperçu d\'export</string>
+    <string name="export_now">Enregistrer l\'image</string>
+    <string name="artwork_preview">Aperçu de l\'œuvre</string>
+    <string-array name="symmetry_modes">
+        <item>Désactivé</item>
+        <item>Miroir gauche/droite</item>
+        <item>Miroir haut/bas</item>
+        <item>Quatre directions</item>
+    </string-array>
+    <string-array name="stabilizer_modes">
+        <item>Désactivé</item>
+        <item>Corde · distance de suivi bornée</item>
+        <item>Pondéré · suivi souple</item>
+        <item>Finition · lissage à la levée</item>
+    </string-array>
+
+    <!-- Guide -->
+    <string name="user_guide">Guide d\'utilisation</string>
+    <string name="guide_back">Retour</string>
+    <string name="guide_topics">Sujets</string>
+    <string name="guide_intro">Nouveau ici ? Commencez par votre premier dessin, puis explorez les outils à votre rythme. Ce guide fonctionne hors ligne.</string>
+
+    <!-- Archive job & asset cleanup -->
+    <string name="archive_job_importing">Importation de %1$s (%2$d%%)</string>
+    <string name="archive_job_exporting">Exportation de %1$s (%2$d%%)</string>
+    <string name="archive_job_queued">En file : %1$s</string>
+    <string name="archive_job_succeeded_import">Importé : %1$s</string>
+    <string name="archive_job_succeeded_export">Exporté : %1$s</string>
+    <string name="archive_job_failed">Échec (%1$s) : %2$s</string>
+    <string name="archive_job_cancelled">Annulé : %1$s</string>
+    <string name="retry_action">Réessayer</string>
+    <string name="cancel_action">Annuler</string>
+    <string name="dismiss_action">Ignorer</string>
+    <string name="delete_permanently">Supprimer définitivement</string>
+    <string name="delete_permanently_confirm">Supprimer définitivement ce dessin ? Cette action est irréversible.</string>
+    <string name="cleanup_unused_assets">Nettoyer inutilisés</string>
+    <string name="cleanup_result">%1$d fichiers inutilisés supprimés (%2$d Ko libérés)</string>
+    <string name="cleanup_nothing">Aucun fichier inutilisé trouvé</string>
+    <string name="archive_jobs_started">Tâche d\'archive mise en file en arrière-plan</string>
+    <string name="back_to_projects">Actifs</string>
+
+    <!-- Title & Settings -->
+    <string name="resume_project">Reprendre le projet</string>
+    <string name="start_new">Nouveau</string>
+    <string name="settings_title">Paramètres</string>
+    <string name="new_drawing_confirm_title">Commencer un nouveau dessin ?</string>
+    <string name="new_drawing_confirm_msg">Votre dessin actuel sera sauvegardé sur cet appareil. Reprendre n\'ouvre que le dessin le plus récent.</string>
+    <string name="start_new_confirm_btn">Nouveau</string>
+    <string name="default_brush">Pinceau par défaut</string>
+    <string name="auto_hide_panels">Masquer automatiquement les panneaux pendant le tracé</string>
+    <string name="auto_hide_short">Masquage auto</string>
+    <string name="draw_with_finger">Dessiner au doigt (deux doigts pour naviguer)</string>
+    <string name="autosave_interval">Intervalle d\'enregistrement auto</string>
+    <string name="autosave_off">Désactivé</string>
+    <string name="autosave_15s">15 s</string>
+    <string name="autosave_30s">30 s</string>
+    <string name="autosave_60s">60 s</string>
+    <string name="autosave_ms_fmt">%1$d ms</string>
+    <string name="dock_orientation">Orientation du dock</string>
+    <string name="orientation_horizontal">Horizontal</string>
+    <string name="orientation_vertical">Vertical</string>
+    <string name="mirror_lagoon">Refléter Lagoon en bas à droite (gauchers)</string>
+    <string name="show_brush_puck">Afficher le palet de pinceau flottant</string>
+    <string name="done_action">Terminé</string>
+    <string name="on_label">Activé</string>
+    <string name="off_label">Désactivé</string>
+    <string name="prev_option">Option précédente</string>
+    <string name="next_option">Option suivante</string>
+    <string name="studio_mark_a11y">Emblème ZoomArt</string>
+
+    <!-- Generic / Dialogs / Chrome -->
+    <string name="panel_drag_handle">poignée de déplacement</string>
+    <string name="close_action">Fermer</string>
+    <string name="save_action">Enregistrer</string>
+    <string name="ok_action">OK</string>
+    <string name="keep_action">Conserver</string>
+    <string name="remove_action">Retirer</string>
+    <string name="share_action">Partager</string>
+    <string name="place_action">Placer</string>
+    <string name="copy_suffix">copie</string>
+    <string name="could_not_open_drawing">Impossible d\'ouvrir le dessin : %1$s</string>
+    <string name="backup_failed_toast">Impossible de sauvegarder le projet précédent ; ouverture directe</string>
+    <string name="new_project_toast">Nouveau projet</string>
+    <string name="eyedropper_on_toast">Pipette ACTIVÉE — touchez avec le stylet pour prélever une couleur</string>
+    <string name="back_to_drawing_toast">Retour au dessin</string>
+    <string name="lazy_on_toast">Lissage ACTIVÉ (rayon dans le panneau Pinceau)</string>
+    <string name="lazy_off_toast">Lissage DÉSACTIVÉ</string>
+    <string name="layer_locked_toast">Le calque est verrouillé</string>
+    <string name="selection_deleted_toast">Sélection supprimée (Annuler la restaure)</string>
+    <string name="image_panel_hint_toast">Panneau Image — agit sur l\'image sélectionnée ou la plus récente</string>
+    <string name="colorless_blender_on">Mélangeur sans couleur ACTIVÉ</string>
+    <string name="colorless_blender_off">Mélangeur sans couleur DÉSACTIVÉ</string>
+    <string name="switched_back_to">Retour à %1$s</string>
+    <string name="switched_to_eraser">Basculé vers %1$s</string>
+    <string name="reset_zoom_toast">Réinitialisé à la vue racine 1.0x</string>
+    <string name="fitted_to_screen_toast">Ajusté à l\'écran</string>
+    <string name="fullscreen_ui_toast">Interface plein écran — touchez le coin Lagoon pour restaurer</string>
+    <string name="palettes_restored_toast">Palettes flottantes restaurées</string>
+    <string name="predictive_off_toast">Trait prédictif DÉSACTIVÉ</string>
+    <string name="predictive_level_toast">Trait prédictif niveau %1$d</string>
+    <string name="placed_text_toast">Calque texte placé</string>
+    <string name="could_not_place_text_toast">Impossible de placer le texte : %1$s</string>
+    <string name="image_placed_toast">Image placée sur un nouveau calque</string>
+    <string name="import_failed_toast">Échec de l\'importation : %1$s</string>
+    <string name="could_not_prepare_preview">Impossible de préparer l\'aperçu</string>
+    <string name="could_not_render_preview">Impossible de générer l\'aperçu</string>
+    <string name="could_not_prepare_export">Impossible de préparer l\'export : %1$s</string>
+    <string name="rendering_png_toast">Rendu PNG…</string>
+    <string name="png_export_failed_toast">Échec de l\'export PNG : %1$s</string>
+    <string name="add_pins_first_toast">Ajoutez d\'abord des repères (maintenez le S Pen immobile sur le canevas)</string>
+    <string name="recording_tour_toast">Enregistrement du parcours zoom (%1$d repères)…</string>
+    <string name="video_export_failed_toast">Échec de l\'export vidéo : %1$s</string>
+    <string name="image_saved_title">Image enregistrée</string>
+    <string name="video_saved_title">Vidéo enregistrée</string>
+    <string name="saved_gallery_msg">Enregistré dans le dossier ZoomArt de votre galerie.</string>
+    <string name="saved_device_msg">Enregistré sur cet appareil. Utilisez Partager pour l\'envoyer ou enregistrer une copie dans vos fichiers.</string>
+    <string name="share_artwork">Partager l\'œuvre</string>
+    <string name="export_clip_label">Export ZoomArt</string>
+    <string name="background_save_failed_toast">Échec de l\'enregistrement. Votre dernière bonne sauvegarde est conservée.</string>
+    <string name="session_saved_toast">Session enregistrée</string>
+    <string name="save_failed_msg_toast">Échec d\'enregistrement : %1$s</string>
+    <string name="session_recovered_crash_toast">Session récupérée après le dernier arrêt brutal</string>
+    <string name="session_restored_toast">Session restaurée</string>
+    <string name="session_unreadable_toast">Fichier de session illisible ; nouveau départ</string>
+    <string name="export_image_title">Exporter l\'image</string>
+    <string name="export_view_option">Vue actuelle (conserver le détail zoomé)</string>
+    <string name="export_entire_option">Dessin entier</string>
+    <string name="dock_text">Texte</string>
+    <string name="tools_toggle_a11y">Afficher ou masquer la barre d\'outils</string>
+
+    <!-- Canvas HUD & Lagoon & Puck -->
+    <string name="lagoon_menu_a11y">Menu radial Lagoon</string>
+    <string name="lagoon_show">AFFICHER</string>
+    <string name="lagoon_file">Fichier</string>
+    <string name="lagoon_edit">Édition</string>
+    <string name="lagoon_brush">Pinceau</string>
+    <string name="lagoon_guides">Guides</string>
+    <string name="lagoon_view">Vue</string>
+    <string name="lagoon_ui">IU</string>
+    <string name="lagoon_hint_save_export">Enreg. / Export</string>
+    <string name="lagoon_hint_undo">Annuler</string>
+    <string name="lagoon_hint_studio">Studio pinceaux</string>
+    <string name="lagoon_hint_symmetry">Symétrie</string>
+    <string name="lagoon_hint_reset_zoom">Réinit. zoom</string>
+    <string name="lagoon_hint_toggle_ui">Basculer IU</string>
+    <string name="lagoon_wedge_a11y">Menu %1$s, appui long ou glissement pour %2$s</string>
+
+    <string name="lagoon_file_title">Fichier / Canevas</string>
+    <string name="lagoon_file_new">Nouveau canevas</string>
+    <string name="lagoon_file_save">Enregistrer la session</string>
+    <string name="lagoon_file_export_view">Exporter PNG (Vue actuelle)</string>
+    <string name="lagoon_file_export_full">Exporter PNG (Dessin entier)</string>
+    <string name="lagoon_file_export_video">Exporter vidéo zoom</string>
+    <string name="lagoon_file_library">Bibliothèque de projets</string>
+    <string name="lagoon_file_settings">Paramètres (Lagoon et Palet)</string>
+
+    <string name="lagoon_edit_title">Édition / Transformation</string>
+    <string name="lagoon_edit_selection_mode">Mode sélection (Rectangle / Lasso / Baguette magique)</string>
+    <string name="lagoon_edit_transform">Transformer / Déplacer la sélection</string>
+    <string name="lagoon_edit_flip">Retourner la sélection horizontalement</string>
+    <string name="lagoon_edit_rotate">Pivoter la sélection +15°</string>
+    <string name="lagoon_edit_clear">Effacer le calque actif</string>
+
+    <string name="lagoon_brush_title">Pinceau et couleur</string>
+    <string name="lagoon_brush_toggle_drawer">Afficher/masquer le tiroir de pinceaux</string>
+    <string name="lagoon_brush_open_studio">Ouvrir le Studio de pinceaux</string>
+    <string name="lagoon_brush_color_editor">Éditeur de couleur</string>
+    <string name="lagoon_brush_toggle_puck">Basculer le mode Pinceau / Couleur du palet</string>
+
+    <string name="lagoon_tools_title">Outils et guides</string>
+    <string name="lagoon_tools_guides">Guides (Règle, Ellipse, Pistolet, Perspective)</string>
+    <string name="lagoon_tools_symmetry">Symétrie dynamique (dont radial 2–16)</string>
+    <string name="lagoon_tools_predictive">Trait prédictif (Niveaux 1–5)</string>
+    <string name="lagoon_tools_fill">Options de remplissage (Uni / Dégradés)</string>
+    <string name="lagoon_tools_shapes">Outil Formes</string>
+
+    <string name="lagoon_view_title">Vue / Navigation</string>
+    <string name="lagoon_view_reset">Réinitialiser le zoom infini (1.0x)</string>
+    <string name="lagoon_view_fit">Ajuster l\'œuvre à l\'écran</string>
+    <string name="lagoon_view_toggle_ui">Basculer en plein écran</string>
+    <string name="lagoon_view_zoom_in">Zoom avant (2x)</string>
+    <string name="lagoon_view_zoom_out">Zoom arrière (0.5x)</string>
+    <string name="lagoon_view_pins">Repères / Signets</string>
+
+    <string name="brush_puck_a11y">Palet flottant pinceau et couleur</string>
+    <string name="puck_state_brush">Mode pinceau, taille %1$d px, opacité %2$d%%</string>
+    <string name="puck_state_color">Mode couleur, teinte %1$d degrés, opacité %2$d%%</string>
+    <string name="puck_preview_readout">Taille %1$d px · Opacité %2$d%%</string>
+    <string name="puck_hue_readout">Teinte %1$d°</string>
+    <string name="puck_sat_lum_readout">Sat %1$d%% · Lum %2$d%%</string>
+    <string name="puck_size_op_readout">Taille %1$d px · Opacité %2$d%%</string>
+    <string name="puck_op_size_readout">Opacité %1$d%% · Taille %2$d px</string>
+    <string name="canvas_zoom_readout">%1$.1fx · niveau %2$d</string>
+    <string name="pin_default_label">Repère %1$d</string>
+
+    <!-- Dialogs: Fill / Guides / Symmetry / Predictive / Selection / Text -->
+    <string name="flood_fill_title">Remplissage</string>
+    <string name="fill_solid">Remplissage uni</string>
+    <string name="fill_linear">Dégradé linéaire</string>
+    <string name="fill_radial">Dégradé radial</string>
+    <string name="fill_tolerance">Tolérance : %1$d</string>
+    <string name="use_fill_btn">Utiliser</string>
+    <string name="exit_fill_btn">Quitter</string>
+
+    <string name="guides_title_fmt">Guides et aides (Actif : %1$s)</string>
+    <string name="guide_off">Désactivé</string>
+    <string name="guide_ruler">Règle droite</string>
+    <string name="guide_ellipse">Guide elliptique</string>
+    <string name="guide_french_curve">Courbe française (changer de courbe)</string>
+    <string name="guide_perspective">Grille de perspective</string>
+    <string name="guide_rotate">Pivoter le guide +15°</string>
+    <string name="guide_center">Centrer le guide dans la vue</string>
+
+    <string name="symmetry_title">Symétrie dynamique</string>
+    <string name="sym_off">Désactivée</string>
+    <string name="sym_vertical">Miroir vertical</string>
+    <string name="sym_horizontal">Miroir horizontal</string>
+    <string name="sym_four_way">Quadrant 4 directions</string>
+    <string name="sym_radial_4">Radiale (4 axes)</string>
+    <string name="sym_radial_6">Radiale (6 axes)</string>
+    <string name="sym_radial_8">Radiale (8 axes)</string>
+    <string name="sym_radial_12">Radiale (12 axes)</string>
+    <string name="sym_radial_16">Radiale (16 axes)</string>
+
+    <string name="predictive_title_fmt">Trait prédictif (Niveau %1$d)</string>
+    <string name="pred_l1">Niveau 1 — Lissage léger</string>
+    <string name="pred_l2">Niveau 2 — Lissage + ligne/cercle</string>
+    <string name="pred_l3">Niveau 3 — Formes et arcs équilibrés</string>
+    <string name="pred_l4">Niveau 4 — Forte assistance géométrique</string>
+    <string name="pred_l5">Niveau 5 — Alignement maximal aux formes</string>
+
+    <string name="selection_tool_title">Outil de sélection</string>
+    <string name="sel_marquee">Rectangle de sélection</string>
+    <string name="sel_lasso">Lasso à main levée</string>
+    <string name="sel_wand">Baguette magique (tolérance couleur)</string>
+
+    <string name="add_text_title">Ajouter du texte</string>
+    <string name="add_text_hint">Saisissez le texte à placer sur le canevas</string>
+
+    <!-- Left Brush Palette -->
+    <string name="slot_pencil">Crayon</string>
+    <string name="slot_copic">Copic</string>
+    <string name="slot_paint">Peinture</string>
+    <string name="slot_smudge">Estompe</string>
+    <string name="slot_studio">Studio</string>
+    <string name="quick_color_swatch">Échantillon couleur rapide</string>
+    <string name="colorless_blender_toggle">Activer le mélangeur sans couleur</string>
+    <string name="brushes_title">Pinceaux</string>
+    <string name="studio_shortcut">Studio ✦</string>
+    <string name="close_drawer_a11y">Fermer le tiroir de pinceaux</string>
+    <string name="no_custom_brushes">Aucun pinceau personnalisé.\nTouchez Studio ✦ pour en créer un.</string>
+    <string name="glaze_badge"> · Glacis</string>
+    <string name="size_px_fallback">Taille %1$d px</string>
+    <string name="edit_preset_a11y">Modifier %1$s dans Studio pinceaux</string>
+
+    <!-- Brush Studio Modal & Dynamics Curve -->
+    <string name="brush_studio_header_default">Pinceau personnalisé</string>
+    <string name="brush_studio_header_fmt">Studio de pinceaux — %1$s</string>
+    <string name="tab_properties">Propriétés</string>
+    <string name="tab_texture">Texture</string>
+    <string name="tab_dynamics">Dynamique</string>
+    <string name="tab_wet_mix">Mélange humide</string>
+    <string name="stroke_preview_hint">Aperçu du trait · Dessinez ici pour tester</string>
+    <string name="clear_action">Effacer</string>
+    <string name="clear_preview_a11y">Effacer la zone de test</string>
+    <string name="close_studio_a11y">Fermer le Studio de pinceaux</string>
+    <string name="reset_to_default">Réinitialiser par défaut</string>
+    <string name="save_brush_caps">Enregistrer</string>
+    <string name="studio_size">Taille</string>
+    <string name="studio_opacity">Opacité</string>
+    <string name="studio_flow">Flux</string>
+    <string name="studio_spacing">Espacement des tampons</string>
+    <string name="studio_streamline">Lissage / Stabilisation</string>
+    <string name="studio_scatter">Dispersion</string>
+    <string name="studio_rotation_jitter">Variation de rotation</string>
+    <string name="studio_start_taper">Affinement début</string>
+    <string name="studio_end_taper">Affinement fin</string>
+    <string name="studio_tip_sharpness">Netteté de la pointe</string>
+    <string name="studio_follow_dir">Suivre la direction du trait</string>
+    <string name="studio_glaze_mode">Accumulation glacis (mode Copic)</string>
+    <string name="studio_shape_source">Forme de pointe</string>
+    <string name="studio_hardness">Dureté</string>
+    <string name="studio_roundness">Rondeur</string>
+    <string name="studio_nib_angle">Angle de plume</string>
+    <string name="studio_grain_header">Grain / Texture du papier</string>
+    <string name="grain_watercolor">Aquarelle</string>
+    <string name="grain_rough_tooth">Grain fort</string>
+    <string name="grain_marker">Marqueur</string>
+    <string name="studio_grain_depth">Profondeur du grain</string>
+    <string name="studio_grain_scale">Échelle du grain</string>
+    <string name="studio_grain_contrast">Contraste du grain</string>
+    <string name="studio_grain_world">Grain dans l\'espace monde (suit le zoom infini)</string>
+    <string name="studio_size_curve">Courbe Pression → Taille</string>
+    <string name="studio_opacity_curve">Courbe Pression → Opacité</string>
+    <string name="studio_pressure_opacity">La pression contrôle l\'opacité</string>
+    <string name="studio_min_width_ratio">Ratio de largeur min.</string>
+    <string name="studio_tilt_size">Inclinaison → Taille</string>
+    <string name="studio_tilt_opacity">Inclinaison → Opacité</string>
+    <string name="studio_vel_size">Vitesse → Taille</string>
+    <string name="studio_vel_scatter">Vitesse → Dispersion</string>
+    <string name="studio_wet_mix_pull">Mélange humide / Tirage</string>
+    <string name="studio_paint_load">Charge de peinture</string>
+    <string name="studio_dilution">Dilution</string>
+    <string name="studio_color_dynamics">Dynamique de couleur par tampon</string>
+    <string name="studio_hue_jitter">Variation de teinte</string>
+    <string name="studio_sat_jitter">Variation de saturation</string>
+    <string name="studio_bri_jitter">Variation de luminosité</string>
+    <string name="curve_linear">Linéaire</string>
+    <string name="curve_soft">Douce</string>
+    <string name="curve_firm">Ferme</string>
+    <string name="curve_s">Courbe en S</string>
+    <string name="save_custom_preset_title">Enregistrer le pinceau personnalisé</string>
+    <string name="custom_suffix">Perso</string>
+    <string name="saved_from_studio_desc">Enregistré depuis le Studio de pinceaux</string>
+    <string name="saved_quoted">« %1$s » enregistré</string>
+    <string name="imported_quoted">« %1$s » importé</string>
+    <string name="invalid_preset_json">JSON de pinceau invalide</string>
+    <string name="preset_json_title">JSON du pinceau (Export / Import)</string>
+    <string name="import_json_btn">Importer JSON</string>
+    <string name="dynamics_curve_a11y">Éditeur de courbe de réponse dynamique</string>
+    <string name="dynamics_curve_state">Points de courbe %1$s</string>
+
+    <!-- Layers, Brush, Blend, Shapes, Image, Pins Panels -->
+    <string name="layers_title">Calques</string>
+    <string name="blend_fmt">Fusion : %1$s ▾</string>
+    <string name="active_layer_blend_a11y">Mode de fusion du calque actif</string>
+    <string name="collapse_layers_a11y">réduire les calques</string>
+    <string name="opacity_pct_fmt">Opacité %1$d%%</string>
+    <string name="active_layer_opacity_a11y">Curseur d\'opacité du calque actif</string>
+    <string name="add_layer_btn">+ Ajouter un calque</string>
+    <string name="dup_layer_a11y">Dupliquer le calque</string>
+    <string name="move_down_a11y">Descendre le calque</string>
+    <string name="move_up_a11y">Monter le calque</string>
+    <string name="delete_layer_a11y">Supprimer le calque</string>
+    <string name="blend_mode_title_fmt">Mode de fusion — %1$s</string>
+    <string name="layer_name_hint">Nom du calque</string>
+    <string name="rename_layer_title">Renommer le calque</string>
+    <string name="activate_layer_a11y">activer %1$s</string>
+    <string name="rename_layer_a11y">renommer %1$s</string>
+    <string name="visibility_layer_a11y">visibilité de %1$s</string>
+    <string name="layer_unlock">Déverr.</string>
+    <string name="layer_lock">Verr.</string>
+    <string name="layer_alpha_on">α Actif</string>
+    <string name="layer_alpha_lock">Verr. α</string>
+    <string name="layer_alpha_lock_a11y">Verrouillage alpha %1$s</string>
+    <string name="layer_clip_on">Écr. Actif</string>
+    <string name="layer_clip">Écrêter</string>
+    <string name="layer_clip_a11y">Masque d\'écrêtage %1$s</string>
+    <string name="layer_dup_short">Dup</string>
+    <string name="layer_up_short">Haut</string>
+    <string name="layer_dn_short">Bas</string>
+    <string name="layer_x_short">X</string>
+    <string name="layer_opacity_inline">  opacité</string>
+
+    <string name="brush_atelier_subtitle">ATELIER PINCEAUX\nLaissez votre trace.</string>
+    <string name="brush_atelier_title_fmt">ATELIER PINCEAUX\n%1$s</string>
+    <string name="ink_lab_label">LABO D\'ENCRE  ·  dessinez ici pour tester</string>
+    <string name="replay_action">Rejouer</string>
+    <string name="save_brush_atelier">Enregistrer pinceau</string>
+    <string name="brush_shelf_label">VOTRE ÉTAGÈRE</string>
+    <string name="find_a_brush">Chercher un pinceau</string>
+    <string name="choose_your_brush">Choisissez votre pinceau</string>
+    <string name="custom_ink_name">Encre personnalisée</string>
+    <string name="fine_tune_expand">Réglage fin  +</string>
+    <string name="fine_tune_collapse">Réglage fin  −</string>
+    <string name="remove_brush_confirm">Retirer %1$s ?</string>
+    <string name="brush_name_hint">Nom du pinceau</string>
+    <string name="save_your_brush_title">Enregistrer votre pinceau</string>
+    <string name="atelier_size">Taille</string>
+    <string name="atelier_opacity">Opacité</string>
+    <string name="atelier_pressure">Pression</string>
+    <string name="atelier_nib_angle">Angle de plume</string>
+    <string name="atelier_min_width">Largeur min.</string>
+    <string name="atelier_spacing">Espacement</string>
+    <string name="atelier_scatter">Dispersion</string>
+    <string name="atelier_dash_len">Longueur tiret</string>
+    <string name="atelier_dash_gap">Espace tiret</string>
+    <string name="atelier_pressure_opacity">Pression contrôle l\'opacité</string>
+    <string name="atelier_min_opacity">Opacité min.</string>
+    <string name="atelier_erase_size">Taille gomme</string>
+    <string name="atelier_stabilizer_off">Stabilisateur · NON</string>
+    <string name="atelier_stabilizer_on">Stabilisateur · OUI</string>
+    <string name="atelier_stabilizer_radius">Rayon du stabilisateur</string>
+    <string name="atelier_continuous">Continu</string>
+    <string name="atelier_solid">Plein</string>
+    <string name="preview_strip_a11y">Zone de test en direct. Dessinez pour essayer le pinceau actuel</string>
+
+    <string name="blend_panel_title">Mélanger / Estomper</string>
+    <string name="blend_strength">Force</string>
+    <string name="blend_size">Taille</string>
+    <string name="blend_softness">Douceur</string>
+
+    <string name="pins_panel_title">Repères (double-clic au stylet pour ajouter)</string>
+    <string name="no_pins_yet">(aucun repère pour l\'instant)</string>
+
+    <string name="image_panel_title">Image</string>
+    <string name="image_trace_label">Calque</string>
+    <string name="image_trace_toast">Calquage : image atténuée + verrouillée, tracé sur un nouveau calque</string>
+    <string name="image_bitmap_note">Les images importées sont des bitmaps : elles floutent au-delà de leur résolution. Les traits restent nets à tout zoom.</string>
+    <string name="image_none_toast">Aucune image : importez-en une d\'abord (ou sélectionnez une image)</string>
+    <string name="image_none_yet">Aucune image — touchez Importer</string>
+    <string name="image_selected_fmt">Sélectionné : %1$s</string>
+    <string name="image_display_off">Affichage : Off</string>
+    <string name="image_display_gray">Affichage : Gris</string>
+    <string name="image_display_contrast">Affichage : Contraste</string>
+    <string name="image_info_a11y">informations d\'image</string>
+    <string name="image_trans_slider_a11y">curseur de transparence d\'image</string>
+    <string name="image_lock_a11y">verrouillage d\'image</string>
+    <string name="image_trace_a11y">mode calquage d\'image</string>
+    <string name="image_filter_a11y">filtre d\'affichage d\'image</string>
+    <string name="image_bitmap_a11y">note bitmap</string>
+
+    <string name="shapes_width">Épaisseur</string>
+    <string name="shapes_round">Arrondi</string>
+    <string name="shapes_points">Pointes</string>
+    <string name="shape_line">Ligne</string>
+    <string name="shape_rect">Rect.</string>
+    <string name="shape_rrect">Rect. R.</string>
+    <string name="shape_oval">Ovale</string>
+    <string name="shape_tri">Tri.</string>
+    <string name="shape_poly">Polyg.</string>
+    <string name="shape_star">Étoile</string>
+    <string name="shape_arrow">Flèche</string>
+    <string name="shape_fill_on">Remplir ✓</string>
+    <string name="shape_fill_off">Remplir ✗</string>
+    <string name="shape_constrain_on">Contraindre ✓</string>
+    <string name="shape_constrain_off">Contraindre ✗</string>
+    <string name="shape_center_on">Centre ✓</string>
+    <string name="shape_center_off">Centre ✗</string>
+    <string name="slider_a11y_fmt">curseur %1$s</string>
+    <string name="shape_a11y_fmt">forme %1$s</string>
+    <string name="shape_fill_a11y">activer le remplissage de forme</string>
+    <string name="shape_fill_color_a11y">couleur de remplissage de forme</string>
+    <string name="shape_outline_color_a11y">couleur de contour de forme</string>
+    <string name="shape_constrain_a11y">contraindre la proportion de forme</string>
+    <string name="shape_from_center_a11y">dessiner la forme depuis le centre</string>
+
+    <string name="clear_layer_title">Effacer le calque ?</string>
+    <string name="clear_layer_msg">Supprimer tout le contenu de « %1$s » ? (Annuler le restaure)</string>
+    <string name="clear_layer_btn">Effacer</string>
+    <string name="layer_cleared_toast">Calque effacé (Annuler le restaure)</string>
+    <string name="shapes_tool_toast">Formes : faites glisser pour dessiner (%1$s) ; Sélection touche/déplace/redimensionne</string>
+    <string name="blend_tool_toast">Mélange/estompe ACTIVÉ : glissez pour estomper (force/taille/douceur dans le panneau)</string>
+    <string name="select_tool_toast">Sélection ACTIVÉE : tracez un rectangle ; glissez dedans pour déplacer, pincez pour agrandir</string>
+    <string name="nothing_selected_toast">Rien n\'est sélectionné : utilisez d\'abord Sélection</string>
+    <string name="color_title">Couleur</string>
+    <string name="importing_image_toast">Importation de l\'image…</string>
+</resources>

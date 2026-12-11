@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.example.zoomart.R
 import com.example.zoomart.model.DrawingDocument
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
@@ -25,7 +26,7 @@ class PinsPanel(
         val pad = (resources.displayMetrics.density * 10).toInt()
         setPadding(pad, pad, pad, pad)
         addView(TextView(context).apply {
-            text = "Pins (double-tap with stylus to add)"
+            text = context.getString(R.string.pins_panel_title)
             setTextColor(GlassStyle.TEXT_SECONDARY)
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(listContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -39,11 +40,12 @@ class PinsPanel(
         val bookmarks = doc().bookmarks
         if (bookmarks.isEmpty()) {
             listContainer.addView(TextView(context).apply {
-                text = "(no pins yet)"
+                text = context.getString(R.string.no_pins_yet)
                 setTextColor(GlassStyle.TEXT_SECONDARY)
             })
             return
         }
+        val minTap = (resources.displayMetrics.density * 48).toInt()
         bookmarks.forEachIndexed { index, b ->
             val depth = doc().levelTree.byId(b.levelId)?.depth ?: 0
             val row = LinearLayout(context).apply {
@@ -56,13 +58,17 @@ class PinsPanel(
                 } else {
                     b.label + "  (L" + depth + "·" + String.format("%.1f", b.scale) + "x)"
                 }
+                minimumHeight = minTap
                 GlassStyle.button(this)
                 setOnClickListener { view.animateToBookmark(b); Springs.pulse(this) }
             }
             Springs.attachPressFeedback(fly)
             row.addView(fly, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             val del = Button(context).apply {
-                text = "X"
+                text = context.getString(R.string.layer_x_short)
+                minimumWidth = minTap
+                minimumHeight = minTap
+                contentDescription = context.getString(R.string.remove_action)
                 GlassStyle.button(this)
                 setOnClickListener {
                     doc().bookmarks.removeAt(index)

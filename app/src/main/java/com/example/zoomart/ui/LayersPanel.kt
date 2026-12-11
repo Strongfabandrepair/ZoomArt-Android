@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Bundle
 import android.view.DragEvent
 import android.view.Gravity
 import android.view.MotionEvent
@@ -17,6 +18,10 @@ import android.widget.RadioButton
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.example.zoomart.R
 import com.example.zoomart.model.DrawingDocument
 import com.example.zoomart.model.LayerBlend
 import com.example.zoomart.model.LayerData
@@ -82,20 +87,21 @@ class LayersPanel(
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(TextView(context).apply {
-            text = "Layers"
+            text = context.getString(R.string.layers_title)
             textSize = 16f
             setTextColor(GlassStyle.TEXT_PRIMARY)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         headerBlendBtn.apply {
-            text = "Blend: Normal ▾"
+            text = context.getString(R.string.blend_fmt, LayerBlend.NORMAL.displayName)
             textSize = 11.5f
             isAllCaps = false
             minWidth = 0; minimumWidth = 0
-            minHeight = (36 * d).toInt()
+            minHeight = (48 * d).toInt()
+            minimumHeight = (48 * d).toInt()
             background = StudioOverlayTokens.chipBackground(d, false, cornerDp = 8f)
             setTextColor(StudioOverlayTokens.ACCENT_AMBER)
             setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
-            contentDescription = "Active layer blend mode"
+            contentDescription = context.getString(R.string.active_layer_blend_a11y)
             setOnClickListener { showAllBlendModesPicker() }
         }
         Springs.attachPressFeedback(headerBlendBtn)
@@ -104,9 +110,11 @@ class LayersPanel(
         })
         chevron.apply {
             textSize = 14f
-            minWidth = 0
-            minimumWidth = 0
-            contentDescription = "collapse layers"
+            minWidth = (48 * d).toInt()
+            minimumWidth = (48 * d).toInt()
+            minHeight = (48 * d).toInt()
+            minimumHeight = (48 * d).toInt()
+            contentDescription = context.getString(R.string.collapse_layers_a11y)
             GlassStyle.button(this)
             setOnClickListener {
                 collapsed = !collapsed
@@ -126,7 +134,7 @@ class LayersPanel(
             setPadding(0, (4 * d).toInt(), 0, (6 * d).toInt())
         }
         headerOpacityLabel.apply {
-            text = "Opacity 100%"
+            text = context.getString(R.string.opacity_pct_fmt, 100)
             textSize = 11.5f
             setTextColor(GlassStyle.TEXT_SECONDARY)
         }
@@ -136,7 +144,7 @@ class LayersPanel(
             onScrub = { value01 ->
                 val active = doc().activeLayer
                 active.opacity = value01
-                headerOpacityLabel.text = "Opacity ${(value01 * 100f).toInt()}%"
+                headerOpacityLabel.text = context.getString(R.string.opacity_pct_fmt, (value01 * 100f).toInt())
                 view.requestSceneRepaint()
             },
             onEnd = {
@@ -152,7 +160,7 @@ class LayersPanel(
         activeOpRow.addView(headerOpacityLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             rightMargin = (8 * d).toInt()
         })
-        activeOpRow.addView(headerOpacityTrack, LayoutParams(0, (24 * d).toInt(), 1f))
+        activeOpRow.addView(headerOpacityTrack, LayoutParams(0, (48 * d).toInt(), 1f))
         addView(activeOpRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         addView(listContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -177,7 +185,8 @@ class LayersPanel(
         }
 
         val addButton = Button(context).apply {
-            text = "+ Add layer"
+            text = context.getString(R.string.add_layer_btn)
+            minimumHeight = (48 * d).toInt()
             GlassStyle.button(this)
             setOnClickListener {
                 doc().addLayerAboveActive()
@@ -216,8 +225,14 @@ class LayersPanel(
             minimumHeight = 0
             GlassStyle.button(this)
             val d = resources.displayMetrics.density
-            minimumWidth=(48*d).toInt();minimumHeight=(48*d).toInt()
-            contentDescription=when(label) { "Dup" -> "Duplicate layer"; "Dn" -> "Move layer down"; "Up" -> "Move layer up"; "X" -> "Delete layer"; else -> label }
+            minimumWidth = (48 * d).toInt(); minimumHeight = (48 * d).toInt()
+            contentDescription = when (label) {
+                context.getString(R.string.layer_dup_short) -> context.getString(R.string.dup_layer_a11y)
+                context.getString(R.string.layer_dn_short) -> context.getString(R.string.move_down_a11y)
+                context.getString(R.string.layer_up_short) -> context.getString(R.string.move_up_a11y)
+                context.getString(R.string.layer_x_short) -> context.getString(R.string.delete_layer_a11y)
+                else -> label
+            }
             setPadding((d * 12).toInt(), (d * 4).toInt(), (d * 12).toInt(), (d * 4).toInt())
             setOnClickListener { onClick(); Springs.pulse(this) }
         }
@@ -231,7 +246,7 @@ class LayersPanel(
         val modes = LayerBlend.entries
         val names = modes.map { it.displayName }.toTypedArray()
         AlertDialog.Builder(context)
-            .setTitle("Blend Mode — ${document.activeLayer.name}")
+            .setTitle(context.getString(R.string.blend_mode_title_fmt, document.activeLayer.name))
             .setSingleChoiceItems(names, document.activeLayer.blend.ordinal) { dialog, which ->
                 document.setLayerBlend(idx, modes[which])
                 refresh()
@@ -239,7 +254,7 @@ class LayersPanel(
                 onChanged()
                 dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
@@ -249,19 +264,19 @@ class LayersPanel(
             id = android.R.id.edit
             setText(layer.name)
             setSelection(text.length)
-            hint = "Layer name"
+            hint = context.getString(R.string.layer_name_hint)
             setSingleLine()
         }
         AlertDialog.Builder(context)
-            .setTitle("Rename layer")
+            .setTitle(R.string.rename_layer_title)
             .setView(input)
-            .setPositiveButton("OK") { _, _ ->
+            .setPositiveButton(R.string.ok_action) { _, _ ->
                 doc().renameLayer(index, input.text.toString())
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
@@ -269,9 +284,9 @@ class LayersPanel(
         syncChevron()
         val document = doc()
         val activeLayer = document.activeLayer
-        headerBlendBtn.text = "Blend: ${activeLayer.blend.displayName} ▾"
+        headerBlendBtn.text = context.getString(R.string.blend_fmt, activeLayer.blend.displayName)
         val activePct = (activeLayer.opacity * 100f).toInt().coerceIn(0, 100)
-        headerOpacityLabel.text = "Opacity $activePct%"
+        headerOpacityLabel.text = context.getString(R.string.opacity_pct_fmt, activePct)
         headerOpacityTrack.value01 = activeLayer.opacity
 
         listContainer.visibility = if (collapsed) GONE else VISIBLE
@@ -289,7 +304,7 @@ class LayersPanel(
             }
 
             row.addView(RadioButton(context).apply {
-                contentDescription = "activate " + layer.name
+                contentDescription = context.getString(R.string.activate_layer_a11y, layer.name)
                 isChecked = index == document.activeLayerIndex
                 setOnClickListener {
                     document.setActiveLayer(index)
@@ -322,12 +337,15 @@ class LayersPanel(
                 setTextColor(GlassStyle.TEXT_PRIMARY)
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
                 minimumHeight = (48 * resources.displayMetrics.density).toInt(); gravity = Gravity.CENTER_VERTICAL
-                contentDescription = "rename " + layer.name
+                contentDescription = context.getString(R.string.rename_layer_a11y, layer.name)
+                minHeight = (48 * resources.displayMetrics.density).toInt()
                 setOnClickListener { showRenameDialog(index, layer) }
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
             row.addView(CheckBox(context).apply {
-                contentDescription = "visibility " + layer.name
+                contentDescription = context.getString(R.string.visibility_layer_a11y, layer.name)
+                minWidth = (48 * resources.displayMetrics.density).toInt()
+                minHeight = (48 * resources.displayMetrics.density).toInt()
                 isChecked = layer.isVisible
                 setOnClickListener {
                     layer.isVisible = isChecked
@@ -337,63 +355,68 @@ class LayersPanel(
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
             val actions = LinearLayout(context).apply { orientation = HORIZONTAL }
-            actions.addView(compactButton(if (layer.locked) "Unlock" else "Lock") {
+            actions.addView(compactButton(context.getString(if (layer.locked) R.string.layer_unlock else R.string.layer_lock)) {
                 doc().setLayerLocked(index, !layer.locked)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-            actions.addView(compactButton(if (layer.alphaLock) "α On" else "α Lock") {
+            actions.addView(compactButton(context.getString(if (layer.alphaLock) R.string.layer_alpha_on else R.string.layer_alpha_lock)) {
                 doc().setLayerAlphaLock(index, !layer.alphaLock)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }.apply { contentDescription = "Alpha lock ${layer.name}" },
+            }.apply { contentDescription = context.getString(R.string.layer_alpha_lock_a11y, layer.name) },
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-            actions.addView(compactButton(if (layer.clippingMask) "Clip On" else "Clip") {
+            actions.addView(compactButton(context.getString(if (layer.clippingMask) R.string.layer_clip_on else R.string.layer_clip)) {
                 doc().setLayerClippingMask(index, !layer.clippingMask)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }.apply { contentDescription = "Clipping mask ${layer.name}" },
+            }.apply { contentDescription = context.getString(R.string.layer_clip_a11y, layer.name) },
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-            actions.addView(compactButton("Dup") {
+            actions.addView(compactButton(context.getString(R.string.layer_dup_short)) {
                 doc().duplicateLayer(index)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            }.apply { contentDescription = context.getString(R.string.dup_layer_a11y) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
             actions.addView(compactButton(blendLabel(layer.blend)) {
                 doc().setLayerBlend(index, layer.blend.cycled())
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            }.apply { contentDescription = context.getString(R.string.blend_fmt, blendLabel(layer.blend)) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-            actions.addView(compactButton("Up") {
+            actions.addView(compactButton(context.getString(R.string.layer_up_short)) {
                 doc().moveLayer(index, index - 1)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            }.apply { contentDescription = context.getString(R.string.move_up_a11y) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-            actions.addView(compactButton("Dn") {
+            actions.addView(compactButton(context.getString(R.string.layer_dn_short)) {
                 doc().moveLayer(index, index + 1)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            }.apply { contentDescription = context.getString(R.string.move_down_a11y) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-            actions.addView(compactButton("X") {
+            actions.addView(compactButton(context.getString(R.string.layer_x_short)) {
                 doc().removeLayer(index)
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            }.apply { contentDescription = context.getString(R.string.delete_layer_a11y) },
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
             val card=LinearLayout(context).apply {
                 orientation=VERTICAL
@@ -407,12 +430,14 @@ class LayersPanel(
                 gravity = Gravity.CENTER_VERTICAL
             }
             opacityRow.addView(TextView(context).apply {
-                text = "  opacity"
+                text = context.getString(R.string.layer_opacity_inline)
                 setTextColor(GlassStyle.TEXT_SECONDARY)
             }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             opacityRow.addView(SeekBar(context).apply {
                 max = 100
                 progress = (layer.opacity * 100f).toInt()
+                minimumHeight = (48 * resources.displayMetrics.density).toInt()
+                contentDescription = context.getString(R.string.slider_a11y_fmt, layer.name + " " + context.getString(R.string.atelier_opacity))
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                         if (fromUser) {
@@ -561,8 +586,48 @@ class LayersPanel(
         var value01: Float = 1f
             set(value) {
                 field = value.coerceIn(0f, 1f)
+                ViewCompat.setStateDescription(this, context.getString(R.string.opacity_pct_fmt, (field * 100f).toInt()))
                 invalidate()
             }
+
+        init {
+            isFocusable = true
+            contentDescription = context.getString(R.string.active_layer_opacity_a11y)
+            ViewCompat.setStateDescription(this, context.getString(R.string.opacity_pct_fmt, (value01 * 100f).toInt()))
+            ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_FORWARD)
+                    info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_BACKWARD)
+                    info.rangeInfo = AccessibilityNodeInfoCompat.RangeInfoCompat.obtain(
+                        AccessibilityNodeInfoCompat.RangeInfoCompat.RANGE_TYPE_PERCENT,
+                        0f, 100f, value01 * 100f
+                    )
+                }
+
+                override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                    when (action) {
+                        AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD -> {
+                            onStart()
+                            val next = (value01 + 0.05f).coerceIn(0f, 1f)
+                            value01 = next
+                            onScrub(next)
+                            onEnd()
+                            return true
+                        }
+                        AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD -> {
+                            onStart()
+                            val next = (value01 - 0.05f).coerceIn(0f, 1f)
+                            value01 = next
+                            onScrub(next)
+                            onEnd()
+                            return true
+                        }
+                    }
+                    return super.performAccessibilityAction(host, action, args)
+                }
+            })
+        }
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()

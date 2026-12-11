@@ -40,21 +40,24 @@ ZoomArt is an Android infinite-zoom drawing studio combining a **Sketchbook Tabl
 - **Sketchbook Tablet + Sketchbook Pro Hybrid HUD:**
   - **Bottom-Left Corner Lagoon:** Quarter-circle 6-wedge radial marking menu (*File/Canvas*, *Edit/Transform*, *Brush & Color*, *Tools/Guides*, *View/Navigation*, *UI Visibility Toggle*) supporting tap submenus, press-drag-release flick gestures, outside-arc canvas passthrough, and a left-handed bottom-right mirror option in Settings.
   - **Floating Dual-Ring Brush Puck & Color Puck:** Draggable overlay with horizontal brush-size scrubbing (with live center-viewport concentric preview), vertical opacity/flow scrubbing, center-tap Brush ↔ Eraser toggle, and a Color Puck mode for Hue ring + Saturation/Luminance scrubbing.
-  - **Top Floating Minimalist Pill Toolbar:** Undo/Redo, Selection (*Marquee*, *Lasso*, *Magic Wand*), Transform, Flood Fill (*Solid*, *Linear Gradient*, *Radial Gradient* + tolerance), Drawing Guides, Dynamic Symmetry, Predictive Stroke (Levels 1–5), Add Image/Text, Brush Studio, Layers, and remembered `Hide tools`/`Show tools`.
-  - **Left Floating Brush Palette & Tool Drawer:** Quick-access vertical category slots, expandable categorized Brush Library Drawer, Studio edit launcher, and a pinned live Color Swatch + Colorless Blender toggle.
+  - **Top Floating Minimalist Pill Toolbar:** Condensed non-scrolling center-top pill keeping **Hide/Show tools**, **Brush**, **Layers**, contextual **Delete** (visible in Selection mode), and **More** (Drawing aids, Pick, Shapes, Blend, Lazy, Image, Pins, Import, Text, Clear, Zoom out/in, PNG, Video, Demo), while Undo/Redo, Selection (*Marquee*, *Lasso*, *Magic Wand*), Transform, Flood Fill (*Solid*, *Linear Gradient*, *Radial Gradient* + tolerance), Guides, Symmetry, Predictive Stroke (Levels 1–5), and Brush Studio live on the Lagoon & Left Brush Palette.
+  - **Left Floating Brush Palette & Tool Drawer:** Quick-access vertical category slots, scrollable expandable categorized Brush Library Drawer adapting cleanly to split-screen viewports, Studio edit launcher, and a pinned live Color Swatch + Colorless Blender toggle.
   - **Right Floating Layer Stack:** Live miniature layer thumbnails, visibility, lock, undoable **Alpha Lock** and **Clipping Mask**, header active-layer opacity track, per-layer opacity sliders, drag/button reorder, and **11 Blend Modes** (`Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, `Color Dodge`, `Color Burn`, `Soft Light`, `Hard Light`, `Add/Glow`).
 - **Custom Brush Engine & Brush Studio:**
   - Parametric, JSON-serializable `BrushPreset` schema with **25 built-in Sketchbook-inspired presets** across *Primary / Pencils*, *Markers* (including **Copic Blending Marker** with true alpha-accumulation glaze mode), *Airbrushes & Paint*, and *Smudge, Blur & Erasers*.
-  - Dual-texture stamp + procedural seamless grain pipeline (`Canvas`, `Cold Press Watercolor`, `Rough Tooth`, `Marker Bleed`, `Halftone`) in world-space or screen-space.
+  - Dual-texture stamp + procedural seamless grain pipeline (`Canvas`, `Cold Press Watercolor`, `Rough Tooth`, `Marker Bleed`, `Halftone`) in world-space or screen-space with bounded LRU caching for tinted grain shaders (`48`) and soft-dab radial gradients (`128`).
   - Interactive cubic Bezier **Stylus Dynamics** curves mapping `MotionEvent` Pressure, Tilt/Azimuth, and Velocity to Size, Opacity, Flow, and Scatter.
   - Start/end taper, tip sharpness, wet mix/paint load/dilution, per-dab HSB jitter, live interactive **Scratchpad**, and JSON preset import/export.
 - **Precision Drawing Aids:**
   - **Interactive Guides:** Straight Ruler, Ellipse Guide, French Curve (3 profiles), and Perspective Grid with draggable handles and stroke projection.
   - **Dynamic Symmetry:** Vertical, Horizontal, 4-Way, and **Radial Symmetry (2–16 axes)** with single-step atomic Undo/Redo.
   - **Predictive Stroke (Levels 1–5):** Non-destructive live curve smoothing plus pen-up recognition for straight lines, circles, ellipses, and arcs.
-- **Infinite-Zoom Canvas & Resilient Studio Storage:**
-  - Nested local zoom-coordinate frames (`LevelTree` / `Camera`), spatial stroke culling (`StrokeIndex`), bookmark flights, searchable project gallery with cached thumbnails, atomic background saves (`SessionWriter`), checkpoints, recoverable trash, portable `.zoomart` archives, PNG framing previews, and MP4 bookmark tours.
-- **Orbital Theme & Offline Guide:**
+- **Infinite-Zoom Canvas, Dense Rendering & Durable Storage:**
+  - Nested local zoom-coordinate frames (`LevelTree` / `Camera`), allocation-free `StrokeIndex.queryVisibleLevelSet` spatial culling, memory-bounded `512×512` `RetainedTileCache` (`8–24 MiB` with exact glaze/blend/clipping/alpha-lock bypass), and bookmark flights.
+  - Copy-on-write checkpoints (`SessionWriter`) paired with CRC32 write-ahead journaling (`SessionJournal`) for crash recovery, resumable background `.zoomart` archive import/export jobs (`ArchiveJobManager` / `ArchiveJobService`) with progress/retry/cancel controls, conservative orphan-asset cleanup, searchable project gallery with cached thumbnails, PNG framing previews, and MP4 bookmark tours.
+- **Localization, Accessibility, Multi-Window & Orbital Theme:**
+  - Complete **English, Spanish (`es`), French (`fr`), and Arabic (`ar`, RTL)** translations (`458` strings + `2` string-arrays), `ExploreByTouchHelper` / `AccessibilityDelegateCompat` delegates across custom Canvas widgets (`LagoonMenuView`, `BrushPuckView`, `DynamicsCurveView`, `ActiveOpacityTrackView`), 48dp minimum touch targets, `fontScale = 2.0f` safety, and WCAG AA >= 4.5:1 text contrast.
+  - Multi-window/split-screen & rotation resize clamping (`FloatingPanel.reclampToParent`, `OverlayLayer.reclampHudWidgets`) plus full `MainActivity` `onSaveInstanceState` / restoration across tool, brush, panel, puck, drawer, and Brush Studio modal state.
   - Preserved ZoomArt orbital palette (`#111929`, `#29233B`, `#173039`, `#C7A1FF`, `#88DFD0`, `#FFC38A`, `#FFAD01`), original 24-unit vector icon family, power/animation safeguards, and an offline Title-screen User Guide packaged directly from `docs/USER_GUIDE.md`.
 
 ---
@@ -82,8 +85,10 @@ See [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) for full palette tokens, semantic
 
 Use **JDK 17**, **Android SDK 36**, and the checked-in Gradle wrapper (Gradle **9.7.1** / Android Gradle Plugin **8.9.2**). Configure the SDK using `local.properties` or standard Android SDK environment variables (`ANDROID_HOME` / `ANDROID_SDK_ROOT`). Never commit machine-specific paths or signing keys.
 
+For optional signed release builds, copy [`keystore.properties.example`](keystore.properties.example) to `keystore.properties` (git-ignored) or set `ZOOMART_UPLOAD_STORE_FILE`, `ZOOMART_UPLOAD_STORE_PASSWORD`, `ZOOMART_UPLOAD_KEY_ALIAS`, and `ZOOMART_UPLOAD_KEY_PASSWORD`. Pass `-PrequireReleaseSigning=true` to fail fast if upload signing credentials are missing; without credentials, release tasks produce unsigned artifacts cleanly.
+
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease lintDebug lintRelease --console=plain
+.\gradlew.bat testDebugUnitTest lintDebug lintRelease assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --console=plain
 ```
 
 On macOS/Linux, run `./gradlew` with the same tasks.
@@ -103,15 +108,22 @@ adb -s DEVICE_SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debu
 adb -s DEVICE_SERIAL shell am instrument -w com.example.zoomart.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-The full device suite includes an isolated drawing frame profile. For functional smoke checks alone, pass `-e class com.example.zoomart.DeviceSmokeTest` before the runner component. Back up artwork before testing experimental builds.
+The full device suite includes an isolated drawing frame profile (`DrawingFrameProfileTest`). For functional smoke checks alone, pass `-e class com.example.zoomart.DeviceSmokeTest` before the runner component. Back up artwork before testing experimental builds.
 
 ---
 
 ## Verification & Known Limits
 
-The current Hybrid Studio & Custom Brush Engine snapshot passes **277 local unit & Robolectric tests** and `assembleDebug` with zero failures. Automated coverage spans `BrushPreset` JSON round-trips, all 25 built-in presets (including Copic glaze mode), Bezier `DynamicsCurve` evaluation, `PredictiveStrokeEngine` shape recognition, `DrawingGuideState` constraints, 16-axis radial symmetry undo/redo, all 11 `LayerBlend` modes + alpha-lock/clipping-mask persistence, `LagoonMenuView` wedge resolution & passthrough, `BrushPuckView` brush/color gestures, fullscreen UI toggle, compact/RTL layouts, and infinite-zoom `Camera` level transitions.
+The current release-hardening snapshot (Items 2–7 + condensed top pill) passes **309 local unit & Robolectric tests across 40 suites**, `lintDebug`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`, and `bundleRelease` with zero failures and zero lint errors (plus `-PrequireReleaseSigning=true` guard verification). Automated unit/Robolectric coverage includes:
 
-On-device tablet smoke tests, release-bundle/release-lint runs, and dense-scene frame profiles from earlier snapshots remain historical until rerun on hardware; production signing and remote CI execution remain unverified. Dense drawings (10,000+ visible strokes), full localization/accessibility audits, physical phone/split-screen coverage, process-death durability, and resumable archive operations remain open release work. See [docs/RELEASE_HARDENING.md](docs/RELEASE_HARDENING.md) for details.
+- `HybridStudioTest` & `GlassPanelTest` (25 built-in presets, `BrushPreset` JSON round-trips, `DynamicsCurve`, `PredictiveStrokeEngine`, all 4 drawing guides, 16-axis radial symmetry, 11 blend modes + alpha-lock/clipping-mask persistence, Lagoon/Brush Puck/fullscreen HUD toggles).
+- `DurabilityFaultInjectionTest` (CoW snapshots, CRC32 write-ahead `SessionJournal` crash recovery, corrupted journal tail resilience).
+- `ArchiveJobTest` (persistent `.zoomart` queue, cancel/retry/resume, conservative orphan-asset cleanup).
+- `DenseRenderingPerformanceTest` (`BrushTextureCache` shader/gradient LRUs, allocation-free `StrokeIndex.queryVisibleLevelSet`, pixel-exact `512×512` `RetainedTileCache` parity across mixed glaze/grain/`MULTIPLY`/alpha-lock layers).
+- `AccessibilityAndLocalizationTest` (Spanish, French, Arabic RTL across activities, `ExploreByTouchHelper` / `AccessibilityDelegateCompat` nodes & actions, 48dp targets, `fontScale = 2.0f`, WCAG AA >= 4.5:1 text contrast).
+- `MultiWindowPhoneMatrixTest` (phone portrait/landscape, compact split `320×480`/`320×320`, tablet split, RTL layout, `onSaveInstanceState` recreation, `onMultiWindowModeChanged` reclamping, IME insets, SAF pause flush).
+
+Physical USB Samsung tablet/phone hardware instrumentation runs (`DeviceSmokeTest.hybridHudLagoonPuckAndBrushStudioSmokeTest`, `DrawingFrameProfileTest.mixedDualTextureGlazeProfile`), remote GitHub Actions CI execution (blocked by account billing lock `run 48440887616`), production upload keystore provisioning, and Play internal-track upgrade testing remain external/hardware steps documented in [docs/RELEASE_HARDENING.md](docs/RELEASE_HARDENING.md).
 
 ---
 
@@ -119,11 +131,11 @@ On-device tablet smoke tests, release-bundle/release-lint runs, and dense-scene 
 
 ZoomArt uses programmatic Kotlin Android Views with strict canvas/overlay separation and pure-JVM model code:
 
-- **Infinite-Zoom Core:** `Camera`, `LevelTree`, and `StrokeIndex` compose nested local coordinate frames and viewport culling.
-- **Brush & Assist Engine:** `BrushSpec`, `BrushPreset` / `BrushPresetCodec`, `BrushTextureCache`, `PredictiveStrokeEngine`, and `DrawingGuideState` power dual-texture stamping, stylus dynamics, predictive geometry, and screen-space guides while storing finalized strokes in level-local world coordinates.
-- **Scene & Layer Pipeline:** `DrawingViewModel`, `LayerData` (11 blend modes, alpha lock, clipping mask), and `ZoomableCanvasView` own rendering, flood fill, selections, and touch/stylus routing.
-- **Hybrid HUD Layer:** `OverlayLayer` (gesture-isolated sibling above the canvas) hosts the top floating `FloatingPanel` pill dock, 6 draggable tool shells (`BrushPanel`, `LayersPanel`, `PinsPanel`, `ShapesPanel`, `BlendPanel`, `ImagePanel`), and the 4 Sketchbook hybrid HUD widgets (`LeftBrushPaletteView`, `BrushPuckView`, `LagoonMenuView`, `BrushStudioModal`) styled with `StudioOverlayTokens`.
-- **Persistence & Export:** `DocumentCodec`, `DocumentValidation`, `SessionWriter`, `ProjectLibrary`, and PNG/MP4 exporters handle atomic background saves, checkpoints, portable `.zoomart` archives, and previews.
+- **Infinite-Zoom Core:** `Camera`, `LevelTree`, and `StrokeIndex` (including allocation-free `queryVisibleLevelSet`) compose nested local coordinate frames and viewport culling.
+- **Brush & Assist Engine:** `BrushSpec`, `BrushPreset` / `BrushPresetCodec`, `BrushTextureCache` (bounded grain-shader & soft-dab LRUs), `PredictiveStrokeEngine`, and `DrawingGuideState` power dual-texture stamping, stylus dynamics, predictive geometry, and screen-space guides while storing finalized strokes in level-local world coordinates.
+- **Scene & Layer Pipeline:** `DrawingViewModel`, `LayerData` (11 blend modes, alpha lock, clipping mask), `RetainedTileCache` (`512×512` LRU tile cache), and `ZoomableCanvasView` own rendering, flood fill, selections, and touch/stylus routing.
+- **Hybrid HUD & Multi-Window Layer:** `OverlayLayer` (gesture-isolated sibling above the canvas with `reclampHudWidgets()` / `onSizeChanged()`) hosts the condensed top floating `FloatingPanel` pill dock, 6 draggable tool shells (`BrushPanel`, `LayersPanel`, `PinsPanel`, `ShapesPanel`, `BlendPanel`, `ImagePanel`), and the 4 Sketchbook hybrid HUD widgets (`LeftBrushPaletteView`, `BrushPuckView`, `LagoonMenuView`, `BrushStudioModal`), paired with `MainActivity` recreation state persistence and custom accessibility delegates.
+- **Persistence & Export:** `DocumentCodec`, `DocumentValidation`, CoW `SessionWriter`, CRC32 `SessionJournal`, `ArchiveJobManager` / `ArchiveJobService`, `ProjectLibrary` (with orphan-asset cleanup), and PNG/MP4 exporters handle crash-resilient saves, checkpoints, portable `.zoomart` archives, and previews.
 
 ---
 

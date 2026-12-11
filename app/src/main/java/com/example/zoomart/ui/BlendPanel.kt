@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import com.example.zoomart.R
 import com.example.zoomart.model.DrawingViewModel
 import com.example.zoomart.ui.glass.GlassStyle
 
@@ -36,21 +37,23 @@ class BlendPanel(
         setPadding(pad, pad, pad, pad)
 
         addView(TextView(context).apply {
-            text = "Blend / Smudge"
+            text = context.getString(R.string.blend_panel_title)
             setTextColor(GlassStyle.TEXT_PRIMARY)
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // strength 0..100 -> 0..1
-        strengthBar = slider("Strength") { vm.smudgeStrength = it / 100f }
+        strengthBar = slider(context.getString(R.string.blend_strength)) { vm.smudgeStrength = it / 100f }
         // size 5..150 screen px
-        sizeBar = slider("Size") { vm.smudgeSizeScreen = 5f + it * 1.45f }
+        sizeBar = slider(context.getString(R.string.blend_size)) { vm.smudgeSizeScreen = 5f + it * 1.45f }
         // softness 0..100 -> 0..1
-        softnessBar = slider("Softness") { vm.smudgeSoftness = it / 100f }
+        softnessBar = slider(context.getString(R.string.blend_softness)) { vm.smudgeSoftness = it / 100f }
 
         syncFromVm()
     }
 
     private fun slider(label: String, onChange: (Int) -> Unit): SeekBar {
+        val d = resources.displayMetrics.density
+        val minTap = (d * 48).toInt()
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -61,7 +64,8 @@ class BlendPanel(
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.3f))
         val bar = SeekBar(context).apply {
             max = 100
-            contentDescription = label.lowercase() + " slider"
+            minimumHeight = minTap
+            contentDescription = context.getString(R.string.slider_a11y_fmt, label.lowercase())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -73,7 +77,7 @@ class BlendPanel(
                 override fun onStopTrackingTouch(sb: SeekBar?) { }
             })
         }
-        row.addView(bar, LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.7f))
+        row.addView(bar, LayoutParams(0, minTap, 0.7f))
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return bar
     }

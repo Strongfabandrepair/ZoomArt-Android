@@ -20,13 +20,16 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.example.zoomart.R
 import com.example.zoomart.model.BrushCategory
+import com.example.zoomart.model.BrushLibraryCatalog
 import com.example.zoomart.model.BrushPreset
 import com.example.zoomart.model.BrushSpec
 import com.example.zoomart.model.DynamicsCurve
@@ -73,6 +76,12 @@ class BrushStudioModal(
     private var workingSpec: BrushSpec = BrushSpec()
     private var activeTab: Tab = Tab.PROPERTIES
 
+    val isOpen: Boolean get() = visibility == VISIBLE
+    val currentTab: Tab get() = activeTab
+    val currentWorkingSpec: BrushSpec get() = workingSpec
+    val currentEditingPresetId: String? get() = editingPreset?.id
+
+    private val card: LinearLayout
     private val titleLabel: TextView
     private val tabButtons = LinkedHashMap<Tab, TextView>()
     private val tabContentContainer: LinearLayout
@@ -83,7 +92,7 @@ class BrushStudioModal(
         isClickable = true // Scrim blocks touches behind modal when open
         setBackgroundColor(0x660B101C)
 
-        val card = LinearLayout(context).apply {
+        card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = StudioOverlayTokens.studioModalBackground(d)
             elevation = 14f * d
@@ -98,13 +107,16 @@ class BrushStudioModal(
             gravity = Gravity.CENTER_VERTICAL
         }
         titleLabel = TextView(context).apply {
-            text = "Brush Studio — Custom Brush"
+            text = context.getString(
+                R.string.brush_studio_header_fmt,
+                context.getString(R.string.brush_studio_header_default),
+            )
             textSize = 16f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
         }
         val jsonBtn = compactActionButton("JSON") { showJsonDialog() }
-        val closeBtn = compactActionButton("✕") { close() }
+        val closeBtn = compactActionButton("✕", context.getString(R.string.close_studio_a11y)) { close() }
         header.addView(titleLabel, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         header.addView(jsonBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             rightMargin = (6 * d).toInt()
@@ -116,13 +128,14 @@ class BrushStudioModal(
         val tabBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
+            setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
         }
         for (tab in Tab.entries) {
             val tv = TextView(context).apply {
-                text = tab.title
+                text = tabTitle(tab)
                 textSize = 12.5f
                 gravity = Gravity.CENTER
+                minHeight = (48 * d).toInt()
                 setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
                 setOnClickListener {
                     GlassStyle.selectionTap(context)
@@ -137,7 +150,12 @@ class BrushStudioModal(
                 rightMargin = (2 * d).toInt()
             })
         }
-        card.addView(tabBar)
+        val tabScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            addView(tabBar)
+        }
+        card.addView(tabScroll)
 
         // ----- Live Scratchpad / Stroke Preview -----
         val previewFrame = FrameLayout(context).apply {
@@ -145,17 +163,21 @@ class BrushStudioModal(
             setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
         }
         scratchpad = StudioScratchpadView(context)
-        previewFrame.addView(scratchpad, LayoutParams(LayoutParams.MATCH_PARENT, (118 * d).toInt()))
+        previewFrame.addView(scratchpad, LayoutParams(LayoutParams.MATCH_PARENT, (112 * d).toInt()))
         val previewTag = TextView(context).apply {
-            text = "Stroke Preview · Draw here to test"
+            text = context.getString(R.string.stroke_preview_hint)
             textSize = 10.5f
             setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
             setPadding((8 * d).toInt(), (4 * d).toInt(), 0, 0)
         }
         previewFrame.addView(previewTag, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
         val clearPadBtn = TextView(context).apply {
-            text = "Clear"
+            text = context.getString(R.string.clear_action)
             textSize = 11f
+            gravity = Gravity.CENTER
+            minWidth = (48 * d).toInt()
+            minHeight = (48 * d).toInt()
+            contentDescription = context.getString(R.string.clear_preview_a11y)
             setTextColor(StudioOverlayTokens.ACCENT_TEAL)
             setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
             setOnClickListener { scratchpad.clearUserStrokes() }
@@ -181,35 +203,91 @@ class BrushStudioModal(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, (10 * d).toInt(), 0, 0)
         }
-        val resetBtn = footerButton("Reset to Default", primary = false) {
+        val resetBtn = footerButton(context.getString(R.string.reset_to_default), primary = false) {
             workingSpec = originalSpec
             applyLiveSpec()
             rebuildTabContent()
         }
-        val saveBtn = footerButton("Save Brush", primary = false) { promptSavePreset() }
-        val doneBtn = footerButton("Done", primary = true) { close() }
+        val saveBtn = footerButton(context.getString(R.string.save_brush_caps), primary = false) { promptSavePreset() }
+        val doneBtn = footerButton(context.getString(R.string.done_action), primary = true) { close() }
         footer.addView(resetBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         footer.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         footer.addView(saveBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             rightMargin = (8 * d).toInt()
         })
         footer.addView(doneBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        card.addView(footer)
+        val footerScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            addView(footer)
+        }
+        card.addView(footerScroll)
 
         val dm = resources.displayMetrics
-        val cardW = minOf((dm.widthPixels * 0.88f).toInt(), (440 * d).toInt())
-        val cardH = minOf((dm.heightPixels * 0.82f).toInt(), (620 * d).toInt())
+        val marginPx = (24 * d).toInt()
+        val cardW = minOf((560 * d).toInt(), (dm.widthPixels - marginPx).coerceAtLeast(240.coerceAtMost(dm.widthPixels)))
+        val cardH = minOf((680 * d).toInt(), (dm.heightPixels - marginPx).coerceAtLeast(240.coerceAtMost(dm.heightPixels)))
         addView(card, LayoutParams(cardW, cardH, Gravity.CENTER))
 
         // Tap outside modal scrim closes it
         setOnClickListener { close() }
     }
 
+    private fun tabTitle(tab: Tab): String = context.getString(
+        when (tab) {
+            Tab.PROPERTIES -> R.string.tab_properties
+            Tab.TEXTURE -> R.string.tab_texture
+            Tab.DYNAMICS -> R.string.tab_dynamics
+            Tab.WET_MIX -> R.string.tab_wet_mix
+        }
+    )
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0) return
+        val marginPx = (24 * d).toInt()
+        val targetW = minOf((560 * d).toInt(), (w - marginPx).coerceAtLeast(240.coerceAtMost(w)))
+        val targetH = minOf((680 * d).toInt(), (h - marginPx).coerceAtLeast(240.coerceAtMost(h)))
+        val lp = card.layoutParams as? LayoutParams ?: return
+        if (lp.width != targetW || lp.height != targetH) {
+            lp.width = targetW
+            lp.height = targetH
+            card.layoutParams = lp
+        }
+    }
+
+    fun restoreState(
+        spec: BrushSpec,
+        editingPresetId: String?,
+        tab: Tab,
+        customPresets: List<BrushPreset> = emptyList(),
+    ) {
+        val resolved = editingPresetId?.let { BrushLibraryCatalog.byId(it, customPresets) }
+        editingPreset = resolved
+        originalSpec = resolved?.spec ?: spec
+        workingSpec = spec
+        activeTab = tab
+        titleLabel.text = context.getString(
+            R.string.brush_studio_header_fmt,
+            resolved?.name ?: context.getString(R.string.brush_studio_header_default),
+        )
+        scratchpad.brushSpec = workingSpec
+        refreshTabs()
+        rebuildTabContent()
+        alpha = 1f
+        scaleX = 1f
+        scaleY = 1f
+        visibility = VISIBLE
+    }
+
     fun openFor(preset: BrushPreset?, currentSpec: BrushSpec) {
         editingPreset = preset
         originalSpec = preset?.spec ?: currentSpec
         workingSpec = currentSpec
-        titleLabel.text = "Brush Studio — ${preset?.name ?: "Custom Brush"}"
+        titleLabel.text = context.getString(
+            R.string.brush_studio_header_fmt,
+            preset?.name ?: context.getString(R.string.brush_studio_header_default),
+        )
         scratchpad.brushSpec = workingSpec
         scratchpad.clearUserStrokes()
         refreshTabs()
@@ -254,69 +332,69 @@ class BrushStudioModal(
         val spacingPct = if (workingSpec.baseWidthWorld > 0.1f) {
             ((workingSpec.spacingWorld / workingSpec.baseWidthWorld) * 100f).toInt().coerceIn(0, 200)
         } else 0
-        tabContentContainer.addView(sliderCard("Size", "${workingSpec.baseWidthWorld.toInt()} px", 1, 160, workingSpec.baseWidthWorld.toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_size), "${workingSpec.baseWidthWorld.toInt()} px", 1, 160, workingSpec.baseWidthWorld.toInt()) { v ->
             workingSpec = workingSpec.copy(baseWidthWorld = v.toFloat())
             applyLiveSpec()
             "$v px"
         })
-        tabContentContainer.addView(sliderCard("Opacity", "${(workingSpec.opacity * 100).toInt()}%", 1, 100, (workingSpec.opacity * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_opacity), "${(workingSpec.opacity * 100).toInt()}%", 1, 100, (workingSpec.opacity * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(opacity = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Flow", "${(workingSpec.flow * 100).toInt()}%", 5, 100, (workingSpec.flow * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_flow), "${(workingSpec.flow * 100).toInt()}%", 5, 100, (workingSpec.flow * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(flow = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Stamp Spacing", "$spacingPct%", 0, 200, spacingPct) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_spacing), "$spacingPct%", 0, 200, spacingPct) { v ->
             val sp = if (v == 0) 0f else (workingSpec.baseWidthWorld * (v / 100f)).coerceAtLeast(0.4f)
             workingSpec = workingSpec.copy(spacingWorld = sp)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Streamline / Stabilization", "${(workingSpec.streamline * 100).toInt()}%", 0, 100, (workingSpec.streamline * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_streamline), "${(workingSpec.streamline * 100).toInt()}%", 0, 100, (workingSpec.streamline * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(streamline = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Scatter / Jitter", "${workingSpec.scatterWorld.toInt()} px", 0, 60, workingSpec.scatterWorld.toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_scatter), "${workingSpec.scatterWorld.toInt()} px", 0, 60, workingSpec.scatterWorld.toInt()) { v ->
             workingSpec = workingSpec.copy(scatterWorld = v.toFloat())
             applyLiveSpec()
             "$v px"
         })
-        tabContentContainer.addView(sliderCard("Rotation Jitter", "${workingSpec.rotationJitterDeg.toInt()}°", 0, 360, workingSpec.rotationJitterDeg.toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_rotation_jitter), "${workingSpec.rotationJitterDeg.toInt()}°", 0, 360, workingSpec.rotationJitterDeg.toInt()) { v ->
             workingSpec = workingSpec.copy(rotationJitterDeg = v.toFloat())
             applyLiveSpec()
             "$v°"
         })
-        tabContentContainer.addView(sliderCard("Start Taper", "${(workingSpec.taperStart * 200).toInt()}%", 0, 100, (workingSpec.taperStart * 200).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_start_taper), "${(workingSpec.taperStart * 200).toInt()}%", 0, 100, (workingSpec.taperStart * 200).toInt()) { v ->
             workingSpec = workingSpec.copy(taperStart = v / 200f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("End Taper", "${(workingSpec.taperEnd * 200).toInt()}%", 0, 100, (workingSpec.taperEnd * 200).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_end_taper), "${(workingSpec.taperEnd * 200).toInt()}%", 0, 100, (workingSpec.taperEnd * 200).toInt()) { v ->
             workingSpec = workingSpec.copy(taperEnd = v / 200f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Tip Sharpness", "${(workingSpec.tipSharpness * 100).toInt()}%", 0, 100, (workingSpec.tipSharpness * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_tip_sharpness), "${(workingSpec.tipSharpness * 100).toInt()}%", 0, 100, (workingSpec.tipSharpness * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(tipSharpness = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(switchCard("Follow Stroke Direction", workingSpec.followDirection) { c ->
+        tabContentContainer.addView(switchCard(context.getString(R.string.studio_follow_dir), workingSpec.followDirection) { c ->
             workingSpec = workingSpec.copy(followDirection = c)
             applyLiveSpec()
         })
-        tabContentContainer.addView(switchCard("Glaze Accumulation (Copic Mode)", workingSpec.glazeMode) { c ->
+        tabContentContainer.addView(switchCard(context.getString(R.string.studio_glaze_mode), workingSpec.glazeMode) { c ->
             workingSpec = workingSpec.copy(glazeMode = c)
             applyLiveSpec()
         })
     }
 
     private fun buildTextureTab() {
-        tabContentContainer.addView(sectionHeader("Shape Source"))
+        tabContentContainer.addView(sectionHeader(context.getString(R.string.studio_shape_source)))
         val shapeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         for (shape in StampShape.entries) {
             val active = workingSpec.customStampId.isEmpty() && workingSpec.stampShape == shape
@@ -331,31 +409,31 @@ class BrushStudioModal(
         }
         tabContentContainer.addView(shapeRow)
 
-        tabContentContainer.addView(sliderCard("Hardness", "${(workingSpec.hardness * 100).toInt()}%", 0, 100, (workingSpec.hardness * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_hardness), "${(workingSpec.hardness * 100).toInt()}%", 0, 100, (workingSpec.hardness * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(hardness = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Roundness", "${(workingSpec.roundness * 100).toInt()}%", 10, 100, (workingSpec.roundness * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_roundness), "${(workingSpec.roundness * 100).toInt()}%", 10, 100, (workingSpec.roundness * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(roundness = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Nib Angle", "${workingSpec.angleDeg.toInt()}°", 0, 180, workingSpec.angleDeg.toInt().coerceIn(0, 180)) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_nib_angle), "${workingSpec.angleDeg.toInt()}°", 0, 180, workingSpec.angleDeg.toInt().coerceIn(0, 180)) { v ->
             workingSpec = workingSpec.copy(angleDeg = v.toFloat())
             applyLiveSpec()
             "$v°"
         })
 
-        tabContentContainer.addView(sectionHeader("Grain / Paper Texture"))
+        tabContentContainer.addView(sectionHeader(context.getString(R.string.studio_grain_header)))
         val grainGrid1 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val grainGrid2 = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         GrainTexture.entries.forEachIndexed { idx, grain ->
             val active = workingSpec.grainTexture == grain
             val label = when (grain) {
-                GrainTexture.COLD_PRESS_WATERCOLOR -> "Watercolor"
-                GrainTexture.ROUGH_TOOTH -> "Rough Tooth"
-                GrainTexture.MARKER_BLEED -> "Marker"
+                GrainTexture.COLD_PRESS_WATERCOLOR -> context.getString(R.string.grain_watercolor)
+                GrainTexture.ROUGH_TOOTH -> context.getString(R.string.grain_rough_tooth)
+                GrainTexture.MARKER_BLEED -> context.getString(R.string.grain_marker)
                 else -> grain.displayName
             }
             val chip = optionChip(label, active) {
@@ -373,29 +451,29 @@ class BrushStudioModal(
         tabContentContainer.addView(grainGrid1)
         tabContentContainer.addView(grainGrid2)
 
-        tabContentContainer.addView(sliderCard("Grain Depth", "${(workingSpec.grainDepth * 100).toInt()}%", 0, 100, (workingSpec.grainDepth * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_grain_depth), "${(workingSpec.grainDepth * 100).toInt()}%", 0, 100, (workingSpec.grainDepth * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(grainDepth = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Grain Scale", "${(workingSpec.grainScale * 100).toInt()}%", 25, 400, (workingSpec.grainScale * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_grain_scale), "${(workingSpec.grainScale * 100).toInt()}%", 25, 400, (workingSpec.grainScale * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(grainScale = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Grain Contrast", "${(workingSpec.grainContrast * 100).toInt()}%", 20, 250, (workingSpec.grainContrast * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_grain_contrast), "${(workingSpec.grainContrast * 100).toInt()}%", 20, 250, (workingSpec.grainContrast * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(grainContrast = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(switchCard("World-Space Grain (scales with infinite zoom)", workingSpec.grainWorldSpace) { c ->
+        tabContentContainer.addView(switchCard(context.getString(R.string.studio_grain_world), workingSpec.grainWorldSpace) { c ->
             workingSpec = workingSpec.copy(grainWorldSpace = c)
             applyLiveSpec()
         })
     }
 
     private fun buildDynamicsTab() {
-        tabContentContainer.addView(sectionHeader("Pressure → Size Response Curve"))
+        tabContentContainer.addView(sectionHeader(context.getString(R.string.studio_size_curve)))
         val sizeCurveView = DynamicsCurveView(context).apply {
             curve = workingSpec.sizeCurve
             onCurveChanged = { c ->
@@ -412,8 +490,8 @@ class BrushStudioModal(
             applyLiveSpec()
         })
 
-        tabContentContainer.addView(sectionHeader("Pressure → Opacity Response Curve"))
-        tabContentContainer.addView(switchCard("Pressure Controls Opacity", workingSpec.pressureOpacity) { c ->
+        tabContentContainer.addView(sectionHeader(context.getString(R.string.studio_opacity_curve)))
+        tabContentContainer.addView(switchCard(context.getString(R.string.studio_pressure_opacity), workingSpec.pressureOpacity) { c ->
             workingSpec = workingSpec.copy(pressureOpacity = c)
             applyLiveSpec()
         })
@@ -428,27 +506,27 @@ class BrushStudioModal(
             bottomMargin = (6 * d).toInt()
         })
 
-        tabContentContainer.addView(sliderCard("Min Width Ratio", "${(workingSpec.minWidthRatio * 100).toInt()}%", 0, 100, (workingSpec.minWidthRatio * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_min_width_ratio), "${(workingSpec.minWidthRatio * 100).toInt()}%", 0, 100, (workingSpec.minWidthRatio * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(minWidthRatio = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Tilt → Size", "${(workingSpec.tiltToSize * 100).toInt()}%", 0, 100, (workingSpec.tiltToSize * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_tilt_size), "${(workingSpec.tiltToSize * 100).toInt()}%", 0, 100, (workingSpec.tiltToSize * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(tiltToSize = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Tilt → Opacity", "${(workingSpec.tiltToOpacity * 100).toInt()}%", 0, 100, (workingSpec.tiltToOpacity * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_tilt_opacity), "${(workingSpec.tiltToOpacity * 100).toInt()}%", 0, 100, (workingSpec.tiltToOpacity * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(tiltToOpacity = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Velocity → Size", "${(workingSpec.velocityToSize * 100).toInt()}%", -100, 100, (workingSpec.velocityToSize * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_vel_size), "${(workingSpec.velocityToSize * 100).toInt()}%", -100, 100, (workingSpec.velocityToSize * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(velocityToSize = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Velocity → Scatter", "${(workingSpec.velocityToScatter * 100).toInt()}%", 0, 100, (workingSpec.velocityToScatter * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_vel_scatter), "${(workingSpec.velocityToScatter * 100).toInt()}%", 0, 100, (workingSpec.velocityToScatter * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(velocityToScatter = v / 100f)
             applyLiveSpec()
             "$v%"
@@ -456,33 +534,33 @@ class BrushStudioModal(
     }
 
     private fun buildWetMixTab() {
-        tabContentContainer.addView(sliderCard("Wet Mix / Pull", "${(workingSpec.wetMix * 100).toInt()}%", 0, 100, (workingSpec.wetMix * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_wet_mix_pull), "${(workingSpec.wetMix * 100).toInt()}%", 0, 100, (workingSpec.wetMix * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(wetMix = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Paint Load", "${(workingSpec.paintLoad * 100).toInt()}%", 0, 100, (workingSpec.paintLoad * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_paint_load), "${(workingSpec.paintLoad * 100).toInt()}%", 0, 100, (workingSpec.paintLoad * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(paintLoad = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Dilution", "${(workingSpec.dilution * 100).toInt()}%", 0, 100, (workingSpec.dilution * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_dilution), "${(workingSpec.dilution * 100).toInt()}%", 0, 100, (workingSpec.dilution * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(dilution = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sectionHeader("Per-Dab Color Dynamics"))
-        tabContentContainer.addView(sliderCard("Hue Jitter", "${(workingSpec.hueJitter * 100).toInt()}%", 0, 100, (workingSpec.hueJitter * 100).toInt()) { v ->
+        tabContentContainer.addView(sectionHeader(context.getString(R.string.studio_color_dynamics)))
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_hue_jitter), "${(workingSpec.hueJitter * 100).toInt()}%", 0, 100, (workingSpec.hueJitter * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(hueJitter = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Saturation Jitter", "${(workingSpec.saturationJitter * 100).toInt()}%", 0, 100, (workingSpec.saturationJitter * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_sat_jitter), "${(workingSpec.saturationJitter * 100).toInt()}%", 0, 100, (workingSpec.saturationJitter * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(saturationJitter = v / 100f)
             applyLiveSpec()
             "$v%"
         })
-        tabContentContainer.addView(sliderCard("Brightness Jitter", "${(workingSpec.brightnessJitter * 100).toInt()}%", 0, 100, (workingSpec.brightnessJitter * 100).toInt()) { v ->
+        tabContentContainer.addView(sliderCard(context.getString(R.string.studio_bri_jitter), "${(workingSpec.brightnessJitter * 100).toInt()}%", 0, 100, (workingSpec.brightnessJitter * 100).toInt()) { v ->
             workingSpec = workingSpec.copy(brightnessJitter = v / 100f)
             applyLiveSpec()
             "$v%"
@@ -492,10 +570,10 @@ class BrushStudioModal(
     private fun curvePresetRow(onPick: (DynamicsCurve) -> Unit): LinearLayout {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val presets = listOf(
-            "Linear" to DynamicsCurve.LINEAR,
-            "Soft" to DynamicsCurve.SOFT_TOUCH,
-            "Firm" to DynamicsCurve.FIRM_PRESS,
-            "S-Curve" to DynamicsCurve.S_CURVE,
+            context.getString(R.string.curve_linear) to DynamicsCurve.LINEAR,
+            context.getString(R.string.curve_soft) to DynamicsCurve.SOFT_TOUCH,
+            context.getString(R.string.curve_firm) to DynamicsCurve.FIRM_PRESS,
+            context.getString(R.string.curve_s) to DynamicsCurve.S_CURVE,
         )
         for ((name, c) in presets) {
             row.addView(optionChip(name, false) { onPick(c) }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -507,38 +585,40 @@ class BrushStudioModal(
     }
 
     private fun promptSavePreset() {
+        val defName = context.getString(R.string.brush_studio_header_default)
         val input = EditText(context).apply {
-            setText((editingPreset?.name ?: "Custom Brush") + " Custom")
+            setText("${editingPreset?.name ?: defName} ${context.getString(R.string.custom_suffix)}")
             setSelection(text.length)
             inputType = InputType.TYPE_CLASS_TEXT
         }
         AlertDialog.Builder(context)
-            .setTitle("Save Custom Brush Preset")
+            .setTitle(R.string.save_custom_preset_title)
             .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().trim().ifEmpty { "Custom Brush" }
+            .setPositiveButton(R.string.save_action) { _, _ ->
+                val name = input.text.toString().trim().ifEmpty { defName }
                 val newPreset = BrushPreset(
                     id = "custom_${System.currentTimeMillis()}",
                     name = name,
                     category = BrushCategory.CUSTOM,
                     toolMode = editingPreset?.toolMode ?: PresetToolMode.DRAW,
                     spec = workingSpec,
-                    description = "Saved from Custom Brush Studio",
+                    description = context.getString(R.string.saved_from_studio_desc),
                     builtIn = false,
                 )
                 editingPreset = newPreset
-                titleLabel.text = "Brush Studio — $name"
+                titleLabel.text = context.getString(R.string.brush_studio_header_fmt, name)
                 onSaveCustomPreset(newPreset)
-                Toast.makeText(context, "Saved \"$name\"", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.saved_quoted, name), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
     private fun showJsonDialog() {
+        val defName = context.getString(R.string.brush_studio_header_default)
         val currentPreset = BrushPreset(
             id = editingPreset?.id ?: "custom_export",
-            name = editingPreset?.name ?: "Custom Brush",
+            name = editingPreset?.name ?: defName,
             category = editingPreset?.category ?: BrushCategory.CUSTOM,
             toolMode = editingPreset?.toolMode ?: PresetToolMode.DRAW,
             spec = workingSpec,
@@ -551,23 +631,23 @@ class BrushStudioModal(
             maxLines = 9
         }
         AlertDialog.Builder(context)
-            .setTitle("Brush Preset JSON (Export / Import)")
+            .setTitle(R.string.preset_json_title)
             .setView(input)
-            .setPositiveButton("Import JSON") { _, _ ->
+            .setPositiveButton(R.string.import_json_btn) { _, _ ->
                 val parsed = BrushPreset.fromJson(input.text.toString())
                 if (parsed != null) {
                     editingPreset = parsed.copy(builtIn = false)
                     workingSpec = parsed.spec
-                    titleLabel.text = "Brush Studio — ${parsed.name}"
+                    titleLabel.text = context.getString(R.string.brush_studio_header_fmt, parsed.name)
                     applyLiveSpec()
                     rebuildTabContent()
                     onImportPreset(parsed.copy(builtIn = false))
-                    Toast.makeText(context, "Imported \"${parsed.name}\"", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.imported_quoted, parsed.name), Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "Invalid BrushPreset JSON", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.invalid_preset_json, Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(R.string.close_action, null)
             .show()
     }
 
@@ -583,6 +663,7 @@ class BrushStudioModal(
         text = label
         textSize = 11.5f
         gravity = Gravity.CENTER
+        minHeight = (48 * d).toInt()
         setTextColor(if (active) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY)
         background = StudioOverlayTokens.chipBackground(d, active, cornerDp = 8f)
         setPadding((6 * d).toInt(), (7 * d).toInt(), (6 * d).toInt(), (7 * d).toInt())
@@ -624,6 +705,8 @@ class BrushStudioModal(
         val range = (maxVal - minVal).coerceAtLeast(1)
         val seek = SeekBar(context).apply {
             max = range
+            contentDescription = label
+            minimumHeight = (48 * d).toInt()
             progress = (currentVal - minVal).coerceIn(0, range)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -634,7 +717,7 @@ class BrushStudioModal(
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
         }
-        card.addView(seek)
+        card.addView(seek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, (48 * d).toInt()))
         card.layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = (6 * d).toInt()
         }
@@ -655,6 +738,8 @@ class BrushStudioModal(
         }
         val sw = Switch(context).apply {
             isChecked = checked
+            contentDescription = label
+            minimumHeight = (48 * d).toInt()
             setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
         }
         row.addView(tv, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -665,10 +750,17 @@ class BrushStudioModal(
         return row
     }
 
-    private fun compactActionButton(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
+    private fun compactActionButton(
+        label: String,
+        a11yDesc: String = label,
+        onClick: () -> Unit,
+    ): TextView = TextView(context).apply {
         text = label
         textSize = 12.5f
         gravity = Gravity.CENTER
+        minWidth = (48 * d).toInt()
+        minHeight = (48 * d).toInt()
+        contentDescription = a11yDesc
         setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
         background = StudioOverlayTokens.chipBackground(d, false, cornerDp = 8f)
         setPadding((10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt())
@@ -680,7 +772,7 @@ class BrushStudioModal(
         text = label
         textSize = 12.5f
         isAllCaps = false
-        minHeight = (38 * d).toInt()
+        minHeight = (48 * d).toInt()
         setPadding((14 * d).toInt(), (6 * d).toInt(), (14 * d).toInt(), (6 * d).toInt())
         if (primary) {
             background = StudioOverlayTokens.primaryActionBackground(d)
@@ -756,6 +848,7 @@ class BrushStudioModal(
                 (effWidth * 0.16f).coerceAtLeast(1.2f)
             }
             val rnd = java.util.Random(0x5EEDL)
+            val dabMat = android.graphics.Matrix()
             val grainShader = if (b.grainTexture != GrainTexture.NONE && b.grainDepth > 0.01f) {
                 BrushTextureCache.createTintedGrainShader(b.grainTexture, previewColor, b.grainDepth, b.grainContrast)?.also {
                     grainMat.reset()
@@ -811,14 +904,11 @@ class BrushStudioModal(
                         paint.shader = grainShader
                         paint.alpha = alphaInt
                     } else if (b.hardness < 0.98f) {
-                        val rgb = dabColor and 0x00FFFFFF
-                        val solid = (alphaInt shl 24) or rgb
-                        paint.shader = RadialGradient(
-                            0f, 0f, radius,
-                            intArrayOf(solid, solid, rgb),
-                            floatArrayOf(0f, b.hardness.coerceIn(0.02f, 0.98f), 1f),
-                            Shader.TileMode.CLAMP,
-                        )
+                        val grad = BrushTextureCache.getSoftDabGradient(dabColor, alphaInt, b.hardness)
+                        val rScale = radius.coerceAtLeast(0.5f)
+                        dabMat.setScale(rScale, rScale)
+                        grad.setLocalMatrix(dabMat)
+                        paint.shader = grad
                         paint.alpha = 255
                     } else {
                         paint.shader = null

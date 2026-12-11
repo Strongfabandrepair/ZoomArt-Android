@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.*
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
+import com.example.zoomart.R
 import com.example.zoomart.model.*
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
@@ -30,7 +31,7 @@ class BrushPanel(
     fun syncStabilizer(enabled: Boolean, radius: Float, mode: LazyBrush.Mode = LazyBrush.Mode.ROPE) {
         preview.setStabilizerMode(mode)
         lazyOn = enabled; lazyRadius = radius
-        lazyToggle.text = if (enabled) "Stabilizer · ON" else "Stabilizer · OFF"
+        lazyToggle.text = context.getString(if (enabled) R.string.atelier_stabilizer_on else R.string.atelier_stabilizer_off)
         preview.setStabilizer(enabled, radius)
     }
     private val bars = mutableListOf<Pair<SeekBar, (BrushSpec) -> Int>>()
@@ -39,7 +40,7 @@ class BrushPanel(
     private val title = TextView(context)
     private val prefs = context.getSharedPreferences("artist_brushes", Context.MODE_PRIVATE)
     private val saved = mutableListOf<Pair<String, BrushSpec>>()
-    private var selectedName = "Custom ink"
+    private var selectedName = context.getString(R.string.custom_ink_name)
     private lateinit var body: LinearLayout
     private lateinit var pressureAlpha: CheckBox
     private val ink = 0xFF242635.toInt()
@@ -50,7 +51,7 @@ class BrushPanel(
         val panelWidth = min(328, (resources.displayMetrics.widthPixels / density).toInt() - 72).coerceAtLeast(200)
         layoutParams = LayoutParams(dp(panelWidth), LayoutParams.WRAP_CONTENT)
         title.apply {
-            text = "BRUSH ATELIER\nMake your mark."
+            text = context.getString(R.string.brush_atelier_subtitle)
             textSize = 17f; setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -63,19 +64,19 @@ class BrushPanel(
         scroll.addView(body)
         val available = (resources.displayMetrics.heightPixels / density * 0.64f).toInt()
         addView(scroll, LayoutParams(-1, dp(min(480, available).coerceAtLeast(180))))
-        label("INK LAB  ·  draw here to try", body)
+        label(context.getString(R.string.ink_lab_label), body)
         body.addView(preview, LayoutParams(-1, dp(88)))
         val actions = LinearLayout(context)
-        action("Clear", actions) { preview.clear() }
-        action("Replay", actions) { preview.replay() }
-        action("Save brush", actions) { savePreset() }
+        action(context.getString(R.string.clear_action), actions) { preview.clear() }
+        action(context.getString(R.string.replay_action), actions) { preview.replay() }
+        action(context.getString(R.string.save_brush_atelier), actions) { savePreset() }
         body.addView(actions)
-        label("YOUR BRUSH SHELF", body)
+        label(context.getString(R.string.brush_shelf_label), body)
         val pickerRow = LinearLayout(context)
         body.addView(pickerRow, LayoutParams(-1,-2))
-        action("Find a brush", pickerRow) {
+        action(context.getString(R.string.find_a_brush), pickerRow) {
             val options = BrushPresets.all + saved
-            AlertDialog.Builder(context).setTitle("Choose your brush")
+            AlertDialog.Builder(context).setTitle(R.string.choose_your_brush)
                 .setItems(options.map { it.first }.toTypedArray()) { _, index ->
                     selectedName=options[index].first
                     currentSpec=options[index].second.copy(color=currentSpec.color,erase=false)
@@ -85,42 +86,42 @@ class BrushPanel(
         val shelfScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         shelfScroll.addView(shelf); body.addView(shelfScroll, LayoutParams(-1, dp(92)))
         loadSaved(); rebuildShelf()
-        slider("Size", { ((it.baseWidthWorld - 1f) * 100 / 79).roundToInt() },
+        slider(context.getString(R.string.atelier_size), { ((it.baseWidthWorld - 1f) * 100 / 79).roundToInt() },
             { "${(1 + it * 79f / 100).roundToInt()} px" }) { currentSpec = currentSpec.copy(baseWidthWorld = 1 + it * 79f / 100) }
-        slider("Opacity", { (it.opacity * 100).roundToInt() }, { "$it%" }) { currentSpec = currentSpec.copy(opacity = it / 100f) }
-        slider("Pressure", { (it.pressureResponse * 25).roundToInt() }, { "%.1f×".format(it / 25f) }) { currentSpec = currentSpec.copy(pressureResponse = it / 25f) }
+        slider(context.getString(R.string.atelier_opacity), { (it.opacity * 100).roundToInt() }, { "$it%" }) { currentSpec = currentSpec.copy(opacity = it / 100f) }
+        slider(context.getString(R.string.atelier_pressure), { (it.pressureResponse * 25).roundToInt() }, { "%.1f×".format(it / 25f) }) { currentSpec = currentSpec.copy(pressureResponse = it / 25f) }
         val details = LinearLayout(context).apply { orientation = VERTICAL; visibility = GONE }
         val more = Button(context).apply {
-            text = "Fine tune  +"; isAllCaps = false; minHeight = dp(48)
+            text = context.getString(R.string.fine_tune_expand); isAllCaps = false; minHeight = dp(48)
             setOnClickListener {
                 val show = details.visibility != VISIBLE
-                text = if (show) "Fine tune  −" else "Fine tune  +"
+                text = context.getString(if (show) R.string.fine_tune_collapse else R.string.fine_tune_expand)
                 if (show) Springs.fadeBackIn(details) else Springs.fadeThenGone(details)
                 Springs.pulse(this)
             }
         }
         body.addView(more, LayoutParams(-1, -2)); body.addView(details)
-        slider("Nib angle", { (it.angleDeg / 1.8f).roundToInt() }, { "${(it * 1.8f).roundToInt()}°" }, details) { currentSpec = currentSpec.copy(angleDeg = it * 1.8f) }
-        slider("Minimum width", { (it.minWidthRatio * 100).roundToInt() }, { "$it%" }, details) { currentSpec = currentSpec.copy(minWidthRatio = it / 100f) }
-        slider("Spacing", { (it.spacingWorld * 2).roundToInt() }, { if (it == 0) "Continuous" else "%.1f px".format(it / 2f) }, details) { currentSpec = currentSpec.copy(spacingWorld = it / 2f, dashOn = if (it > 0) 0f else currentSpec.dashOn) }
-        slider("Scatter", { (it.scatterWorld * 2).roundToInt() }, { "%.1f px".format(it / 2f) }, details) { currentSpec = currentSpec.copy(scatterWorld = it / 2f, spacingWorld = if (it > 0) max(1f, currentSpec.spacingWorld) else currentSpec.spacingWorld, dashOn = if (it > 0) 0f else currentSpec.dashOn) }
-        slider("Dash length", { (it.dashOn * 2).roundToInt() }, { if (it == 0) "Solid" else "%.1f px".format(it / 2f) }, details) { currentSpec = currentSpec.copy(dashOn = it / 2f, dashOff = max(1f, currentSpec.dashOff), spacingWorld = if (it > 0) 0f else currentSpec.spacingWorld) }
-        slider("Dash gap", { (it.dashOff * 2).roundToInt() }, { "%.1f px".format(max(0.5f, it / 2f)) }, details) { currentSpec = currentSpec.copy(dashOff = max(0.5f, it / 2f)) }
+        slider(context.getString(R.string.atelier_nib_angle), { (it.angleDeg / 1.8f).roundToInt() }, { "${(it * 1.8f).roundToInt()}°" }, details) { currentSpec = currentSpec.copy(angleDeg = it * 1.8f) }
+        slider(context.getString(R.string.atelier_min_width), { (it.minWidthRatio * 100).roundToInt() }, { "$it%" }, details) { currentSpec = currentSpec.copy(minWidthRatio = it / 100f) }
+        slider(context.getString(R.string.atelier_spacing), { (it.spacingWorld * 2).roundToInt() }, { if (it == 0) context.getString(R.string.atelier_continuous) else "%.1f px".format(it / 2f) }, details) { currentSpec = currentSpec.copy(spacingWorld = it / 2f, dashOn = if (it > 0) 0f else currentSpec.dashOn) }
+        slider(context.getString(R.string.atelier_scatter), { (it.scatterWorld * 2).roundToInt() }, { "%.1f px".format(it / 2f) }, details) { currentSpec = currentSpec.copy(scatterWorld = it / 2f, spacingWorld = if (it > 0) max(1f, currentSpec.spacingWorld) else currentSpec.spacingWorld, dashOn = if (it > 0) 0f else currentSpec.dashOn) }
+        slider(context.getString(R.string.atelier_dash_len), { (it.dashOn * 2).roundToInt() }, { if (it == 0) context.getString(R.string.atelier_solid) else "%.1f px".format(it / 2f) }, details) { currentSpec = currentSpec.copy(dashOn = it / 2f, dashOff = max(1f, currentSpec.dashOff), spacingWorld = if (it > 0) 0f else currentSpec.spacingWorld) }
+        slider(context.getString(R.string.atelier_dash_gap), { (it.dashOff * 2).roundToInt() }, { "%.1f px".format(max(0.5f, it / 2f)) }, details) { currentSpec = currentSpec.copy(dashOff = max(0.5f, it / 2f)) }
         pressureAlpha = CheckBox(context).apply {
             buttonTintList=ColorStateList.valueOf(accent)
-            text = "Pressure controls opacity"; setTextColor(ink); minHeight = dp(48)
+            text = context.getString(R.string.atelier_pressure_opacity); setTextColor(ink); minHeight = dp(48)
             setOnClickListener { currentSpec = currentSpec.copy(pressureOpacity = isChecked); emit(); Springs.tick(this) }
         }
         details.addView(pressureAlpha, LayoutParams(-1, dp(48)))
-        slider("Minimum opacity", { (it.minOpacity * 100).roundToInt() }, { "$it%" }, details) { currentSpec = currentSpec.copy(minOpacity = it / 100f) }
-        slider("Erase size", { 24 }, { "${(5 + it * 1.45f).roundToInt()} px" }, details, false) { onEraserRadius(5 + it * 1.45f) }
+        slider(context.getString(R.string.atelier_min_opacity), { (it.minOpacity * 100).roundToInt() }, { "$it%" }, details) { currentSpec = currentSpec.copy(minOpacity = it / 100f) }
+        slider(context.getString(R.string.atelier_erase_size), { 24 }, { "${(5 + it * 1.45f).roundToInt()} px" }, details, false) { onEraserRadius(5 + it * 1.45f) }
         val lazy = Button(context).apply {
-            text = "Stabilizer · OFF"; contentDescription = "lazy toggle"; isAllCaps = false
-            setOnClickListener { lazyOn = !lazyOn; text = if (lazyOn) "Stabilizer · ON" else "Stabilizer · OFF"; preview.setStabilizer(lazyOn, lazyRadius); onLazyChanged(lazyOn, lazyRadius); Springs.pulse(this) }
+            text = context.getString(R.string.atelier_stabilizer_off); contentDescription = "lazy toggle"; isAllCaps = false
+            setOnClickListener { lazyOn = !lazyOn; text = context.getString(if (lazyOn) R.string.atelier_stabilizer_on else R.string.atelier_stabilizer_off); preview.setStabilizer(lazyOn, lazyRadius); onLazyChanged(lazyOn, lazyRadius); Springs.pulse(this) }
         }
         lazyToggle = lazy
         details.addView(lazy, LayoutParams(-1, dp(48)))
-        slider("Stabilizer radius", { 30 }, { "${it * 2} px" }, details, false) { lazyRadius = it * 2f; preview.setStabilizer(lazyOn, lazyRadius); onLazyChanged(lazyOn, lazyRadius) }.contentDescription = "lazy radius slider"
+        slider(context.getString(R.string.atelier_stabilizer_radius), { 30 }, { "${it * 2} px" }, details, false) { lazyRadius = it * 2f; preview.setStabilizer(lazyOn, lazyRadius); onLazyChanged(lazyOn, lazyRadius) }.contentDescription = "lazy radius slider"
         syncFrom(currentSpec)
     }
     private fun label(text: String, parent: LinearLayout) {
@@ -147,7 +148,7 @@ class BrushPanel(
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, user: Boolean) {
                     caption.text = "$name   ${format(p)}"
-                    if (user) { change(p); if (brushSetting) { selectedName = "Custom ink"; emit() } }
+                    if (user) { change(p); if (brushSetting) { selectedName = context.getString(R.string.custom_ink_name); emit() } }
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) = Unit
                 override fun onStopTrackingTouch(sb: SeekBar?) { Springs.tick(this@apply) }
@@ -181,8 +182,9 @@ class BrushPanel(
                     for (i in 0 until shelf.childCount) shelf.getChildAt(i).isSelected = shelf.getChildAt(i) === this
                 }
                 if (index >= BrushPresets.all.size) setOnLongClickListener {
-                    AlertDialog.Builder(context).setTitle("Remove $name?").setNegativeButton("Keep", null)
-                        .setPositiveButton("Remove") { _, _ -> saved.removeAt(index - BrushPresets.all.size); persist(); rebuildShelf() }.show(); true
+                    AlertDialog.Builder(context).setTitle(context.getString(R.string.remove_brush_confirm, name))
+                        .setNegativeButton(R.string.keep_action, null)
+                        .setPositiveButton(R.string.remove_action) { _, _ -> saved.removeAt(index - BrushPresets.all.size); persist(); rebuildShelf() }.show(); true
                 }
                 Springs.attachPressFeedback(this)
             }
@@ -190,9 +192,9 @@ class BrushPanel(
         }
     }
     private fun savePreset() {
-        val input = EditText(context).apply { hint = "Brush name"; isSingleLine = true; filters = arrayOf(android.text.InputFilter.LengthFilter(32)) }
-        AlertDialog.Builder(context).setTitle("Save your brush").setView(input).setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
+        val input = EditText(context).apply { hint = context.getString(R.string.brush_name_hint); isSingleLine = true; filters = arrayOf(android.text.InputFilter.LengthFilter(32)) }
+        AlertDialog.Builder(context).setTitle(R.string.save_your_brush_title).setView(input).setNegativeButton(R.string.cancel_action, null)
+            .setPositiveButton(R.string.save_action) { _, _ ->
                 val name = input.text.toString().trim().ifBlank { "My brush ${saved.size + 1}" }
                 val old = saved.indexOfFirst { it.first == name }
                 if (old >= 0) saved[old] = name to currentSpec else if (saved.size < 32) saved.add(name to currentSpec)
@@ -232,7 +234,7 @@ class BrushPanel(
     }
     private fun emit() {
         bars.forEach { (bar, read) -> bar.progress = read(currentSpec).coerceIn(0, 100) }
-        title.text = "BRUSH ATELIER\n$selectedName"
+        title.text = context.getString(R.string.brush_atelier_title_fmt, selectedName)
         preview.setSpec(currentSpec); onBrushChanged(currentSpec)
     }
 }
@@ -281,7 +283,7 @@ class PreviewStrip(context: Context) : View(context) {
         stabilizer.radiusScreen = if (enabled) radius else 0f
         replay()
     }
-    init { contentDescription = "Live brush test pad. Draw to try the current brush"; isFocusable = true }
+    init { contentDescription = context.getString(R.string.preview_strip_a11y); isFocusable = true }
     fun setSpec(value: BrushSpec) { animation?.cancel(); reveal = 1f; spec = value; resetSample(); invalidate() }
     private fun resetSample() {
         sample = StrokeData(spec.scaledForLocalScale(1f / density))

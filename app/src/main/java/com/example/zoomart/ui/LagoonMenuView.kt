@@ -4,13 +4,20 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Bundle
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
+import com.example.zoomart.R
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.StudioOverlayTokens
-import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -46,6 +53,7 @@ class LagoonMenuView(
         set(value) {
             if (field != value) {
                 field = value
+                accessHelper.invalidateRoot()
                 invalidate()
             }
         }
@@ -54,6 +62,7 @@ class LagoonMenuView(
         set(value) {
             if (field != value) {
                 field = value
+                accessHelper.invalidateRoot()
                 invalidate()
             }
         }
@@ -106,8 +115,51 @@ class LagoonMenuView(
         color = StudioOverlayTokens.ACCENT_AMBER
     }
 
+    private val accessHelper = LagoonExploreHelper()
+
+    internal fun accessibilityHelperForTest(): ExploreByTouchHelper = accessHelper
+
     init {
-        contentDescription = "Lagoon marking menu"
+        isFocusable = true
+        contentDescription = context.getString(R.string.lagoon_menu_a11y)
+        ViewCompat.setAccessibilityDelegate(this, accessHelper)
+    }
+
+    private fun wedgeLabel(wedge: Wedge): String = context.getString(
+        when (wedge) {
+            Wedge.FILE_CANVAS -> R.string.lagoon_file
+            Wedge.EDIT_TRANSFORM -> R.string.lagoon_edit
+            Wedge.BRUSH_COLOR -> R.string.lagoon_brush
+            Wedge.TOOLS_GUIDES -> R.string.lagoon_guides
+            Wedge.VIEW_NAV -> R.string.lagoon_view
+            Wedge.UI_TOGGLE -> R.string.lagoon_ui
+        }
+    )
+
+    private fun wedgeFlickHint(wedge: Wedge): String = context.getString(
+        when (wedge) {
+            Wedge.FILE_CANVAS -> R.string.lagoon_hint_save_export
+            Wedge.EDIT_TRANSFORM -> R.string.lagoon_hint_undo
+            Wedge.BRUSH_COLOR -> R.string.lagoon_hint_studio
+            Wedge.TOOLS_GUIDES -> R.string.lagoon_hint_symmetry
+            Wedge.VIEW_NAV -> R.string.lagoon_hint_reset_zoom
+            Wedge.UI_TOGGLE -> R.string.lagoon_hint_toggle_ui
+        }
+    )
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+        if (accessHelper.dispatchHoverEvent(event)) return true
+        return super.dispatchHoverEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (accessHelper.dispatchKeyEvent(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        accessHelper.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -176,7 +228,7 @@ class LagoonMenuView(
             val tx = ox + cos(midRad).toFloat() * labelR
             val ty = oy + sin(midRad).toFloat() * labelR
             labelPaint.color = if (selected) StudioOverlayTokens.TEXT_PRIMARY else StudioOverlayTokens.TEXT_SECONDARY
-            canvas.drawText(wedge.label, tx, ty + 3f * d, labelPaint)
+            canvas.drawText(wedgeLabel(wedge), tx, ty + 3f * d, labelPaint)
         }
 
         // Outer glass rim
@@ -193,7 +245,7 @@ class LagoonMenuView(
         val hy = oy + sin(hubAngle).toFloat() * hubR
         val hubText = when {
             activeWedge != null && isFlicking -> "↗"
-            uiHiddenState -> "SHOW"
+            uiHiddenState -> context.getString(R.string.lagoon_show)
             else -> "●"
         }
         canvas.drawText(hubText, hx, hy + 4f * d, centerPaint)
@@ -253,5 +305,83 @@ class LagoonMenuView(
             }
         }
         return false
+    }
+
+    private inner class LagoonExploreHelper : ExploreByTouchHelper(this@LagoonMenuView) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            val ox = originX()
+            val oy = originY()
+            val r = hypot(x - ox, oy - y)
+            if (r > outerRadiusPx + 6f * d) return HOST_ID
+            val wedge = if (r < innerRadiusPx) Wedge.UI_TOGGLE else wedgeForPoint(x, y)
+            return wedge?.ordinal ?: HOST_ID
+        }
+
+        override fun getVisibleVirtualViews(virtualViewIds: MutableList<Int>) {
+            for (i in Wedge.entries.indices) {
+                virtualViewIds.add(i)
+            }
+        }
+
+        override fun onPopulateNodeForVirtualView(
+            virtualViewId: Int,
+            node: AccessibilityNodeInfoCompat,
+        ) {
+            val wedge = Wedge.entries.getOrNull(virtualViewId) ?: return
+            node.contentDescription = context.getString(
+                R.string.lagoon_wedge_a11y,
+                wedgeLabel(wedge),
+                wedgeFlickHint(wedge),
+            )
+            node.className = "android.widget.Button"
+            node.isClickable = true
+            node.isLongClickable = true
+            node.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
+            node.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK)
+
+            val w = width.takeIf { it > 0 } ?: viewSizePx
+            val h = height.takeIf { it > 0 } ?: viewSizePx
+            val ox = if (mirrored) w.toFloat() else 0f
+            val oy = h.toFloat()
+            val wedgeSweep = 90f / Wedge.entries.size
+            val startDeg = if (mirrored) 270f - (virtualViewId + 1) * wedgeSweep else 270f + virtualViewId * wedgeSweep
+            val midRad = Math.toRadians((startDeg + wedgeSweep * 0.5f).toDouble())
+            val midR = (innerRadiusPx + outerRadiusPx) * 0.58f
+            val cx = (ox + cos(midRad).toFloat() * midR).toInt()
+            val cy = (oy + sin(midRad).toFloat() * midR).toInt()
+            val half = (16 * d).toInt().coerceAtLeast(8)
+            val bounds = Rect(
+                (cx - half).coerceIn(0, (w - 2).coerceAtLeast(0)),
+                (cy - half).coerceIn(0, (h - 2).coerceAtLeast(0)),
+                (cx + half).coerceIn(1, w.coerceAtLeast(2)),
+                (cy + half).coerceIn(1, h.coerceAtLeast(2)),
+            )
+            if (bounds.right <= bounds.left) bounds.right = bounds.left + 2
+            if (bounds.bottom <= bounds.top) bounds.bottom = bounds.top + 2
+            node.setBoundsInParent(bounds)
+        }
+
+        override fun onPerformActionForVirtualView(
+            virtualViewId: Int,
+            action: Int,
+            arguments: Bundle?,
+        ): Boolean {
+            val wedge = Wedge.entries.getOrNull(virtualViewId) ?: return false
+            return when (action) {
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK.id -> {
+                    GlassStyle.selectionTap(context)
+                    onWedgeTap(wedge)
+                    sendEventForVirtualView(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                    true
+                }
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK.id -> {
+                    GlassStyle.selectionTap(context)
+                    onWedgeFlick(wedge)
+                    sendEventForVirtualView(virtualViewId, AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)
+                    true
+                }
+                else -> false
+            }
+        }
     }
 }

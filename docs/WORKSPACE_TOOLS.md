@@ -2,10 +2,10 @@
 
 ## Spatial hybrid HUD (Lagoon, Brush Puck, Top Pill & Left Palette)
 
-- **Top Floating Pill Toolbar:** Anchored top-center (`Gravity.TOP or Gravity.CENTER_HORIZONTAL`) inside `OverlayLayer`, exposing Undo/Redo, Selection (*Marquee*, *Lasso*, *Magic Wand*), Transform, Flood Fill (*Solid*, *Linear Gradient*, *Radial Gradient*), Drawing Guides, Symmetry, Predictive Stroke (1–5), Image/Text, Brush Studio, Layers, and remembered `Hide tools` / `Show tools`.
-- **Corner Lagoon (`LagoonMenuView`):** Bottom-left (or mirrored bottom-right via Settings) 6-wedge radial marking menu supporting tap submenus, press-drag-release flick shortcuts, outside-arc canvas passthrough, and one-tap fullscreen palette hiding that keeps the Lagoon anchor visible.
-- **Floating Dual-Ring Brush Puck (`BrushPuckView`):** Draggable overlay scrubbing Size (horizontal drag + center-viewport concentric preview), Opacity/Flow (vertical drag + `%` HUD readout), Brush ↔ Eraser (center tap), and Hue / Saturation / Luminance in Color Puck mode, with persisted screen position.
-- **Left Floating Brush Palette (`LeftBrushPaletteView`):** Vertical quick-slot strip + expandable categorized Brush Library Drawer + bottom-pinned live Color Swatch & Colorless Blender toggle.
+- **Top Floating Pill Toolbar:** Anchored top-center (`Gravity.TOP or Gravity.CENTER_HORIZONTAL`) inside `OverlayLayer` and condensed to prevent horizontal scrolling, keeping remembered **Hide/Show tools**, **Brush**, **Layers**, contextual **Delete** (in `SELECT` mode), and **More** (Drawing aids, Pick, Shapes, Blend, Lazy, Image, Pins, Import, Text, Clear, Zoom out/in, PNG, Video, Demo) while Undo/Redo, Selection, Transform, Fill, Guides, Symmetry, Predictive Stroke, and Brush Studio live on the Lagoon and Left Brush Palette.
+- **Corner Lagoon (`LagoonMenuView`):** Bottom-left (or mirrored bottom-right via Settings) 6-wedge radial marking menu supporting tap submenus, press-drag-release flick shortcuts, `ExploreByTouchHelper` accessibility actions, outside-arc canvas passthrough, and one-tap fullscreen palette hiding that keeps the Lagoon anchor visible.
+- **Floating Dual-Ring Brush Puck (`BrushPuckView`):** Draggable overlay scrubbing Size (horizontal drag + center-viewport concentric preview), Opacity/Flow (vertical drag + `%` HUD readout), Brush ↔ Eraser (center tap), and Hue / Saturation / Luminance in Color Puck mode, with persisted screen position and split-screen clamping.
+- **Left Floating Brush Palette (`LeftBrushPaletteView`):** Scrollable vertical quick-slot strip + viewport-adaptive categorized Brush Library Drawer + bottom-pinned live Color Swatch & Colorless Blender toggle.
 
 ## Interactive drawing guides (`DrawingGuideState`)
 
@@ -42,12 +42,14 @@ Offers **Off**, **Vertical**, **Horizontal**, **4-Way**, and **Radial (2–16 ax
 
 `LazyBrush` offers **ROPE**, **WEIGHTED**, and **FINISH** stabilization alongside **Streamline** per-brush stabilization in Custom Brush Studio. Workspace method, enabled state, and radius persist across restarts.
 
-## Studio gallery & export previews
+## Studio gallery, durable saves & resumable archive jobs
 
-- `ProjectLibraryActivity` filters by name and loads at most 24 cards per page with 112×84 dp cached previews (`ProjectThumbnails`, up to 64 atomic PNG cache entries) and timestamps.
+- `ProjectLibraryActivity` filters by name, loads at most 24 cards per page with 112×84 dp cached previews (`ProjectThumbnails`, up to 64 atomic PNG cache entries) and timestamps, and displays a live progress/retry/cancel status card for `.zoomart` archive jobs managed by `ArchiveJobManager` and `ArchiveJobService` (`BIND_JOB_SERVICE`).
+- **Clean unused** runs a conservative orphan-asset sweep against all active sessions, checkpoints, recovery backups, and trashed entries before pruning unreferenced `imports/` bitmaps.
+- Working sessions pair CoW `SessionWriter` atomic checkpoints with incremental CRC32 write-ahead journaling (`SessionJournal`) so committed strokes/shapes/smudges recover cleanly after unexpected process termination.
 - PNG export renders a 512 px **Export preview** before saving; completed PNGs show a 384 px thumbnail and completed MP4 tours attempt to decode a poster frame. Editing guides and live strokes are always excluded.
 
 ## Verification & limits
 
-- **277 local unit & Robolectric tests** and `assembleDebug` pass, including `HybridStudioTest` (Lagoon normal/mirrored wedges & passthrough, Brush/Color Puck gestures, Predictive Stroke line/circle recognition, all 4 Drawing Guides, 16-axis radial symmetry atomic undo, 11 blend modes + alpha lock / clipping mask round-trips, fullscreen UI toggle, and infinite-zoom camera promotion/reset) and `GlassPanelTest`.
-- Physical tablet re-verification of the hybrid HUD, phone/split-screen coverage, TalkBack/localization audits, and dense-scene profiling remain open items in [Release hardening](RELEASE_HARDENING.md).
+- **309 local unit & Robolectric tests across 40 suites**, `lintDebug`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`, and `bundleRelease` pass with zero failures or lint errors (plus `-PrequireReleaseSigning=true` guard verification). Coverage spans `HybridStudioTest`, `GlassPanelTest`, `DurabilityFaultInjectionTest`, `ArchiveJobTest`, `DenseRenderingPerformanceTest`, `AccessibilityAndLocalizationTest`, and `MultiWindowPhoneMatrixTest`.
+- Physical USB tablet/phone hardware instrumentation verification (`DeviceSmokeTest.hybridHudLagoonPuckAndBrushStudioSmokeTest`, `DrawingFrameProfileTest.mixedDualTextureGlazeProfile`), remote CI execution (blocked by GitHub billing lock `run 48440887616`), production upload signing, and Play internal-track testing remain open items in [Release hardening](RELEASE_HARDENING.md).

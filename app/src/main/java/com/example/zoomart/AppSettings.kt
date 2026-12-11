@@ -102,11 +102,12 @@ object AppSettings {
         prefs(context).edit().putLong(KEY_LAST_SESSION_TS, System.currentTimeMillis()).apply()
     }
 
-    /** True when a recoverable session exists (a session file has been written at least once). */
+    /** True when a recoverable session exists (a session file or journal has been written at least once). */
     fun hasResumeableSession(context: Context): Boolean {
         val f = java.io.File(context.filesDir, "zoomart_session.json")
-        val crash = java.io.File(context.filesDir, "zoomart_crash_session.json")
+        val legacyCrash = java.io.File(context.filesDir, "zoomart_crash_session.json")
         val backup = java.io.File(context.filesDir, "zoomart_session.json.bak")
-        return listOf(f, crash, backup).any { it.exists() && it.length() > 0 }
+        val journal = java.io.File(context.filesDir, "zoomart_session.json.journal")
+        return listOf(f, legacyCrash, backup, journal).any { it.exists() && it.length() > 0 }
     }
 }

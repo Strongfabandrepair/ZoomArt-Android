@@ -146,6 +146,60 @@ class StrokeIndex(private val cellSize: Float = 512f) {
         }.map { it.key to it.value }
     }
 
+    /**
+     * Allocation-free visibility query populating caller-owned [out] with
+     * deduped strokes of [levelId] intersecting the level-local rect.
+     */
+    @Synchronized
+    fun queryVisibleLevelSet(
+        levelId: Long,
+        minX: Float, minY: Float, maxX: Float, maxY: Float,
+        out: MutableSet<StrokeData>,
+    ) {
+        out.clear()
+        val buckets = levels[levelId] ?: return
+        val cx0 = cellOf(minX); val cx1 = cellOf(maxX)
+        val cy0 = cellOf(minY); val cy1 = cellOf(maxY)
+        if (manageableSpan(cx0, cx1, cy0, cy1)) {
+            for (cy in cy0..cy1) {
+                for (cx in cx0..cx1) {
+                    val list = buckets.cells[key(cx, cy)] ?: continue
+                    for (i in 0 until list.size) {
+                        val s = list[i]
+                        val pad = padding(s)
+                        if (s.maxX + pad >= minX && s.minX - pad <= maxX &&
+                            s.maxY + pad >= minY && s.minY - pad <= maxY
+                        ) {
+                            out.add(s)
+                        }
+                    }
+                }
+            }
+        } else {
+            for (list in buckets.cells.values) {
+                for (i in 0 until list.size) {
+                    val s = list[i]
+                    val pad = padding(s)
+                    if (s.maxX + pad >= minX && s.minX - pad <= maxX &&
+                        s.maxY + pad >= minY && s.minY - pad <= maxY
+                    ) {
+                        out.add(s)
+                    }
+                }
+            }
+        }
+        val oversize = buckets.oversize
+        for (i in 0 until oversize.size) {
+            val s = oversize[i]
+            val pad = padding(s)
+            if (s.maxX + pad >= minX && s.minX - pad <= maxX &&
+                s.maxY + pad >= minY && s.minY - pad <= maxY
+            ) {
+                out.add(s)
+            }
+        }
+    }
+
     private companion object {
         const val MAX_CELLS = 4096L
     }

@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.example.zoomart.R
 import com.example.zoomart.model.BrushCategory
 import com.example.zoomart.model.BrushLibraryCatalog
 import com.example.zoomart.model.BrushPreset
@@ -35,6 +36,7 @@ class LeftBrushPaletteView(
     private val d = resources.displayMetrics.density
     private val slotViews = LinkedHashMap<BrushCategory, LinearLayout>()
     private val drawerContainer: LinearLayout
+    private val drawerScroll: ScrollView
     private val drawerList: LinearLayout
     private val drawerTitle: TextView
     private val colorDot: View
@@ -54,7 +56,7 @@ class LeftBrushPaletteView(
         }
 
     var activeCategory: BrushCategory = BrushCategory.PENCILS
-        private set
+        internal set
 
     var drawerOpen: Boolean = false
         private set
@@ -71,7 +73,10 @@ class LeftBrushPaletteView(
         gravity = Gravity.CENTER_VERTICAL
         clipChildren = false
 
-        // ----- Left vertical strip -----
+        // ----- Left vertical strip inside ScrollView so split-screen / short heights remain reachable -----
+        val stripScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+        }
         val strip = LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -82,18 +87,20 @@ class LeftBrushPaletteView(
         }
 
         val quickSlots = listOf(
-            Triple(BrushCategory.PENCILS, "✎", "Pencil"),
-            Triple(BrushCategory.MARKERS, "▬", "Copic"),
-            Triple(BrushCategory.AIRBRUSH_PAINT, "☁", "Paint"),
-            Triple(BrushCategory.SMUDGE_ERASE, "💧", "Smudge"),
-            Triple(BrushCategory.CUSTOM, "✦", "Studio"),
+            Triple(BrushCategory.PENCILS, "✎", context.getString(R.string.slot_pencil)),
+            Triple(BrushCategory.MARKERS, "▬", context.getString(R.string.slot_copic)),
+            Triple(BrushCategory.AIRBRUSH_PAINT, "☁", context.getString(R.string.slot_paint)),
+            Triple(BrushCategory.SMUDGE_ERASE, "💧", context.getString(R.string.slot_smudge)),
+            Triple(BrushCategory.CUSTOM, "✦", context.getString(R.string.slot_studio)),
         )
         for ((cat, glyph, label) in quickSlots) {
             val slot = LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
+                minimumWidth = (48 * d).toInt()
+                minimumHeight = (48 * d).toInt()
                 setPadding((4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt())
-                contentDescription = cat.displayName
+                contentDescription = categoryLabel(cat)
                 Springs.attachPressFeedback(this)
                 setOnClickListener {
                     GlassStyle.selectionTap(context)
@@ -133,9 +140,11 @@ class LeftBrushPaletteView(
             bottomMargin = (6 * d).toInt()
         })
 
-        // Pinned Quick-Color Swatch
+        // Pinned Quick-Color Swatch (48dp target)
         val swatchFrame = FrameLayout(context).apply {
-            contentDescription = "Quick color swatch"
+            contentDescription = context.getString(R.string.quick_color_swatch)
+            minimumWidth = (48 * d).toInt()
+            minimumHeight = (48 * d).toInt()
             Springs.attachPressFeedback(this)
             setOnClickListener {
                 GlassStyle.selectionTap(context)
@@ -146,14 +155,16 @@ class LeftBrushPaletteView(
             background = StudioOverlayTokens.swatchCircleBackground(Color.BLACK, d)
         }
         swatchFrame.addView(colorDot, FrameLayout.LayoutParams((28 * d).toInt(), (28 * d).toInt(), Gravity.CENTER))
-        strip.addView(swatchFrame, LayoutParams((48 * d).toInt(), (38 * d).toInt()))
+        strip.addView(swatchFrame, LayoutParams((48 * d).toInt(), (48 * d).toInt()))
 
-        // Colorless / Transparent Blender Toggle
+        // Colorless / Transparent Blender Toggle (48dp target)
         blenderChip = TextView(context).apply {
             text = "∅"
-            textSize = 13f
+            textSize = 14f
             gravity = Gravity.CENTER
-            contentDescription = "Colorless blender toggle"
+            minimumWidth = (48 * d).toInt()
+            minimumHeight = (48 * d).toInt()
+            contentDescription = context.getString(R.string.colorless_blender_toggle)
             background = StudioOverlayTokens.chipBackground(d, false, cornerDp = 8f)
             setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
             Springs.attachPressFeedback(this)
@@ -163,11 +174,12 @@ class LeftBrushPaletteView(
                 onToggleColorlessBlender(colorlessBlenderActive)
             }
         }
-        strip.addView(blenderChip, LayoutParams((36 * d).toInt(), (28 * d).toInt()).apply {
+        strip.addView(blenderChip, LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
             topMargin = (4 * d).toInt()
         })
 
-        addView(strip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        stripScroll.addView(strip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(stripScroll, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
         // ----- Expandable Brush Library Drawer -----
         drawerContainer = LinearLayout(context).apply {
@@ -184,17 +196,19 @@ class LeftBrushPaletteView(
             gravity = Gravity.CENTER_VERTICAL
         }
         drawerTitle = TextView(context).apply {
-            text = "Brushes"
+            text = context.getString(R.string.brushes_title)
             textSize = 13.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
         }
         val studioShortcut = TextView(context).apply {
-            text = "Studio ✦"
+            text = context.getString(R.string.studio_shortcut)
             textSize = 11.5f
+            gravity = Gravity.CENTER
+            minHeight = (48 * d).toInt()
             setTextColor(StudioOverlayTokens.ACCENT_AMBER)
             background = StudioOverlayTokens.chipBackground(d, true, cornerDp = 8f)
-            setPadding((8 * d).toInt(), (4 * d).toInt(), (8 * d).toInt(), (4 * d).toInt())
+            setPadding((10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt())
             setOnClickListener {
                 setDrawerOpen(false)
                 onOpenBrushStudio(BrushLibraryCatalog.byId(activePresetId, customPresets))
@@ -202,9 +216,12 @@ class LeftBrushPaletteView(
         }
         val closeDrawerBtn = TextView(context).apply {
             text = "✕"
-            textSize = 13f
+            textSize = 14f
+            gravity = Gravity.CENTER
+            minWidth = (48 * d).toInt()
+            minHeight = (48 * d).toInt()
+            contentDescription = context.getString(R.string.close_drawer_a11y)
             setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
-            setPadding((8 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
             setOnClickListener { setDrawerOpen(false) }
         }
         drawerHeader.addView(drawerTitle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -215,15 +232,47 @@ class LeftBrushPaletteView(
         })
 
         drawerList = LinearLayout(context).apply { orientation = VERTICAL }
-        val scroll = ScrollView(context).apply { addView(drawerList) }
-        val maxDrawerH = minOf((360 * d).toInt(), (resources.displayMetrics.heightPixels * 0.56f).toInt())
-        drawerContainer.addView(scroll, LayoutParams((228 * d).toInt(), maxDrawerH))
+        drawerScroll = ScrollView(context).apply { addView(drawerList) }
+        val dm = resources.displayMetrics
+        val initW = computeDrawerWidth(dm.widthPixels)
+        val initH = computeDrawerHeight(dm.heightPixels)
+        drawerContainer.addView(drawerScroll, LayoutParams(initW, initH))
 
         addView(drawerContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             leftMargin = (8 * d).toInt()
         })
 
         refreshSlotHighlight()
+    }
+
+    private fun categoryLabel(cat: BrushCategory): String = cat.displayName
+
+    private fun computeDrawerWidth(viewportW: Int): Int {
+        val maxAvail = (viewportW - (88 * d).toInt()).coerceAtLeast((140 * d).toInt())
+        return minOf((228 * d).toInt(), (viewportW * 0.72f).toInt().coerceAtLeast((140 * d).toInt()), maxAvail)
+    }
+
+    private fun computeDrawerHeight(viewportH: Int): Int =
+        minOf((360 * d).toInt(), (viewportH * 0.56f).toInt().coerceAtLeast((120 * d).toInt()))
+
+    fun adaptToViewport(parentW: Int, parentH: Int) {
+        if (parentW <= 0 || parentH <= 0) return
+        val lp = drawerScroll.layoutParams ?: return
+        val targetW = computeDrawerWidth(parentW)
+        val targetH = computeDrawerHeight(parentH)
+        if (lp.width != targetW || lp.height != targetH) {
+            lp.width = targetW
+            lp.height = targetH
+            drawerScroll.layoutParams = lp
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val p = parent as? View
+        if (p != null && p.width > 0 && p.height > 0) {
+            adaptToViewport(p.width, p.height)
+        }
     }
 
     fun setActiveColor(color: Int) {
@@ -255,12 +304,12 @@ class LeftBrushPaletteView(
     }
 
     private fun rebuildDrawer() {
-        drawerTitle.text = activeCategory.displayName
+        drawerTitle.text = categoryLabel(activeCategory)
         drawerList.removeAllViews()
         val presets = BrushLibraryCatalog.byCategory(activeCategory, customPresets)
         if (presets.isEmpty()) {
             drawerList.addView(TextView(context).apply {
-                text = "No custom brushes yet.\nTap Studio ✦ to craft one."
+                text = context.getString(R.string.no_custom_brushes)
                 textSize = 12f
                 setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
                 setPadding((8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt())
@@ -272,6 +321,7 @@ class LeftBrushPaletteView(
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = (48 * d).toInt()
                 background = StudioOverlayTokens.studioCardBackground(d, selected)
                 setPadding((10 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
                 Springs.attachPressFeedback(this)
@@ -284,16 +334,18 @@ class LeftBrushPaletteView(
             }
             val textCol = LinearLayout(context).apply { orientation = VERTICAL }
             val titleRow = TextView(context).apply {
-                val badge = if (preset.spec.glazeMode) " · Glaze" else ""
+                val badge = if (preset.spec.glazeMode) context.getString(R.string.glaze_badge) else ""
                 text = preset.name + badge
                 textSize = 12.5f
                 typeface = Typeface.create(Typeface.SANS_SERIF, if (selected) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(if (selected) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY)
             }
             val descRow = TextView(context).apply {
-                text = preset.description.ifEmpty { "Size ${preset.spec.baseWidthWorld.toInt()}px" }
+                text = preset.description.ifEmpty {
+                    context.getString(R.string.size_px_fallback, preset.spec.baseWidthWorld.toInt())
+                }
                 textSize = 10f
-                maxLines = 1
+                maxLines = 2
                 setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
             }
             textCol.addView(titleRow)
@@ -303,7 +355,9 @@ class LeftBrushPaletteView(
                 text = "⚙"
                 textSize = 14f
                 gravity = Gravity.CENTER
-                contentDescription = "Edit ${preset.name} in Brush Studio"
+                minWidth = (48 * d).toInt()
+                minHeight = (48 * d).toInt()
+                contentDescription = context.getString(R.string.edit_preset_a11y, preset.name)
                 setTextColor(StudioOverlayTokens.ACCENT_TEAL)
                 setPadding((8 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
                 setOnClickListener {

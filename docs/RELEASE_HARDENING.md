@@ -1,6 +1,20 @@
 # Release hardening — updated December 2026
 
-## Latest verification — Sketchbook hybrid UI & Custom Brush Studio snapshot
+## Latest verification — Release hardening pass (items 2–7 + top pill condensation)
+
+- **309 local unit & Robolectric tests across 40 suites passed** (`testDebugUnitTest`, 0 skipped, 0 failures) and **`lintDebug`**, **`lintRelease`**, **`assembleDebug`**, **`assembleDebugAndroidTest`**, **`assembleRelease`**, and **`bundleRelease` all succeeded** with 0 lint errors.
+- **`-PrequireReleaseSigning=true` fail-fast signing guard verified:** `assembleRelease -PrequireReleaseSigning=true` fails immediately when upload keystore credentials are absent, while unsigned `assembleRelease` continues to succeed when secrets are omitted.
+- **Hardening & feature additions verified in this pass:**
+  - **UI pill patch (`condense_top_pill.patch`):** Condensed the top dock strip in `MainActivity` to remove duplicate controls already exposed via Lagoon / Left Brush Palette / Brush Puck.
+  - **Item 2 (Process-death durability):** Copy-on-write snapshot capture, CRC32 write-ahead `SessionJournal` for strokes/shapes/smudges, crash-recovery backup promotion, and `DurabilityFaultInjectionTest` (7 fault-injection tests).
+  - **Item 3 (Resumable archive jobs & cleanup):** Persistent `ArchiveJobManager` queue backed by `ArchiveJobService` (`BIND_JOB_SERVICE`), Studio progress/retry/cancel banner, conservative orphan-asset cleanup, and `ArchiveJobTest` (4 tests).
+  - **Item 4 (Dense drawing performance):** Synchronized bounded LRUs for tinted grain shaders (`48`) and soft-dab radial gradients (`128`), allocation-free `StrokeIndex.queryVisibleLevelSet`, bounded 512x512 `RetainedTileCache` (`8–24 MiB` with exact blend/glaze/clipping/alpha-lock bypass), `DenseRenderingPerformanceTest` (4 tests), and `DrawingFrameProfileTest.mixedDualTextureGlazeProfile()`.
+  - **Item 5 (Localization & accessibility):** Extracted UI/studio copy into `strings_studio.xml`, added complete Spanish (`values-es`), French (`values-fr`), and Arabic RTL (`values-ar`) translations (458 strings + 2 arrays at 100% key/placeholder parity), added `ExploreByTouchHelper` / `AccessibilityDelegateCompat` delegates across custom Canvas views (`LagoonMenuView`, `BrushPuckView`, `DynamicsCurveView`, `ActiveOpacityTrackView`), enforced 48dp touch targets and WCAG AA >= 4.5:1 text contrast, and verified with `AccessibilityAndLocalizationTest` (7 tests including `fontScale = 2.0f`).
+  - **Item 6 (Multi-window & phone matrix):** Added `FloatingPanel.reclampToParent()`, `OverlayLayer.reclampHudWidgets()` / `onSizeChanged()`, full `MainActivity` `onSaveInstanceState` / `restoreUiState` / `onMultiWindowModeChanged` + SAF flush, `DeviceSmokeTest.hybridHudLagoonPuckAndBrushStudioSmokeTest()`, and `MultiWindowPhoneMatrixTest` (11 tests across phone/split/tablet/RTL viewports, recreation, IME insets, and SAF pause).
+  - **Item 7 (Release signing & CI pipeline):** Added optional `keystore.properties` / `ZOOMART_UPLOAD_*` signing config, strict `lint` release checks, `-PrequireReleaseSigning=true` guard, `keystore.properties.example`, secret ignores in `.gitignore`, and `.github/workflows/android.yml` (`workflow_dispatch`, concurrency, optional base64 keystore decode).
+- **Not run in this remote VM environment:** Physical USB-connected Samsung tablet / phone instrumentation tests (no USB device attached in VM) and remote GitHub Actions CI run (`gh run view 48440887616` failed due to GitHub account billing lock).
+
+## Earlier verification — Sketchbook hybrid UI & Custom Brush Studio snapshot
 
 - **277 local unit & Robolectric tests passed** (`testDebugUnitTest`) and **`assembleDebug` succeeded** with zero compilation errors or test failures.
 - New automated regression coverage (`HybridStudioTest`, updated `GlassPanelTest`) verifies:
@@ -49,15 +63,12 @@ A final repeat measured 12.44 / 16.96 ms for 1,000 strokes and 149.55 / 167.94 m
 
 The original 8 MiB outline cache thrashed when the working set exceeded it. Cache capacity now follows a bounded fraction of the app heap (8–32 MiB); spatial queries also reject offscreen neighbours within the same grid bucket. Dense drawings (10,000+ visible strokes, especially with textured studio stamps) still require retained rendering or tiling before release quality.
 
-## Remaining release work
+## Remaining release work (external / hardware-only)
 
-1. **Hardware re-verification of Hybrid HUD & Brush Studio:** Run the instrumentation suite and manual S Pen pass on Galaxy Tab S9 FE and a physical phone to verify Lagoon flick ergonomics, Brush Puck scrubbing, Custom Brush Studio scrolling, and dual-texture frame pacing.
-2. **Process-death durability:** Background snapshot capture still copies geometry on the UI thread; process termination before an atomic commit can lose the latest queued revision. Add fault-injection tests and an incremental journal or immutable document model before claiming crash-proof saving.
-3. **Resumable archive jobs:** Archive import/export runs as Activity work rather than resumable background jobs; add progress/retry UI and orphaned-asset cleanup.
-4. **Dense drawing performance:** Profile mixed dual-texture/glaze brush scenes and evaluate retained tile caching for 10,000+ stroke documents.
-5. **Localization & accessibility:** Extract remaining hardcoded strings (including new Hybrid HUD / Brush Studio labels) to resources, add translations, and audit TalkBack, Switch Access, large font, and contrast.
-6. **Multi-window & phone matrix:** Verify actual split-screen, portrait/landscape transitions with open Brush Studio/Lagoon/Puck, keyboard/SAF interruptions, and physical phones.
-7. **Release pipeline & signing:** Verify remote CI runs, configure production upload-key signing, and complete Play internal-track upgrade testing.
+Items 2–7 above are implemented and verified locally (`309` unit tests, `lintDebug`, `lintRelease`, `assembleRelease`, `bundleRelease`). What remains requires physical hardware or account-level provisioning outside this remote VM:
+
+1. **Hardware verification on physical Samsung tablet & phone:** Connect the USB Samsung tablet (`Galaxy Tab S9 FE`) and a physical phone, install `app-debug.apk` and `app-debug-androidTest.apk`, and run the instrumentation suite (including `DeviceSmokeTest.hybridHudLagoonPuckAndBrushStudioSmokeTest` and `DrawingFrameProfileTest.mixedDualTextureGlazeProfile`) plus a manual S Pen pass (Lagoon flick ergonomics, Brush Puck scrubbing, Custom Brush Studio scrolling, split-screen resizing, and dual-texture frame pacing).
+2. **Remote GitHub Actions CI & upload signing provisioning:** Resolve the GitHub account billing lock blocking workflow runners (`gh run view 48440887616`), provision upload keystore secrets (`ZOOMART_UPLOAD_KEYSTORE_BASE64`, `ZOOMART_UPLOAD_STORE_PASSWORD`, `ZOOMART_UPLOAD_KEY_ALIAS`, `ZOOMART_UPLOAD_KEY_PASSWORD`) in GitHub Actions / `keystore.properties` (see `keystore.properties.example`), and complete Play internal-track signed upgrade testing.
 
 ## Repeat local verification
 

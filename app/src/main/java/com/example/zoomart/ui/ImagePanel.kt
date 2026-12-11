@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import com.example.zoomart.R
 import com.example.zoomart.model.DrawingDocument
 import com.example.zoomart.model.ImageDisplayFilter
 import com.example.zoomart.ui.glass.GlassStyle
@@ -54,11 +55,13 @@ class ImagePanel(
         orientation = VERTICAL
         // U-overhaul: transparent glass body — the shell provides the scrim
         setBackgroundColor(0x00000000)
-        val pad = (resources.displayMetrics.density * 10).toInt()
+        val d = resources.displayMetrics.density
+        val pad = (d * 10).toInt()
+        val minTap = (d * 48).toInt()
         setPadding(pad, pad, pad, pad)
 
         addView(TextView(context).apply {
-            text = "Image"
+            text = context.getString(R.string.image_panel_title)
             textSize = 16f
             setTextColor(GlassStyle.TEXT_PRIMARY)
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -67,7 +70,7 @@ class ImagePanel(
         infoLine = TextView(context).apply {
             textSize = 12f
             setTextColor(GlassStyle.TEXT_SECONDARY)
-            contentDescription = "image info"
+            contentDescription = context.getString(R.string.image_info_a11y)
         }
         addView(infoLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -77,12 +80,13 @@ class ImagePanel(
             gravity = Gravity.CENTER_VERTICAL
         }
         alphaRow.addView(TextView(context).apply {
-            text = "Opacity"
+            text = context.getString(R.string.atelier_opacity)
             setTextColor(GlassStyle.TEXT_PRIMARY)
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.3f))
         alphaBar = SeekBar(context).apply {
             max = 100
-            contentDescription = "image transparency slider"
+            minimumHeight = minTap
+            contentDescription = context.getString(R.string.image_trans_slider_a11y)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -105,7 +109,7 @@ class ImagePanel(
                 }
             })
         }
-        alphaRow.addView(alphaBar, LayoutParams(0, LayoutParams.WRAP_CONTENT, 0.7f))
+        alphaRow.addView(alphaBar, LayoutParams(0, minTap, 0.7f))
         addView(alphaRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // ---- lock / tracing / display filter ----
@@ -114,7 +118,8 @@ class ImagePanel(
             textSize = 11f
             minWidth = 0
             minimumWidth = 0
-            contentDescription = "image lock toggle"
+            minimumHeight = minTap
+            contentDescription = context.getString(R.string.image_lock_a11y)
             GlassStyle.button(this)
             setOnClickListener {
                 val img = vm().currentImage()
@@ -132,11 +137,12 @@ class ImagePanel(
         Springs.attachPressFeedback(lockToggle)
         row.addView(lockToggle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         traceButton = Button(context).apply {
-            text = "Trace"
+            text = context.getString(R.string.image_trace_label)
             textSize = 11f
             minWidth = 0
             minimumWidth = 0
-            contentDescription = "image tracing mode"
+            minimumHeight = minTap
+            contentDescription = context.getString(R.string.image_trace_a11y)
             GlassStyle.button(this)
             setOnClickListener {
                 val img = vm().currentImage()
@@ -149,7 +155,7 @@ class ImagePanel(
                     onChanged()
                     Springs.pulse(this)
                     Toast.makeText(context,
-                        "Tracing: image dimmed + locked, drawing on a new layer",
+                        context.getString(R.string.image_trace_toast),
                         Toast.LENGTH_SHORT).show()
                 }
             }
@@ -160,7 +166,8 @@ class ImagePanel(
             textSize = 11f
             minWidth = 0
             minimumWidth = 0
-            contentDescription = "image display filter"
+            minimumHeight = minTap
+            contentDescription = context.getString(R.string.image_filter_a11y)
             GlassStyle.button(this)
             setOnClickListener {
                 val img = vm().currentImage()
@@ -180,11 +187,10 @@ class ImagePanel(
 
         // ---- the persistent bitmap note (subtle) ----
         addView(TextView(context).apply {
-            text = "Imported images are bitmaps — they blur when zoomed " +
-                "far past their resolution. Drawn strokes stay sharp at any zoom."
+            text = context.getString(R.string.image_bitmap_note)
             textSize = 10f
             setTextColor(GlassStyle.TEXT_SECONDARY)
-            contentDescription = "bitmap note"
+            contentDescription = context.getString(R.string.image_bitmap_a11y)
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         refresh()
@@ -192,7 +198,7 @@ class ImagePanel(
 
     private fun toastNoImage() {
         Toast.makeText(context,
-            "No image yet — Import one first (or Select an image)",
+            context.getString(R.string.image_none_toast),
             Toast.LENGTH_SHORT).show()
     }
 
@@ -200,19 +206,21 @@ class ImagePanel(
     fun refresh() {
         val img = vm().currentImage()
         infoLine.text = when {
-            img == null -> "No image yet — tap Import"
-            doc().selection.selectedImages.contains(img) -> "Selected: " + img.path
+            img == null -> context.getString(R.string.image_none_yet)
+            doc().selection.selectedImages.contains(img) -> context.getString(R.string.image_selected_fmt, img.path)
             else -> img.path
         }
         alphaBar.isEnabled = img != null
         alphaBar.progress = ((img?.alpha ?: 1f) * 100f).toInt().coerceIn(0, 100)
-        lockToggle.text = if (img?.locked == true) "Unlock" else "Lock"
+        lockToggle.text = context.getString(if (img?.locked == true) R.string.layer_unlock else R.string.layer_lock)
         traceButton.isEnabled = img != null
-        displayButton.text = when (img?.displayFilter ?: ImageDisplayFilter.NONE) {
-            ImageDisplayFilter.NONE -> "Display: Off"
-            ImageDisplayFilter.GRAYSCALE -> "Display: Gray"
-            ImageDisplayFilter.HIGH_CONTRAST -> "Display: Contrast"
-        }
+        displayButton.text = context.getString(
+            when (img?.displayFilter ?: ImageDisplayFilter.NONE) {
+                ImageDisplayFilter.NONE -> R.string.image_display_off
+                ImageDisplayFilter.GRAYSCALE -> R.string.image_display_gray
+                ImageDisplayFilter.HIGH_CONTRAST -> R.string.image_display_contrast
+            }
+        )
         displayButton.isEnabled = img != null
     }
 }

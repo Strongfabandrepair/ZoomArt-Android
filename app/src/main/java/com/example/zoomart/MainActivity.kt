@@ -16,7 +16,6 @@ import android.view.View
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -102,10 +101,6 @@ class MainActivity : AppCompatActivity() {
      *  dump-based tests keep matching). */
     private val stripChips = LinkedHashMap<String, ImageButton>()
     private val stripDots = HashMap<String, View>()
-    private lateinit var colorSwatch: View
-    private lateinit var undoButton: ImageButton
-    private lateinit var redoButton: ImageButton
-    private lateinit var lazyButton: ImageButton
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var exportRunning = false
@@ -236,17 +231,27 @@ class MainActivity : AppCompatActivity() {
         if (entryMode == "new" && savedInstanceState == null) {
             // Keep a recoverable copy before replacing the current project.
             com.example.zoomart.model.SessionWriter.awaitIdle()
+            com.example.zoomart.model.SessionJournal.flush(500L)
             val archive = File(filesDir, "project_backups").apply { mkdirs() }
             try {
                 for (file in listOf(sessionFile, crashFile, File(sessionFile.path + ".bak"))) {
                     if (file.exists()) file.copyTo(File(archive, "${System.currentTimeMillis()}_${file.name}"))
                 }
+                if (!sessionFile.exists() && com.example.zoomart.model.SessionJournal.journalFile(sessionFile).exists()) {
+                    val recovered = com.example.zoomart.model.SessionJournal.recover(sessionFile, null).session
+                    if (recovered != null) {
+                        File(archive, "${System.currentTimeMillis()}_journal_session.json")
+                            .writeText(DocumentCodec.toJson(recovered.document, recovered.camera))
+                    }
+                }
                 AtomicFile(sessionFile).delete()
                 AtomicFile(crashFile).delete()
+                com.example.zoomart.model.SessionWriter.clearLatest(sessionFile)
+                com.example.zoomart.model.SessionJournal.clear(sessionFile)
             } catch (e: Exception) {
-                toast("Could not back up the previous project; opening it instead")
+                toast(getString(R.string.backup_failed_toast))
             }
-            toast("New project")
+            toast(getString(R.string.new_project_toast))
         }
         // Apply persisted default brush preset.
         canvasView.viewModel.currentBrush = BrushPresets.all[AppSettings.getBrushPresetIndex(this)].second
@@ -259,6 +264,7 @@ class MainActivity : AppCompatActivity() {
         if (projectPath != null) {
             try {
                 com.example.zoomart.model.SessionWriter.awaitIdle()
+                com.example.zoomart.model.SessionJournal.flush(500L)
                 val library = com.example.zoomart.model.ProjectLibrary(filesDir)
                 val selected = library.read(com.example.zoomart.model.ProjectLibrary.Entry(File(projectPath), "Drawing"))
                 if (sessionFile.exists()) library.save("Before opening another drawing",
@@ -268,12 +274,14 @@ class MainActivity : AppCompatActivity() {
                     crashFile.copyTo(File(backup, "${System.currentTimeMillis()}_recovery.json"))
                 }
                 canvasView.viewModel.restore(selected)
+                com.example.zoomart.model.SessionWriter.clearLatest(sessionFile)
+                com.example.zoomart.model.SessionJournal.clear(sessionFile)
                 if (saveSession(quiet = true)) AtomicFile(crashFile).delete()
-            } catch (e: Exception) { toast("Could not open drawing: ${e.message}"); loadSession() }
+            } catch (e: Exception) { toast(getString(R.string.could_not_open_drawing, e.message ?: "")); loadSession() }
         } else loadSession()
+        attachDocumentJournalListener()
+        if (savedInstanceState != null) restoreUiState(savedInstanceState)
         refreshToolbar()
-
-
     }
 
     // ------------------------------------------------------------------
@@ -290,106 +298,56 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        fun addGap() = Unit
-
-        stripChip(row, R.drawable.ic_studio, getString(R.string.project_library)) {
-            startActivity(android.content.Intent(this, ProjectLibraryActivity::class.java))
-        }
-        // ----- tools -----
+        // Condensed top pill: only controls not already exposed in the Lagoon menu,
+        // Left Brush Palette, or Brush Puck remain visible here so the pill never
+        // needs horizontal scrolling.
         stripChip(row, R.drawable.ic_brush, "Brush") {
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
             canvasView.viewModel.eraseOnCurrentBrush = false
             togglePanel(brushPanel)
         }
-        stripChip(row, R.drawable.ic_erase, "Erase") { toggleEraseOnBrush() }
-        undoButton = stripChip(row, R.drawable.ic_undo, "Undo") {
-            canvasView.viewModel.undo()
-            canvasView.requestSceneRepaint()
-            refreshToolbar()
-        }
-        redoButton = stripChip(row, R.drawable.ic_redo, "Redo") {
-            canvasView.viewModel.redo()
-            canvasView.requestSceneRepaint()
-            refreshToolbar()
-        }
-        stripChip(row, R.drawable.ic_pick, "Pick") { togglePick() }
-        stripChip(row, R.drawable.ic_select, "Select") { toggleSelect() }
-        stripChip(row, R.drawable.ic_shapes, "Shapes") { toggleShapesTool() }
-        stripChip(row, R.drawable.ic_blend, "Blend") { toggleBlendTool() }
-        stripChip(row, R.drawable.ic_blend, "Fill") { toggleFillTool() }
-        stripChip(row, R.drawable.ic_shapes, "Guides") { showGuidesDialog() }
-        stripChip(row, R.drawable.ic_flip, "Symmetry") { showSymmetryDialog() }
-        stripChip(row, R.drawable.ic_lazy, "Predictive") { showPredictiveStrokeDialog() }
-        stripChip(row, R.drawable.ic_brush, "Brush Studio") { openBrushStudioForActive() }
-        stripChip(row, R.drawable.ic_import, "Text") { showAddTextDialog() }
-        addGap()
-        // ----- color + stabilizer -----
-        val swatchFrame = FrameLayout(this).apply {
-            contentDescription = "Color"
-            isClickable = true
-            isFocusable = true
-            Springs.attachPressFeedback(this)
-            setOnClickListener {
-                showColorPicker()
-                GlassStyle.selectionTap(this@MainActivity)
-            }
-        }
-        colorSwatch = View(this)
-        swatchFrame.addView(colorSwatch, FrameLayout.LayoutParams(
-            (density * 28).toInt(), (density * 28).toInt(), Gravity.CENTER))
-        row.addView(swatchFrame, LinearLayout.LayoutParams(
-            (density * 48).toInt(), (density * 48).toInt()))
-        lazyButton = stripChip(row, R.drawable.ic_lazy, "Lazy") { toggleLazy() }
-        addGap()
-        // ----- panels / content -----
         stripChip(row, R.drawable.ic_layers, "Layers") {
             togglePanel(layersPanel); layersPanel.refresh()
         }
+        // Contextual selection delete (not in Lagoon Edit menu); shown only in SELECT mode.
+        stripChip(row, R.drawable.ic_delete, "Delete") {
+            if (canvasView.viewModel.document.selection.deleteSelection()) {
+                canvasView.requestSceneRepaint()
+                toast(getString(R.string.selection_deleted_toast))
+            }
+        }
+
+        // Secondary actions (hidden from the pill row, invoked via the More menu)
+        stripChip(row, R.drawable.ic_pick, "Pick") { togglePick() }
+        stripChip(row, R.drawable.ic_shapes, "Shapes") { toggleShapesTool() }
+        stripChip(row, R.drawable.ic_blend, "Blend") { toggleBlendTool() }
+        stripChip(row, R.drawable.ic_import, "Text") { showAddTextDialog() }
+        stripChip(row, R.drawable.ic_lazy, "Lazy") { toggleLazy() }
         stripChip(row, R.drawable.ic_image, "Image") {
             togglePanel(imagePanel)
             imagePanel.refresh()
             if (shellOf[imagePanel]?.isShowing == true) {
-                toast("Image panel - acts on the selected or latest image")
+                toast(getString(R.string.image_panel_hint_toast))
             }
         }
         stripChip(row, R.drawable.ic_pins, "Pins") {
             togglePanel(pinsPanel); pinsPanel.refresh()
         }
-        stripChip(row, R.drawable.ic_import, "Import") { importLauncher.launch("image/*") }
-        addGap()
-        // ----- history / edit -----
-        stripChip(row, R.drawable.ic_delete, "Delete") {
-            if (canvasView.viewModel.document.selection.deleteSelection()) {
-                canvasView.requestSceneRepaint()
-                toast("Selection deleted (Undo restores it)")
-            }
-        }
+        stripChip(row, R.drawable.ic_import, "Import") { launchImageImportSaf() }
         stripChip(row, R.drawable.ic_clear, "Clear") { confirmClearLayer() }
-        stripChip(row, R.drawable.ic_flip, "Flip") {
-            withSelection { it.flip(true) }
-            toast("Selection flipped horizontally")
-        }
-        stripChip(row, R.drawable.ic_rot90, "Rotate") {
-            withSelection { it.rotate(15f) }
-            toast("Selection rotated +15 deg (repeat to keep turning)")
-        }
-        addGap()
-        // ----- view -----
         stripChip(row, R.drawable.ic_zoom_out, "Zoom out") { canvasView.zoomBy(0.5f) }
         stripChip(row, R.drawable.ic_zoom_in, "Zoom in") { canvasView.zoomBy(2f) }
-        addGap()
-        // ----- export / demo -----
         stripChip(row, R.drawable.ic_png, "PNG") {
             androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Export image")
-                .setItems(arrayOf("Current view (keep zoomed detail)", "Entire drawing")) { _, which ->
+                .setTitle(R.string.export_image_title)
+                .setItems(arrayOf(getString(R.string.export_view_option), getString(R.string.export_entire_option))) { _, which ->
                     previewPng(entireDrawing = which == 1)
-                }.setNegativeButton("Cancel", null).show()
+                }.setNegativeButton(R.string.cancel_action, null).show()
         }
         stripChip(row, R.drawable.ic_video, "Video") { exportVideo() }
         stripChip(row, R.drawable.ic_demo, "Demo") { canvasView.runDemo() }
-
         stripChip(row, R.drawable.ic_lazy, getString(R.string.drawing_aids)) { showDrawingAids() }
+
         val secondary = listOf(getString(R.string.drawing_aids), "Pick", "Shapes", "Blend", "Lazy", "Image", "Pins", "Import", "Text", "Clear", "Zoom out", "Zoom in", "PNG", "Video", "Demo")
         secondary.forEach { (stripChips[it]?.parent as? View)?.visibility = View.GONE }
         stripChip(row, R.drawable.ic_more, getString(R.string.more_tools)) {
@@ -397,16 +355,12 @@ class MainActivity : AppCompatActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.more_tools)
                 .setItems(actions.map { it.contentDescription.toString() }.toTypedArray()) { _, index -> actions[index].performClick() }.show()
         }
-        val scroll = if (vertical) android.widget.ScrollView(this).apply {
+        val toolsContainer: View = if (vertical) android.widget.ScrollView(this).apply {
             isVerticalFadingEdgeEnabled = true
             addView(row)
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
                 (resources.displayMetrics.heightPixels * 0.72f).toInt())
-        } else HorizontalScrollView(this).apply {
-            isHorizontalFadingEdgeEnabled = true
-            isFillViewport = false
-            addView(row)
-        }
+        } else row
         val dock = FloatingPanel(this, "Dock",
             { p -> snapshotter.snapshot(p) }, kind = FloatingPanel.Kind.DOCK)
         val dockContent=LinearLayout(this).apply { orientation=if(vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
@@ -416,13 +370,13 @@ class MainActivity : AppCompatActivity() {
             isAllCaps=false; minHeight=(48*density).toInt()
             fun update() {
                 setText(if(collapsed) R.string.show_tools else R.string.hide_tools)
-                contentDescription=text; scroll.visibility=if(collapsed) View.GONE else View.VISIBLE
+                contentDescription=text; toolsContainer.visibility=if(collapsed) View.GONE else View.VISIBLE
             }
             update()
             setOnClickListener { collapsed=!collapsed; preferences.edit().putBoolean("dock_collapsed",collapsed).apply();update();Springs.pulse(this) }
         }
         dockContent.addView(toggle,LinearLayout.LayoutParams(-2,-2))
-        dockContent.addView(scroll,LinearLayout.LayoutParams(-2,if(vertical) (resources.displayMetrics.heightPixels*0.62f).toInt() else -2))
+        dockContent.addView(toolsContainer,LinearLayout.LayoutParams(-2,if(vertical) (resources.displayMetrics.heightPixels*0.62f).toInt() else -2))
         dock.setContent(dockContent)
         // Sketchbook Tablet hybrid: center-aligned minimalist top pill toolbar
         overlay.setDock(dock, if (vertical) Gravity.START or Gravity.CENTER_VERTICAL
@@ -466,10 +420,10 @@ class MainActivity : AppCompatActivity() {
                     canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
                     canvasView.viewModel.smudgeStrength = 0.55f
                     canvasView.viewModel.smudgeSoftness = 0.72f
-                    toast("Colorless blender ON")
+                    toast(getString(R.string.colorless_blender_on))
                 } else {
                     canvasView.tool = ZoomableCanvasView.Tool.DRAW
-                    toast("Colorless blender OFF")
+                    toast(getString(R.string.colorless_blender_off))
                 }
                 updateStripStates()
             },
@@ -624,14 +578,14 @@ class MainActivity : AppCompatActivity() {
             preEraserSpec?.let { vm.currentBrush = it } ?: run { vm.eraseOnCurrentBrush = false }
             preEraserSpec = null
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
-            toast("Switched back to ${lastNonEraserPreset.name}")
+            toast(getString(R.string.switched_back_to, lastNonEraserPreset.name))
         } else {
             preEraserSpec = vm.currentBrush
             val eraser = BrushLibraryCatalog.correspondingEraserFor(lastNonEraserPreset)
             vm.currentBrush = vm.currentBrush.copy(erase = true)
             vm.eraserRadiusWorld = eraser.spec.baseWidthWorld
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
-            toast("Switched to ${eraser.name}")
+            toast(getString(R.string.switched_to_eraser, eraser.name))
         }
         syncBrushPuck()
         updateStripStates()
@@ -663,15 +617,15 @@ class MainActivity : AppCompatActivity() {
                     saveSession(quiet = false)
                 } else {
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("File / Canvas")
+                        .setTitle(R.string.lagoon_file_title)
                         .setItems(arrayOf(
-                            "New Canvas",
-                            "Save Session",
-                            "Export PNG (Current View)",
-                            "Export PNG (Entire Drawing)",
-                            "Export Zoom Video",
-                            "Project Library",
-                            "Settings (Lagoon & Puck)",
+                            getString(R.string.lagoon_file_new),
+                            getString(R.string.lagoon_file_save),
+                            getString(R.string.lagoon_file_export_view),
+                            getString(R.string.lagoon_file_export_full),
+                            getString(R.string.lagoon_file_export_video),
+                            getString(R.string.lagoon_file_library),
+                            getString(R.string.lagoon_file_settings),
                         )) { _, which ->
                             when (which) {
                                 0 -> confirmClearLayer()
@@ -683,7 +637,7 @@ class MainActivity : AppCompatActivity() {
                                 6 -> startActivity(android.content.Intent(this, SettingsActivity::class.java))
                             }
                         }
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.cancel_action, null)
                         .show()
                 }
             }
@@ -694,15 +648,15 @@ class MainActivity : AppCompatActivity() {
                     refreshToolbar()
                 } else {
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("Edit / Transform")
+                        .setTitle(R.string.lagoon_edit_title)
                         .setItems(arrayOf(
-                            "Undo",
-                            "Redo",
-                            "Selection Mode (Marquee / Lasso / Magic Wand)",
-                            "Transform / Move Selection",
-                            "Flip Selection Horizontally",
-                            "Rotate Selection +15°",
-                            "Clear Active Layer",
+                            getString(R.string.dock_undo),
+                            getString(R.string.dock_redo),
+                            getString(R.string.lagoon_edit_selection_mode),
+                            getString(R.string.lagoon_edit_transform),
+                            getString(R.string.lagoon_edit_flip),
+                            getString(R.string.lagoon_edit_rotate),
+                            getString(R.string.lagoon_edit_clear),
                         )) { _, which ->
                             when (which) {
                                 0 -> { canvasView.viewModel.undo(); canvasView.requestSceneRepaint(); refreshToolbar() }
@@ -714,7 +668,7 @@ class MainActivity : AppCompatActivity() {
                                 6 -> confirmClearLayer()
                             }
                         }
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.cancel_action, null)
                         .show()
                 }
             }
@@ -723,13 +677,13 @@ class MainActivity : AppCompatActivity() {
                     openBrushStudioForActive()
                 } else {
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("Brush & Color")
+                        .setTitle(R.string.lagoon_brush_title)
                         .setItems(arrayOf(
-                            "Toggle Brush Library Drawer",
-                            "Open Custom Brush Studio",
-                            "Color Editor",
-                            "Eyedropper",
-                            "Toggle Brush / Color Puck Mode",
+                            getString(R.string.lagoon_brush_toggle_drawer),
+                            getString(R.string.lagoon_brush_open_studio),
+                            getString(R.string.lagoon_brush_color_editor),
+                            getString(R.string.dock_pick),
+                            getString(R.string.lagoon_brush_toggle_puck),
                         )) { _, which ->
                             when (which) {
                                 0 -> leftBrushPalette.toggleDrawer()
@@ -743,7 +697,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.cancel_action, null)
                         .show()
                 }
             }
@@ -752,13 +706,13 @@ class MainActivity : AppCompatActivity() {
                     showSymmetryDialog()
                 } else {
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("Tools & Guides")
+                        .setTitle(R.string.lagoon_tools_title)
                         .setItems(arrayOf(
-                            "Guides (Ruler, Ellipse, French Curve, Perspective)",
-                            "Dynamic Symmetry (incl. Radial 2–16)",
-                            "Predictive Stroke (Levels 1–5)",
-                            "Flood Fill Options (Solid / Gradients)",
-                            "Shapes Tool",
+                            getString(R.string.lagoon_tools_guides),
+                            getString(R.string.lagoon_tools_symmetry),
+                            getString(R.string.lagoon_tools_predictive),
+                            getString(R.string.lagoon_tools_fill),
+                            getString(R.string.lagoon_tools_shapes),
                         )) { _, which ->
                             when (which) {
                                 0 -> showGuidesDialog()
@@ -768,35 +722,35 @@ class MainActivity : AppCompatActivity() {
                                 4 -> toggleShapesTool()
                             }
                         }
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.cancel_action, null)
                         .show()
                 }
             }
             LagoonMenuView.Wedge.VIEW_NAV -> {
                 if (flick) {
                     canvasView.resetZoom()
-                    toast("Reset to 1.0x root view")
+                    toast(getString(R.string.reset_zoom_toast))
                 } else {
                     androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("View / Navigation")
+                        .setTitle(R.string.lagoon_view_title)
                         .setItems(arrayOf(
-                            "Reset Infinite Zoom (1.0x)",
-                            "Fit Artwork to Screen",
-                            "Toggle Fullscreen UI",
-                            "Zoom In (2x)",
-                            "Zoom Out (0.5x)",
-                            "Pins / Bookmarks",
+                            getString(R.string.lagoon_view_reset),
+                            getString(R.string.lagoon_view_fit),
+                            getString(R.string.lagoon_view_toggle_ui),
+                            getString(R.string.lagoon_view_zoom_in),
+                            getString(R.string.lagoon_view_zoom_out),
+                            getString(R.string.lagoon_view_pins),
                         )) { _, which ->
                             when (which) {
-                                0 -> { canvasView.resetZoom(); toast("Reset to 1.0x root view") }
-                                1 -> { canvasView.fitToScreen(); toast("Fitted to screen") }
+                                0 -> { canvasView.resetZoom(); toast(getString(R.string.reset_zoom_toast)) }
+                                1 -> { canvasView.fitToScreen(); toast(getString(R.string.fitted_to_screen_toast)) }
                                 2 -> toggleAllUiPalettes()
                                 3 -> canvasView.zoomBy(2f)
                                 4 -> canvasView.zoomBy(0.5f)
                                 5 -> { togglePanel(pinsPanel); pinsPanel.refresh() }
                             }
                         }
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.cancel_action, null)
                         .show()
                 }
             }
@@ -808,17 +762,7 @@ class MainActivity : AppCompatActivity() {
         val nextHidden = !overlay.allPalettesHidden
         overlay.setAllPalettesHidden(nextHidden)
         lagoonMenu.uiHiddenState = nextHidden
-        toast(if (nextHidden) "Fullscreen UI — tap Lagoon corner to restore" else "Floating palettes restored")
-    }
-
-    private fun toggleFillTool() {
-        if (canvasView.tool == ZoomableCanvasView.Tool.FILL) {
-            showFloodFillDialog()
-        } else {
-            canvasView.tool = ZoomableCanvasView.Tool.FILL
-            toast("Flood Fill ON (${canvasView.viewModel.fillMode.name.lowercase().replace('_', ' ')}) — tap Fill again for options")
-            updateStripStates()
-        }
+        toast(getString(if (nextHidden) R.string.fullscreen_ui_toast else R.string.palettes_restored_toast))
     }
 
     private fun showFloodFillDialog() {
@@ -830,7 +774,11 @@ class MainActivity : AppCompatActivity() {
             setPadding(p, p, p, p)
         }
         val modes = DrawingViewModel.FillMode.entries
-        val modeLabels = arrayOf("Solid Fill", "Linear Gradient", "Radial Gradient")
+        val modeLabels = arrayOf(
+            getString(R.string.fill_solid),
+            getString(R.string.fill_linear),
+            getString(R.string.fill_radial),
+        )
         val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val modeBtns = ArrayList<android.widget.Button>()
         fun syncModeBtns() {
@@ -844,6 +792,7 @@ class MainActivity : AppCompatActivity() {
                 text = modeLabels[idx]
                 textSize = 11f
                 isAllCaps = false
+                minimumHeight = (48 * d).toInt()
                 setOnClickListener {
                     vm.fillMode = m
                     canvasView.tool = ZoomableCanvasView.Tool.FILL
@@ -859,16 +808,17 @@ class MainActivity : AppCompatActivity() {
         container.addView(modeRow)
 
         val tolLabel = TextView(this).apply {
-            text = "Tolerance: ${vm.fillTolerance}"
+            text = getString(R.string.fill_tolerance, vm.fillTolerance)
             setPadding(0, (12 * d).toInt(), 0, (4 * d).toInt())
         }
         val tolSeek = android.widget.SeekBar(this).apply {
             max = 180
+            minimumHeight = (48 * d).toInt()
             progress = vm.fillTolerance.coerceIn(0, 180)
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                     vm.fillTolerance = progress
-                    tolLabel.text = "Tolerance: $progress"
+                    tolLabel.text = getString(R.string.fill_tolerance, progress)
                 }
                 override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
                 override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -878,13 +828,13 @@ class MainActivity : AppCompatActivity() {
         container.addView(tolSeek)
 
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Flood Fill")
+            .setTitle(R.string.flood_fill_title)
             .setView(container)
-            .setPositiveButton("Use Fill") { _, _ ->
+            .setPositiveButton(R.string.use_fill_btn) { _, _ ->
                 canvasView.tool = ZoomableCanvasView.Tool.FILL
                 updateStripStates()
             }
-            .setNeutralButton("Exit Fill") { _, _ ->
+            .setNeutralButton(R.string.exit_fill_btn) { _, _ ->
                 canvasView.tool = ZoomableCanvasView.Tool.DRAW
                 updateStripStates()
             }
@@ -894,16 +844,16 @@ class MainActivity : AppCompatActivity() {
     private fun showGuidesDialog() {
         val g = canvasView.viewModel.guideState
         val items = arrayOf(
-            "Off",
-            "Straight Ruler",
-            "Ellipse Guide",
-            "French Curve (Cycle Curve)",
-            "Perspective Grid",
-            "Rotate Guide +15°",
-            "Center Guide in View",
+            getString(R.string.guide_off),
+            getString(R.string.guide_ruler),
+            getString(R.string.guide_ellipse),
+            getString(R.string.guide_french_curve),
+            getString(R.string.guide_perspective),
+            getString(R.string.guide_rotate),
+            getString(R.string.guide_center),
         )
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Guides & Assists (Active: ${g.mode.displayName})")
+            .setTitle(getString(R.string.guides_title_fmt, g.mode.displayName))
             .setItems(items) { _, which ->
                 g.ensureInitialized(canvasView.width.toFloat(), canvasView.height.toFloat())
                 when (which) {
@@ -925,25 +875,25 @@ class MainActivity : AppCompatActivity() {
                 canvasView.requestSceneRepaint()
                 updateStripStates()
             }
-            .setNegativeButton("Close", null)
+            .setNegativeButton(R.string.close_action, null)
             .show()
     }
 
     private fun showSymmetryDialog() {
         val vm = canvasView.viewModel
         val labels = arrayOf(
-            "Off",
-            "Vertical Mirror",
-            "Horizontal Mirror",
-            "4-Way Quadrant",
-            "Radial (4 Axes)",
-            "Radial (6 Axes)",
-            "Radial (8 Axes)",
-            "Radial (12 Axes)",
-            "Radial (16 Axes)",
+            getString(R.string.sym_off),
+            getString(R.string.sym_vertical),
+            getString(R.string.sym_horizontal),
+            getString(R.string.sym_four_way),
+            getString(R.string.sym_radial_4),
+            getString(R.string.sym_radial_6),
+            getString(R.string.sym_radial_8),
+            getString(R.string.sym_radial_12),
+            getString(R.string.sym_radial_16),
         )
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Dynamic Symmetry")
+            .setTitle(R.string.symmetry_title)
             .setItems(labels) { _, which ->
                 when (which) {
                     0 -> vm.symmetry = DrawingViewModel.Symmetry.OFF
@@ -963,65 +913,69 @@ class MainActivity : AppCompatActivity() {
                 canvasView.requestSceneRepaint()
                 updateStripStates()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
     private fun showPredictiveStrokeDialog() {
         val vm = canvasView.viewModel
         val labels = arrayOf(
-            "Off",
-            "Level 1 — Gentle Smoothing",
-            "Level 2 — Smooth + Line/Circle",
-            "Level 3 — Balanced Shapes & Arcs",
-            "Level 4 — Strong Geometric Assist",
-            "Level 5 — Maximum Shape Snap",
+            getString(R.string.guide_off),
+            getString(R.string.pred_l1),
+            getString(R.string.pred_l2),
+            getString(R.string.pred_l3),
+            getString(R.string.pred_l4),
+            getString(R.string.pred_l5),
         )
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Predictive Stroke (Level ${vm.predictiveStrokeLevel})")
+            .setTitle(getString(R.string.predictive_title_fmt, vm.predictiveStrokeLevel))
             .setSingleChoiceItems(labels, vm.predictiveStrokeLevel) { dialog, which ->
                 vm.predictiveStrokeLevel = which
                 getSharedPreferences("workspace_ui", MODE_PRIVATE).edit()
                     .putInt("predictive_level", which)
                     .apply()
                 updateStripStates()
-                toast(if (which == 0) "Predictive Stroke OFF" else "Predictive Stroke Level $which")
+                toast(if (which == 0) getString(R.string.predictive_off_toast) else getString(R.string.predictive_level_toast, which))
                 dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
     private fun showSelectionModeDialog() {
         val vm = canvasView.viewModel
         val modes = DrawingViewModel.SelectionMode.entries
-        val labels = arrayOf("Marquee Rectangle", "Freehand Lasso", "Magic Wand (Color Tolerance)")
+        val labels = arrayOf(
+            getString(R.string.sel_marquee),
+            getString(R.string.sel_lasso),
+            getString(R.string.sel_wand),
+        )
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Selection Tool")
+            .setTitle(R.string.selection_tool_title)
             .setSingleChoiceItems(labels, vm.selectionMode.ordinal) { dialog, which ->
                 vm.selectionMode = modes[which]
                 canvasView.tool = ZoomableCanvasView.Tool.SELECT
                 updateStripStates()
                 dialog.dismiss()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
     private fun showAddTextDialog() {
         val input = android.widget.EditText(this).apply {
-            hint = "Enter text to place on canvas"
+            hint = getString(R.string.add_text_hint)
             setSingleLine()
         }
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Add Text")
+            .setTitle(R.string.add_text_title)
             .setView(input)
-            .setPositiveButton("Place") { _, _ ->
+            .setPositiveButton(R.string.place_action) { _, _ ->
                 val txt = input.text.toString().trim()
                 if (txt.isEmpty()) return@setPositiveButton
                 placeTextBitmapOnNewLayer(txt)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
@@ -1045,8 +999,8 @@ class MainActivity : AppCompatActivity() {
             canvasView.viewModel.importImageOnNewLayer("imports/${file.name}", tw.toFloat() / th.toFloat())
             canvasView.requestSceneRepaint()
             refreshToolbar()
-            toast("Placed text layer")
-        }.onFailure { toast("Could not place text: ${it.message}") }
+            toast(getString(R.string.placed_text_toast))
+        }.onFailure { toast(getString(R.string.could_not_place_text_toast, it.message ?: "")) }
         bmp.recycle()
     }
 
@@ -1124,6 +1078,7 @@ class MainActivity : AppCompatActivity() {
             "PNG" -> getString(R.string.dock_png)
             "Video" -> getString(R.string.dock_video)
             "Demo" -> getString(R.string.dock_demo)
+            "Text" -> getString(R.string.dock_text)
             else -> desc
         }
         val icon = ImageButton(this).apply {
@@ -1189,7 +1144,7 @@ class MainActivity : AppCompatActivity() {
             val on = active[desc] == true
             icon.isSelected = on
             androidx.core.view.ViewCompat.setStateDescription(icon, if (on) getString(R.string.tool_selected) else null)
-            if (desc in listOf("Delete", "Flip", "Rotate")) (icon.parent as? View)?.visibility =
+            if (desc == "Delete") (icon.parent as? View)?.visibility =
                 if (tool == ZoomableCanvasView.Tool.SELECT) View.VISIBLE else View.GONE
             icon.setColorFilter(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
             icon.alpha = if (icon.isEnabled) 1f else 0.35f
@@ -1204,11 +1159,11 @@ class MainActivity : AppCompatActivity() {
             if (canvasView.tool == ZoomableCanvasView.Tool.EYEDROPPER)
                 ZoomableCanvasView.Tool.DRAW
             else ZoomableCanvasView.Tool.EYEDROPPER
-        toast(
+        toast(getString(
             if (canvasView.tool == ZoomableCanvasView.Tool.EYEDROPPER)
-                "Eyedropper ON - tap with the pen to sample a color"
-            else "Back to drawing"
-        )
+                R.string.eyedropper_on_toast
+            else R.string.back_to_drawing_toast
+        ))
     }
 
     private fun togglePanel(panel: View) {
@@ -1267,8 +1222,7 @@ class MainActivity : AppCompatActivity() {
         vm.lazyEnabled = !vm.lazyEnabled
         if(vm.lazyEnabled && vm.lazyBrush.radiusScreen<=0f) vm.lazyBrush.radiusScreen=60f
         saveDrawingAids()
-        toast(if (vm.lazyEnabled) "Lazy stabilizer ON (radius in Brush panel)"
-              else "Lazy stabilizer OFF")
+        toast(getString(if (vm.lazyEnabled) R.string.lazy_on_toast else R.string.lazy_off_toast))
         refreshToolbar()
     }
 
@@ -1277,16 +1231,16 @@ class MainActivity : AppCompatActivity() {
         val doc = canvasView.viewModel.document
         val layer = doc.activeLayer
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Clear layer?")
-            .setMessage("Remove all content on '" + layer.name + "'? (Undo restores it)")
-            .setPositiveButton("Clear") { _, _ ->
+            .setTitle(R.string.clear_layer_title)
+            .setMessage(getString(R.string.clear_layer_msg, layer.name))
+            .setPositiveButton(R.string.clear_layer_btn) { _, _ ->
                 if (doc.clearActiveLayer()) {
                     canvasView.requestSceneRepaint()
-                    toast("Layer cleared (Undo restores it)")
+                    toast(getString(R.string.layer_cleared_toast))
                 }
                 refreshToolbar()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
@@ -1298,14 +1252,13 @@ class MainActivity : AppCompatActivity() {
         if (canvasView.tool == ZoomableCanvasView.Tool.SHAPE) {
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
             shellOf[shapesPanel]?.dismiss()
-            toast("Back to drawing")
+            toast(getString(R.string.back_to_drawing_toast))
         } else {
             canvasView.tool = ZoomableCanvasView.Tool.SHAPE
             togglePanel(shapesPanel)
             shapesPanel.syncToggles()
-            toast("Shapes - drag to draw " +
-                canvasView.viewModel.armedShapeType.name.lowercase() +
-                "; Select tool taps/moves/resizes shapes")
+            toast(getString(R.string.shapes_tool_toast,
+                canvasView.viewModel.armedShapeType.name.lowercase()))
         }
     }
 
@@ -1314,23 +1267,13 @@ class MainActivity : AppCompatActivity() {
         if (canvasView.tool == ZoomableCanvasView.Tool.SMUDGE) {
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
             shellOf[blendPanel]?.dismiss()
-            toast("Back to drawing")
+            toast(getString(R.string.back_to_drawing_toast))
         } else {
             canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
             togglePanel(blendPanel)
             blendPanel.syncFromVm()
-            toast("Blend/smudge ON - drag to smear color (strength/size/softness in panel)")
+            toast(getString(R.string.blend_tool_toast))
         }
-    }
-
-    /** v0.7.0: erase-as-modifier — toggle erase on the current brush, not a locked tool mode. */
-    private fun toggleEraseOnBrush() {
-        val vm = canvasView.viewModel
-        canvasView.tool = ZoomableCanvasView.Tool.DRAW
-        vm.eraseOnCurrentBrush = !vm.eraseOnCurrentBrush
-        toast(if (vm.eraseOnCurrentBrush)
-            "Erase ON for current brush - tap any brush preset to return to drawing"
-        else "Back to drawing")
     }
 
     private fun toggleSelect() {
@@ -1340,17 +1283,16 @@ class MainActivity : AppCompatActivity() {
         if (canvasView.tool != ZoomableCanvasView.Tool.SELECT) {
             canvasView.viewModel.document.selection.clear()
         }
-        toast(
-            if (canvasView.tool == ZoomableCanvasView.Tool.SELECT)
-                "Select ON - drag a rectangle around strokes; drag inside to move, pinch to scale"
-            else "Back to drawing"
-        )
+        toast(getString(
+            if (canvasView.tool == ZoomableCanvasView.Tool.SELECT) R.string.select_tool_toast
+            else R.string.back_to_drawing_toast
+        ))
     }
 
     private fun withSelection(action: (com.example.zoomart.model.SelectionModel) -> Unit) {
         val sel = canvasView.viewModel.document.selection
         if (sel.isEmpty) {
-            toast("Nothing selected - use Select first")
+            toast(getString(R.string.nothing_selected_toast))
             return
         }
         sel.beginTransform()
@@ -1373,23 +1315,15 @@ class MainActivity : AppCompatActivity() {
             }
         }.let { wheel ->
             androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
-                .setTitle("Color")
+                .setTitle(R.string.color_title)
                 .setView(wheel)
-                .setPositiveButton("OK") { _, _ -> }
+                .setPositiveButton(R.string.ok_action) { _, _ -> }
                 .show()
         }
     }
 
     private fun updateSwatch() {
         val activeColor = canvasView.viewModel.currentBrush.color
-        if (::colorSwatch.isInitialized) {
-            colorSwatch.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(activeColor)
-                setStroke(maxOf(1, (resources.displayMetrics.density).toInt()),
-                    GlassStyle.BORDER)
-            }
-        }
         if (::leftBrushPalette.isInitialized) {
             leftBrushPalette.setActiveColor(activeColor)
         }
@@ -1397,8 +1331,15 @@ class MainActivity : AppCompatActivity() {
 
     // ----- image import (Infinite-Design-style: place images from Gallery) -----
 
+    private fun launchImageImportSaf() {
+        canvasView.cancelActiveGesture()
+        com.example.zoomart.model.SessionJournal.flush(250L)
+        queueSessionSave()
+        importLauncher.launch("image/*")
+    }
+
     private fun importImage(uri: Uri) {
-        toast("Importing image…")
+        toast(getString(R.string.importing_image_toast))
         Thread {
             var output: File? = null
             var bitmap: Bitmap? = null
@@ -1443,26 +1384,28 @@ class MainActivity : AppCompatActivity() {
                     canvasView.viewModel.importImageOnNewLayer("imports/" + file.name, aspect)
                     canvasView.requestSceneRepaint()
                     refreshToolbar()
-                    toast("Image placed on a new layer")
+                    toast(getString(R.string.image_placed_toast))
                 }
             } catch (t: Throwable) {
                 output?.delete()
                 Log.e(TAG, "Import failed", t)
-                runOnUiThread { if (!isDestroyed) toast("Import failed: " + t.message) }
+                runOnUiThread { if (!isDestroyed) toast(getString(R.string.import_failed_toast, t.message ?: "")) }
             } finally { bitmap?.recycle() }
         }.start()
     }
 
     // ----- exports -----
 
-    /** Capture on the UI thread; workers never share mutable geometry or Paint with the screen. */
+    /** Capture on the UI thread using CoW geometry; workers never share mutable geometry or Paint with the screen. */
     private fun exportSnapshot(): ZoomableCanvasView = ZoomableCanvasView(this).also { copy ->
-        copy.viewModel.restore(DocumentCodec.fromJson(canvasView.viewModel.serialize()))
+        copy.viewModel.restore(
+            com.example.zoomart.model.SessionWriter.capture(
+                canvasView.viewModel.document,
+                canvasView.viewModel.camera,
+            )
+        )
         copy.layout(0, 0, canvasView.width.coerceAtLeast(1), canvasView.height.coerceAtLeast(1))
         copy.canvasRotationDegrees = canvasView.canvasRotationDegrees
-        canvasView.viewModel.document.layers.zip(copy.viewModel.document.layers).forEach { (source, target) ->
-            source.images.zip(target.images).forEach { (a, b) -> b.displayFilter = a.displayFilter }
-        }
     }
 
     private fun previewImage(bitmap: Bitmap) = android.widget.ImageView(this).apply {
@@ -1479,7 +1422,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun previewPng(entireDrawing: Boolean) {
         if(exportRunning) return
-        val snapshot=try { exportSnapshot() } catch(e: Exception) { toast(e.message ?: "Could not prepare preview");return }
+        val snapshot=try { exportSnapshot() } catch(e: Exception) { toast(e.message ?: getString(R.string.could_not_prepare_preview));return }
         exportRunning=true
         Thread {
             val result=runCatching { if(entireDrawing) PngExporter.renderBitmap(snapshot,512) else PngExporter.renderViewport(snapshot,512) }
@@ -1487,9 +1430,9 @@ class MainActivity : AppCompatActivity() {
                 exportRunning=false
                 if(isDestroyed || isFinishing) { result.getOrNull()?.recycle();return@runOnUiThread }
                 val image=result.getOrNull()
-                if(image==null) { toast("Could not render preview");return@runOnUiThread }
+                if(image==null) { toast(getString(R.string.could_not_render_preview));return@runOnUiThread }
                 androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.export_preview)
-                    .setView(previewImage(image)).setNegativeButton(android.R.string.cancel,null)
+                    .setView(previewImage(image)).setNegativeButton(R.string.cancel_action,null)
                     .setPositiveButton(R.string.export_now) { _,_ -> exportPng(entireDrawing) }.show()
             }
         }.start()
@@ -1498,10 +1441,10 @@ class MainActivity : AppCompatActivity() {
     private fun exportPng(entireDrawing: Boolean = false) {
         if (exportRunning) return
         val snapshot = try { exportSnapshot() } catch (e: Exception) {
-            toast("Could not prepare export: ${e.message}"); return
+            toast(getString(R.string.could_not_prepare_export, e.message ?: "")); return
         }
         exportRunning = true
-        toast("Rendering PNG...")
+        toast(getString(R.string.rendering_png_toast))
         Thread {
             try {
                 val name = "zoomart_" + System.currentTimeMillis() + ".png"
@@ -1522,7 +1465,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { showExportResult(where, "image/png",preview) }
             } catch (t: Throwable) {
                 Log.e(TAG, "PNG export failed", t)
-                runOnUiThread { toast("PNG export failed: " + t.message) }
+                runOnUiThread { toast(getString(R.string.png_export_failed_toast, t.message ?: "")) }
             } finally {
                 runOnUiThread { exportRunning = false }
             }
@@ -1533,14 +1476,14 @@ class MainActivity : AppCompatActivity() {
         if (exportRunning) return
         val bookmarks = canvasView.viewModel.document.bookmarks.toList()
         if (bookmarks.isEmpty()) {
-            toast("Add pins first (hold the S Pen still on the canvas)")
+            toast(getString(R.string.add_pins_first_toast))
             return
         }
         val snapshot = try { exportSnapshot() } catch (e: Exception) {
-            toast("Could not prepare export: ${e.message}"); return
+            toast(getString(R.string.could_not_prepare_export, e.message ?: "")); return
         }
         exportRunning = true
-        toast("Recording zoom tour (" + bookmarks.size + " pins)...")
+        toast(getString(R.string.recording_tour_toast, bookmarks.size))
         Thread {
             try {
                 val dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: File(filesDir, "exports")
@@ -1559,7 +1502,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { showExportResult(where, "video/mp4",preview) }
             } catch (t: Throwable) {
                 Log.e(TAG, "Video export failed", t)
-                runOnUiThread { toast("Video export failed: " + t.message) }
+                runOnUiThread { toast(getString(R.string.video_export_failed_toast, t.message ?: "")) }
             } finally {
                 runOnUiThread { exportRunning = false }
             }
@@ -1572,53 +1515,72 @@ class MainActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) { preview?.recycle();return }
         val gallery = where.startsWith("content:")
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(if (mime == "image/png") "Image saved" else "Video saved")
+            .setTitle(if (mime == "image/png") R.string.image_saved_title else R.string.video_saved_title)
             .setView(preview?.let { previewImage(it) })
-            .setMessage(if (gallery) "Saved to your gallery's ZoomArt folder."
-                else "Saved on this device. Use Share to send it or save a copy to your files.")
-            .setNegativeButton("Done", null)
-            .setPositiveButton("Share") { _, _ ->
+            .setMessage(if (gallery) R.string.saved_gallery_msg else R.string.saved_device_msg)
+            .setNegativeButton(R.string.done_action, null)
+            .setPositiveButton(R.string.share_action) { _, _ ->
                 val uri = if (gallery) Uri.parse(where) else
                     androidx.core.content.FileProvider.getUriForFile(this, "$packageName.exports", File(where))
                 val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = mime
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                    clipData = android.content.ClipData.newRawUri("ZoomArt export", uri)
+                    clipData = android.content.ClipData.newRawUri(getString(R.string.export_clip_label), uri)
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(android.content.Intent.createChooser(share, "Share artwork"))
+                startActivity(android.content.Intent.createChooser(share, getString(R.string.share_artwork)))
             }.show()
+    }
+
+    private fun attachDocumentJournalListener() {
+        val doc = canvasView.viewModel.document
+        val sf = sessionFile
+        doc.onMutationCommitted = { event ->
+            val vm = canvasView.viewModel
+            when (event) {
+                is com.example.zoomart.model.DrawingDocument.MutationEvent.StrokeGroupAdded ->
+                    com.example.zoomart.model.SessionJournal.appendStrokeGroup(
+                        sf, event.layerIndex, event.strokes, vm.camera, vm.document.levelTree)
+                is com.example.zoomart.model.DrawingDocument.MutationEvent.ShapeAdded ->
+                    com.example.zoomart.model.SessionJournal.appendShape(
+                        sf, event.layerIndex, event.shape, vm.camera, vm.document.levelTree)
+                is com.example.zoomart.model.DrawingDocument.MutationEvent.SmudgeAdded ->
+                    com.example.zoomart.model.SessionJournal.appendSmudge(
+                        sf, event.layerIndex, event.smudge, vm.camera, vm.document.levelTree)
+                com.example.zoomart.model.DrawingDocument.MutationEvent.SnapshotNeeded ->
+                    com.example.zoomart.model.SessionJournal.enqueueSnapshot(
+                        sf, com.example.zoomart.model.SessionWriter.capture(vm.document, vm.camera))
+            }
+        }
     }
 
     private fun queueSessionSave() {
         if (!::canvasView.isInitialized) return
+        val checkpointSeq = com.example.zoomart.model.SessionJournal.currentSeq(sessionFile)
         val snapshot = com.example.zoomart.model.SessionWriter.capture(canvasView.viewModel.document, canvasView.viewModel.camera)
         val app = applicationContext
-        com.example.zoomart.model.SessionWriter.enqueue(sessionFile, snapshot) { error ->
+        com.example.zoomart.model.SessionWriter.enqueue(sessionFile, snapshot, checkpointSeq) { error ->
             if (error == null) AppSettings.noteSessionSaved(app)
             else { Log.e(TAG, "Background save failed", error)
-                mainHandler.post { if (!isDestroyed) toast("Save failed. Your last good save is retained.") }
+                mainHandler.post { if (!isDestroyed) toast(getString(R.string.background_save_failed_toast)) }
             }
         }
     }
 
     private fun saveSession(quiet: Boolean): Boolean {
-        val atomic = AtomicFile(sessionFile)
-        var output: FileOutputStream? = null
-        try {
-            val payload = canvasView.viewModel.serialize()
-            output = atomic.startWrite()
-            output.write(payload.toByteArray(Charsets.UTF_8))
-            atomic.finishWrite(output)
+        return try {
+            val seq = com.example.zoomart.model.SessionJournal.currentSeq(sessionFile)
+            val snapshot = com.example.zoomart.model.SessionWriter.capture(
+                canvasView.viewModel.document, canvasView.viewModel.camera)
+            com.example.zoomart.model.SessionWriter.write(sessionFile, snapshot, seq)
             // v0.7.0: record that a session exists so the title page can offer Resume.
             AppSettings.noteSessionSaved(this)
-            if (!quiet) toast("Session saved")
-            return true
+            if (!quiet) toast(getString(R.string.session_saved_toast))
+            true
         } catch (t: Throwable) {
-            atomic.failWrite(output)
             Log.e(TAG, "Session save failed", t)
-            if (!quiet) toast("Save failed: " + t.message)
-            return false
+            if (!quiet) toast(getString(R.string.save_failed_msg_toast, t.message ?: ""))
+            false
         }
     }
 
@@ -1626,30 +1588,28 @@ class MainActivity : AppCompatActivity() {
         com.example.zoomart.model.SessionWriter.latest(sessionFile)?.let {
             canvasView.viewModel.restore(it); canvasView.requestSceneRepaint(); return
         }
-        if (crashFile.exists()) {
-            try {
-                canvasView.viewModel.restore(DocumentCodec.fromJson(crashFile.readText()))
+        val recovery = com.example.zoomart.model.SessionJournal.recover(sessionFile, crashFile)
+        val recovered = recovery.session
+        if (recovered != null) {
+            canvasView.viewModel.restore(recovered)
+            if (recovery.recoveredFromCrash) {
                 if (saveSession(quiet = true)) AtomicFile(crashFile).delete()
-                canvasView.requestSceneRepaint()
-                toast("Recovered session from last crash")
-                return
-            } catch (t: Throwable) {
-                Log.e(TAG, "Crash recovery file unreadable; retaining for recovery", t)
+                toast(getString(R.string.session_recovered_crash_toast))
+            } else if (recovery.replayedJournalEntries > 0) {
+                queueSessionSave()
+                toast(getString(R.string.session_restored_toast))
+            } else {
+                toast(getString(R.string.session_restored_toast))
             }
-        }
-        val f = sessionFile
-        if (!f.exists() && !File(f.path + ".bak").exists()) return
-        try {
-            val payload = AtomicFile(f).openRead().bufferedReader().use { it.readText() }
-            canvasView.viewModel.restore(DocumentCodec.fromJson(payload))
             canvasView.requestSceneRepaint()
-            toast("Session restored")
-        } catch (t: Throwable) {
-            // Keep the original bytes available even after a fresh autosave succeeds.
+            return
+        }
+        if (recovery.unreadableBaseError != null) {
+            val f = sessionFile
             runCatching {
                 f.copyTo(File(filesDir, "unreadable_session_${System.currentTimeMillis()}.json"))
             }
-            toast("Session file unreadable; starting fresh")
+            toast(getString(R.string.session_unreadable_toast))
         }
     }
 
@@ -1657,6 +1617,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(autosaveRunnable)
         canvasView.cancelActiveGesture()
         super.onPause()
+        com.example.zoomart.model.SessionJournal.flush(250L)
         queueSessionSave()
     }
 
@@ -1685,6 +1646,151 @@ class MainActivity : AppCompatActivity() {
         scheduleAutosave()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::canvasView.isInitialized) return
+        val vm = canvasView.viewModel
+        outState.putString(STATE_TOOL, canvasView.tool.name)
+        outState.putString(STATE_ACTIVE_PRESET_ID, vm.activePresetId)
+        outState.putString(
+            STATE_BRUSH_SPEC_JSON,
+            com.example.zoomart.model.BrushPresetCodec.toJson(
+                BrushPreset(id = "__state__", name = "", category = BrushCategory.CUSTOM, spec = vm.currentBrush)
+            ),
+        )
+        outState.putBoolean(STATE_ERASE_ON_BRUSH, vm.eraseOnCurrentBrush)
+        outState.putFloat(STATE_ERASER_RADIUS, vm.eraserRadiusWorld)
+        outState.putBoolean(STATE_COLORLESS_BLENDER, vm.colorlessBlender)
+        outState.putFloat(STATE_CANVAS_ROTATION, canvasView.canvasRotationDegrees)
+
+        val openPanelName = when {
+            ::brushPanel.isInitialized && shellOf[brushPanel]?.isShowing == true -> "brush"
+            ::layersPanel.isInitialized && shellOf[layersPanel]?.isShowing == true -> "layers"
+            ::pinsPanel.isInitialized && shellOf[pinsPanel]?.isShowing == true -> "pins"
+            ::shapesPanel.isInitialized && shellOf[shapesPanel]?.isShowing == true -> "shapes"
+            ::blendPanel.isInitialized && shellOf[blendPanel]?.isShowing == true -> "blend"
+            ::imagePanel.isInitialized && shellOf[imagePanel]?.isShowing == true -> "image"
+            else -> null
+        }
+        outState.putString(STATE_OPEN_PANEL, openPanelName)
+
+        if (::overlay.isInitialized) {
+            outState.putBoolean(STATE_PALETTES_HIDDEN, overlay.allPalettesHidden)
+        }
+        if (::leftBrushPalette.isInitialized) {
+            outState.putBoolean(STATE_DRAWER_OPEN, leftBrushPalette.drawerOpen)
+            outState.putString(STATE_DRAWER_CATEGORY, leftBrushPalette.activeCategory.name)
+        }
+        if (::brushPuck.isInitialized) {
+            outState.putString(STATE_PUCK_MODE, brushPuck.mode.name)
+            outState.putFloat(STATE_PUCK_TX, brushPuck.translationX)
+            outState.putFloat(STATE_PUCK_TY, brushPuck.translationY)
+        }
+        if (::brushStudioModal.isInitialized) {
+            outState.putBoolean(STATE_STUDIO_OPEN, brushStudioModal.isOpen)
+            outState.putString(STATE_STUDIO_TAB, brushStudioModal.currentTab.name)
+            outState.putString(STATE_STUDIO_EDITING_ID, brushStudioModal.currentEditingPresetId)
+            outState.putString(
+                STATE_STUDIO_SPEC_JSON,
+                com.example.zoomart.model.BrushPresetCodec.toJson(
+                    BrushPreset(
+                        id = "__studio__",
+                        name = "",
+                        category = BrushCategory.CUSTOM,
+                        spec = brushStudioModal.currentWorkingSpec,
+                    )
+                ),
+            )
+        }
+    }
+
+    private fun restoreUiState(state: Bundle) {
+        val vm = canvasView.viewModel
+        state.getString(STATE_TOOL)?.let { name ->
+            runCatching { ZoomableCanvasView.Tool.valueOf(name) }.getOrNull()?.let { canvasView.tool = it }
+        }
+        state.getString(STATE_ACTIVE_PRESET_ID)?.let { vm.activePresetId = it }
+        state.getString(STATE_BRUSH_SPEC_JSON)?.let { json ->
+            BrushPreset.fromJson(json)?.spec?.let { vm.currentBrush = it }
+        }
+        if (state.containsKey(STATE_ERASE_ON_BRUSH)) {
+            vm.eraseOnCurrentBrush = state.getBoolean(STATE_ERASE_ON_BRUSH, false)
+        }
+        if (state.containsKey(STATE_ERASER_RADIUS)) {
+            vm.eraserRadiusWorld = state.getFloat(STATE_ERASER_RADIUS, vm.eraserRadiusWorld)
+        }
+        if (state.containsKey(STATE_COLORLESS_BLENDER)) {
+            vm.colorlessBlender = state.getBoolean(STATE_COLORLESS_BLENDER, false)
+        }
+        if (state.containsKey(STATE_CANVAS_ROTATION)) {
+            canvasView.canvasRotationDegrees = state.getFloat(STATE_CANVAS_ROTATION, 0f)
+        }
+        brushPanel.syncFrom(vm.currentBrush)
+        updateSwatch()
+        syncBrushPuck()
+        if (::leftBrushPalette.isInitialized) {
+            leftBrushPalette.activePresetId = vm.activePresetId
+            leftBrushPalette.colorlessBlenderActive = vm.colorlessBlender
+            state.getString(STATE_DRAWER_CATEGORY)?.let { name ->
+                BrushCategory.entries.firstOrNull { it.name == name }?.let { leftBrushPalette.activeCategory = it }
+            }
+            leftBrushPalette.setDrawerOpen(state.getBoolean(STATE_DRAWER_OPEN, false))
+        }
+        if (::brushPuck.isInitialized) {
+            val mode = state.getString(STATE_PUCK_MODE)
+                ?.let { name -> BrushPuckView.PuckMode.entries.firstOrNull { it.name == name } }
+                ?: BrushPuckView.PuckMode.BRUSH
+            val tx = state.getFloat(STATE_PUCK_TX, brushPuck.translationX)
+            val ty = state.getFloat(STATE_PUCK_TY, brushPuck.translationY)
+            brushPuck.restorePuckState(mode, tx, ty)
+        }
+        val palettesHidden = state.getBoolean(STATE_PALETTES_HIDDEN, false)
+        overlay.setAllPalettesHidden(palettesHidden)
+        if (::lagoonMenu.isInitialized) {
+            lagoonMenu.uiHiddenState = palettesHidden
+        }
+        if (!palettesHidden) {
+            val targetPanel = when (state.getString(STATE_OPEN_PANEL)) {
+                "brush" -> brushPanel
+                "layers" -> { layersPanel.refresh(); layersPanel }
+                "pins" -> { pinsPanel.refresh(); pinsPanel }
+                "shapes" -> { shapesPanel.syncToggles(); shapesPanel }
+                "blend" -> { blendPanel.syncFromVm(); blendPanel }
+                "image" -> { imagePanel.refresh(); imagePanel }
+                else -> null
+            }
+            targetPanel?.let { shellOf[it]?.show() }
+        }
+        if (::brushStudioModal.isInitialized && state.getBoolean(STATE_STUDIO_OPEN, false)) {
+            val studioSpec = state.getString(STATE_STUDIO_SPEC_JSON)
+                ?.let { BrushPreset.fromJson(it)?.spec }
+                ?: vm.currentBrush
+            val studioTab = state.getString(STATE_STUDIO_TAB)
+                ?.let { name -> BrushStudioModal.Tab.entries.firstOrNull { it.name == name } }
+                ?: BrushStudioModal.Tab.PROPERTIES
+            brushStudioModal.restoreState(
+                spec = studioSpec,
+                editingPresetId = state.getString(STATE_STUDIO_EDITING_ID),
+                tab = studioTab,
+                customPresets = customPresets,
+            )
+        }
+    }
+
+    override fun onMultiWindowModeChanged(
+        isInMultiWindowMode: Boolean,
+        newConfig: android.content.res.Configuration,
+    ) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        if (::canvasView.isInitialized) {
+            canvasView.cancelActiveGesture()
+        }
+        if (::overlay.isInitialized) {
+            overlay.reclampHudWidgets()
+        }
+        refreshToolbar()
+    }
+
     override fun onDestroy() {
         mainHandler.removeCallbacks(autosaveRunnable)
         CrashGuard.uninstall(crashHandler)
@@ -1694,11 +1800,6 @@ class MainActivity : AppCompatActivity() {
     // ----- misc -----
 
     private fun refreshToolbar() {
-        if (::undoButton.isInitialized) {
-            val doc = canvasView.viewModel.document
-            undoButton.isEnabled = doc.canUndo
-            redoButton.isEnabled = doc.canRedo
-        }
         updateStripStates()
         if (::layersPanel.isInitialized && shellOf[layersPanel]?.isShowing == true) layersPanel.refresh()
         if (::pinsPanel.isInitialized && shellOf[pinsPanel]?.isShowing == true) pinsPanel.refresh()
@@ -1711,5 +1812,23 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         private const val TAG = "ZoomArt"
+        private const val STATE_TOOL = "state_tool"
+        private const val STATE_ACTIVE_PRESET_ID = "state_active_preset_id"
+        private const val STATE_BRUSH_SPEC_JSON = "state_brush_spec_json"
+        private const val STATE_ERASE_ON_BRUSH = "state_erase_on_brush"
+        private const val STATE_ERASER_RADIUS = "state_eraser_radius"
+        private const val STATE_COLORLESS_BLENDER = "state_colorless_blender"
+        private const val STATE_OPEN_PANEL = "state_open_panel"
+        private const val STATE_PALETTES_HIDDEN = "state_palettes_hidden"
+        private const val STATE_DRAWER_OPEN = "state_drawer_open"
+        private const val STATE_DRAWER_CATEGORY = "state_drawer_category"
+        private const val STATE_PUCK_MODE = "state_puck_mode"
+        private const val STATE_PUCK_TX = "state_puck_tx"
+        private const val STATE_PUCK_TY = "state_puck_ty"
+        private const val STATE_STUDIO_OPEN = "state_studio_open"
+        private const val STATE_STUDIO_TAB = "state_studio_tab"
+        private const val STATE_STUDIO_EDITING_ID = "state_studio_editing_id"
+        private const val STATE_STUDIO_SPEC_JSON = "state_studio_spec_json"
+        private const val STATE_CANVAS_ROTATION = "state_canvas_rotation"
     }
 }

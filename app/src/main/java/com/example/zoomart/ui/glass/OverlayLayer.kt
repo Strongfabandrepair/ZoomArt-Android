@@ -154,6 +154,27 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
         autoHide.panelTouched()
     }
 
+    /** Clamps floating panels, dock, Brush Puck, and Left Brush Palette within updated bounds. */
+    fun reclampHudWidgets() {
+        if (width <= 0 || height <= 0) return
+        dock?.reclampToParent()
+        shells.forEach { it.reclampToParent() }
+        for (entry in hudWidgets) {
+            when (val v = entry.view) {
+                is com.example.zoomart.ui.BrushPuckView -> v.clampToParent()
+                is com.example.zoomart.ui.LeftBrushPaletteView -> v.adaptToViewport(width, height)
+            }
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0 && (w != oldw || h != oldh)) {
+            reclampHudWidgets()
+            post { reclampHudWidgets() }
+        }
+    }
+
     // documented no-op: this layer must NEVER consume or intercept touches
     override fun setOnTouchListener(l: View.OnTouchListener?) {
         if (l != null) {

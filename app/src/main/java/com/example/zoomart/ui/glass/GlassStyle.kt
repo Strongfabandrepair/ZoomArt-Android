@@ -45,7 +45,7 @@ object GlassStyle {
     const val TEXT_PRIMARY = 0xFFECEDEF.toInt()
 
     /** Secondary (label/hint) text. */
-    const val TEXT_SECONDARY = 0xFF98A0A8.toInt()
+    const val TEXT_SECONDARY = 0xFFB0B8C2.toInt()
 
     /** Panel/dock button fill: solid quiet gray (wheel.jpg chrome family). */
     const val BUTTON_FILL = 0xFF303346.toInt()
@@ -72,7 +72,7 @@ object GlassStyle {
     const val LIGHT_INK = 0xFF1E1E1E.toInt()
 
     /** Secondary ink on light panels. */
-    const val LIGHT_INK_SECONDARY = 0xFF6E6E6E.toInt()
+    const val LIGHT_INK_SECONDARY = 0xFF555555.toInt()
 
     /** 1px rule on light panels: ink @ 10%. */
     const val LIGHT_BORDER = 0x1A1E1E1E.toInt()

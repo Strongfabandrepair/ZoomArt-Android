@@ -1,7 +1,34 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val keystoreProps = Properties().apply {
+    val propsFile = rootProject.file("keystore.properties")
+    if (propsFile.isFile) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(propKey: String, envKey: String): String? =
+    keystoreProps.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+val releaseStorePath = signingValue("storeFile", "ZOOMART_UPLOAD_STORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "ZOOMART_UPLOAD_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "ZOOMART_UPLOAD_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "ZOOMART_UPLOAD_KEY_PASSWORD")
+val releaseStoreFile = releaseStorePath?.let { path ->
+    val f = File(path)
+    if (f.isAbsolute) f else rootProject.file(path)
+}
+val hasReleaseSigning = releaseStoreFile?.isFile == true &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 android {
     namespace = "com.example.zoomart"
@@ -16,12 +43,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("debug") { isPseudoLocalesEnabled = true }
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
@@ -35,6 +76,25 @@ android {
         unitTests {
             isIncludeAndroidResources = true
         }
+    }
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+        htmlReport = true
+        xmlReport = true
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val requireSigning = findProperty("requireReleaseSigning")?.toString()?.equals("true", ignoreCase = true) == true
+    val releaseTaskNames = setOf("assembleRelease", "bundleRelease", "packageRelease", "signReleaseBundle")
+    val buildingRelease = allTasks.any { it.project == project && it.name in releaseTaskNames }
+    if (requireSigning && buildingRelease && !hasReleaseSigning) {
+        throw org.gradle.api.GradleException(
+            "Release signing is required (-PrequireReleaseSigning=true), but no valid keystore was configured. " +
+                "Provide keystore.properties (see keystore.properties.example) or set " +
+                "ZOOMART_UPLOAD_STORE_FILE, ZOOMART_UPLOAD_STORE_PASSWORD, ZOOMART_UPLOAD_KEY_ALIAS, and ZOOMART_UPLOAD_KEY_PASSWORD."
+        )
     }
 }
 

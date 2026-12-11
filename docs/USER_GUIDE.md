@@ -147,4 +147,4 @@ ZoomArt supports **English**, **Spanish**, **French**, and **Arabic (RTL)** layo
 | An image looks pixelated | Imported images have finite pixel resolution. |
 | Large drawings respond slowly | Save a checkpoint before editing very complex scenes; tile caching accelerates static dense layers while glaze/blend strokes stay exact. |
 
-This build passes 309 automated local unit and Robolectric tests (across 40 suites) including accessibility, multi-language/RTL, large-font, durability, archive-queue, dense-tiling, and multi-window checks, alongside debug and release lint and release APK/AAB packaging. On-device USB tablet and phone S Pen instrumentation runs remain to be executed on physical hardware. See [release readiness](RELEASE_HARDENING.md) for current verification evidence and limits.
+This build passes 309 automated local unit and Robolectric tests (across 40 suites), debug and release lint, release APK/AAB packaging, API 26/36 emulator smoke runs, and USB Samsung tablet smoke and frame-profile runs. See [release readiness](RELEASE_HARDENING.md) for measured device timings and release notes.

@@ -69,7 +69,7 @@ class Camera(
         while (scale >= ZoomLevels.THRESHOLD) {
             if (level.depth >= DocumentLimits.MAX_DEPTH) {
                 lastLimitHit = DocumentLimits.LimitKind.DEPTH
-                scale = scale.coerceAtMost(ZoomLevels.THRESHOLD * 0.999f)
+                zoomAt(focusScreenX, focusScreenY, scale.coerceAtMost(ZoomLevels.THRESHOLD * 0.999f))
                 break
             }
             val lx = screenToLocalX(focusScreenX)

@@ -1,6 +1,7 @@
 package com.example.zoomart
 
 import android.annotation.SuppressLint
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
@@ -33,20 +34,33 @@ import com.example.zoomart.model.BrushPreset
 import com.example.zoomart.model.BrushPresets
 import com.example.zoomart.model.CrashGuard
 import com.example.zoomart.model.DocumentCodec
+import com.example.zoomart.model.DocumentLimits
 import com.example.zoomart.model.DrawingViewModel
 import com.example.zoomart.model.GuideMode
+import com.example.zoomart.model.HudConfig
+import com.example.zoomart.model.HudPlacement
+import com.example.zoomart.model.HudPreferencesStore
+import com.example.zoomart.model.HudResponsivePolicy
+import com.example.zoomart.model.HudSurface
+import com.example.zoomart.model.LagoonWedgeId
+import com.example.zoomart.model.LeftPaletteItemId
 import com.example.zoomart.model.PresetToolMode
+import com.example.zoomart.model.PuckCenterAction
+import com.example.zoomart.model.TopPillItemId
 import com.example.zoomart.ui.BlendPanel
 import com.example.zoomart.ui.BrushPanel
 import com.example.zoomart.ui.BrushPuckView
 import com.example.zoomart.ui.BrushStudioModal
+import com.example.zoomart.ui.BrushTextureCache
 import com.example.zoomart.ui.ColorPickerDialog
 import com.example.zoomart.ui.ColorWheelView
+import com.example.zoomart.ui.HudCustomizeModal
 import com.example.zoomart.ui.ImagePanel
 import com.example.zoomart.ui.LagoonMenuView
 import com.example.zoomart.ui.LayersPanel
 import com.example.zoomart.ui.LeftBrushPaletteView
 import com.example.zoomart.ui.PinsPanel
+import com.example.zoomart.ui.QuickToolsPopoverView
 import com.example.zoomart.ui.ShapesPanel
 import com.example.zoomart.ui.ZoomableCanvasView
 import com.example.zoomart.ui.glass.BackdropSnapshotter
@@ -93,14 +107,22 @@ class MainActivity : AppCompatActivity() {
         private set
     internal lateinit var brushStudioModal: BrushStudioModal
         private set
+    internal lateinit var quickToolsPopover: QuickToolsPopoverView
+        private set
+    internal lateinit var hudCustomizeModal: HudCustomizeModal
+        private set
+    internal var hudConfig: HudConfig = HudConfig.default()
+        private set
     private val customPresets = ArrayList<BrushPreset>()
     private var lastNonEraserPreset: BrushPreset = BrushLibraryCatalog.builtInPresets.first()
     private var preEraserSpec: com.example.zoomart.model.BrushSpec? = null
-    /** v0.7.0: the slim icon strip — every control is a 48dp line-icon
-     *  chip; contentDescription keeps the legacy label words (a11y +
-     *  dump-based tests keep matching). */
+    /** v0.7.0: customizable top pill icon strip — every control is a >=48dp line-icon chip. */
     private val stripChips = LinkedHashMap<String, ImageButton>()
     private val stripDots = HashMap<String, View>()
+    private lateinit var toolStripRow: LinearLayout
+    private lateinit var dockPanel: FloatingPanel
+    private var toolStripVertical: Boolean = false
+    private val reportedLimits = HashSet<Pair<DocumentLimits.LimitKind, DocumentLimits.LimitSeverity>>()
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var exportRunning = false
@@ -139,17 +161,20 @@ class MainActivity : AppCompatActivity() {
             workspace.getInt("stabilizer_mode",(smoothing-1).coerceAtLeast(0)).coerceIn(0,2)]
         canvasView.viewModel.lazyBrush.radiusScreen=workspace.getFloat("stabilizer_radius",60f).coerceIn(0f,200f)
 
-        // Load saved Custom Brush Studio presets
+        // Load saved Custom Brush Studio presets + persisted HUD customization
         AppSettings.getCustomBrushPresetsJson(this)?.let { raw ->
             customPresets.clear()
             customPresets.addAll(BrushPreset.listFromJson(raw))
         }
+        hudConfig = HudPreferencesStore.load(this)
         brushPanel = BrushPanel(
             this,
             // v0.7.0: selecting a preset resets erase (smart switch back to draw).
             { brush ->
                 canvasView.viewModel.selectBrushPreset(brush)
                 canvasView.tool = ZoomableCanvasView.Tool.DRAW
+                BrushLibraryCatalog.builtInPresets.plus(customPresets)
+                    .firstOrNull { it.spec == brush }?.let { recordPresetUsage(it.id) }
                 updateSwatch()
                 updateStripStates()
             },
@@ -193,14 +218,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(content)
         WindowInsetsSupport.apply(content)
 
-        // U-overhaul: each panel floats in a draggable glass shell; the
-        // backdrop provider snapshots the canvas region behind the shell
-        // (show/drag-end only) for the API 31+ frosted blur.
         val snapshotter = BackdropSnapshotter(canvasView)
 
-        // v0.7.0 REVISION: ONE slim monochrome icon strip (the reference
-        // icons.jpg language — docs/UI_STYLE_SPEC.md section 3) plus the
-        // six floating panels behind it. The color swatch rides the strip.
         buildToolStrip(snapshotter)
         buildHybridStudioHud()
 
@@ -213,6 +232,9 @@ class MainActivity : AppCompatActivity() {
             if (::leftBrushPalette.isInitialized && leftBrushPalette.drawerOpen) {
                 leftBrushPalette.setDrawerOpen(false)
             }
+            if (::quickToolsPopover.isInitialized && quickToolsPopover.isOpen) {
+                quickToolsPopover.close()
+            }
         }
         canvasView.onStateChanged = { refreshToolbar() }
         canvasView.onEyedrop = { color ->
@@ -224,6 +246,7 @@ class MainActivity : AppCompatActivity() {
         }
         // U-overhaul: stylus strokes / pinches drive the auto-hide pipeline.
         canvasView.onCanvasActivityChanged = { active -> overlay.onCanvasActivity(active) }
+        canvasView.onDocumentLimitNotice = { notice -> handleDocumentLimitNotice(notice) }
 
         // v0.7.0: honor the entry mode passed from TitleActivity ("resume" or "new")
         // and the persisted user settings before loading the canvas state.
@@ -255,8 +278,6 @@ class MainActivity : AppCompatActivity() {
         }
         // Apply persisted default brush preset.
         canvasView.viewModel.currentBrush = BrushPresets.all[AppSettings.getBrushPresetIndex(this)].second
-        // The brush panel reflects that spec (dash/angle/scatter fields
-        // included) before the user touches a slider.
         brushPanel.syncFrom(canvasView.viewModel.currentBrush)
         syncBrushPuck()
 
@@ -280,6 +301,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { toast(getString(R.string.could_not_open_drawing, e.message ?: "")); loadSession() }
         } else loadSession()
         attachDocumentJournalListener()
+        applyHudConfig(hudConfig, persist = false)
         if (savedInstanceState != null) restoreUiState(savedInstanceState)
         refreshToolbar()
     }
@@ -289,113 +311,297 @@ class MainActivity : AppCompatActivity() {
     // secondary tools under More, and draggable themed panel shells.
     // ------------------------------------------------------------------
 
-    /** Builds the strip dock + the six draggable panel shells. */
+    /** Builds the customizable pill dock + the six draggable panel shells. */
     private fun buildToolStrip(snapshotter: BackdropSnapshotter) {
         val density = resources.displayMetrics.density
         val vertical = AppSettings.getDockOrientation(this) == 1
-        val row = LinearLayout(this).apply {
+        toolStripVertical = vertical
+        toolStripRow = LinearLayout(this).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Condensed top pill: only controls not already exposed in the Lagoon menu,
-        // Left Brush Palette, or Brush Puck remain visible here so the pill never
-        // needs horizontal scrolling.
-        stripChip(row, R.drawable.ic_brush, "Brush") {
-            canvasView.tool = ZoomableCanvasView.Tool.DRAW
-            canvasView.viewModel.eraseOnCurrentBrush = false
-            togglePanel(brushPanel)
+        val preferences = getSharedPreferences("workspace_ui", MODE_PRIVATE)
+        var collapsed = preferences.getBoolean("dock_collapsed", false)
+        var toolsContainer: View? = null
+
+        val toggle = android.widget.Button(this).apply {
+            isAllCaps = false
+            minHeight = (48 * density).toInt()
+            fun update() {
+                setText(if (collapsed) R.string.show_tools else R.string.hide_tools)
+                contentDescription = text
+                toolsContainer?.visibility = if (collapsed) View.GONE else View.VISIBLE
+            }
+            update()
+            setOnClickListener {
+                collapsed = !collapsed
+                preferences.edit().putBoolean("dock_collapsed", collapsed).apply()
+                update()
+                Springs.pulse(this)
+            }
+            setOnLongClickListener {
+                openHudCustomize(HudSurface.TOP_PILL)
+                true
+            }
         }
-        stripChip(row, R.drawable.ic_layers, "Layers") {
+
+        val container = if (vertical) {
+            android.widget.ScrollView(this).apply {
+                isVerticalFadingEdgeEnabled = true
+                addView(toolStripRow)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    (resources.displayMetrics.heightPixels * 0.72f).toInt(),
+                )
+            }
+        } else {
+            object : android.widget.HorizontalScrollView(this) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val parentW = (this@MainActivity.overlay.width.takeIf { it > 0 }
+                        ?: resources.displayMetrics.widthPixels)
+                    val toggleW = toggle.measuredWidth.takeIf { it > 0 } ?: (92 * density).toInt()
+                    val maxW = HudResponsivePolicy.maxDockStripWidthPx(parentW, density, toggleW)
+                    val cappedSpec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+                        MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec), maxW), MeasureSpec.AT_MOST)
+                    } else if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                        MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST)
+                    } else {
+                        widthMeasureSpec
+                    }
+                    super.onMeasure(cappedSpec, heightMeasureSpec)
+                }
+            }.apply {
+                isHorizontalFadingEdgeEnabled = true
+                isHorizontalScrollBarEnabled = false
+                addView(toolStripRow)
+            }
+        }
+        toolsContainer = container
+        container.visibility = if (collapsed) View.GONE else View.VISIBLE
+
+        val dock = FloatingPanel(
+            this,
+            "Dock",
+            { p -> snapshotter.snapshot(p) },
+            kind = FloatingPanel.Kind.DOCK,
+        )
+        dockPanel = dock
+        val dockContent = LinearLayout(this).apply {
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        dockContent.addView(toggle, LinearLayout.LayoutParams(-2, -2))
+        dockContent.addView(
+            container,
+            LinearLayout.LayoutParams(-2, if (vertical) (resources.displayMetrics.heightPixels * 0.62f).toInt() else -2),
+        )
+        dock.setContent(dockContent)
+        overlay.setDock(
+            dock,
+            if (vertical) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        )
+
+        // ----- the six panel shells: drag + persist + auto-hide unchanged -----
+        panelShell("BrushPanel", brushPanel, Gravity.BOTTOM or Gravity.START, light = true, snapshotter = snapshotter)
+        panelShell("ShapesPanel", shapesPanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
+        panelShell("BlendPanel", blendPanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
+        panelShell("LayersPanel", layersPanel, Gravity.END or Gravity.CENTER_VERTICAL, snapshotter = snapshotter)
+        panelShell("ImagePanel", imagePanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
+        panelShell("PinsPanel", pinsPanel, Gravity.TOP or Gravity.END, snapshotter = snapshotter)
+
+        rebuildToolStrip()
+        updateStripStates()
+    }
+
+    private fun rebuildToolStrip() {
+        if (!::toolStripRow.isInitialized) return
+        toolStripRow.removeAllViews()
+        stripChips.clear()
+        stripDots.clear()
+        for (item in hudConfig.topPill) {
+            if (item.placement != HudPlacement.HUD) continue
+            val id = TopPillItemId.fromId(item.id) ?: continue
+            val spec = topPillActionFor(id)
+            stripChip(toolStripRow, spec.iconRes, spec.key, spec.label, spec.onClick)
+        }
+        updateStripStates()
+        if (::dockPanel.isInitialized) {
+            toolStripRow.requestLayout()
+            dockPanel.requestLayout()
+            dockPanel.reclampToParent()
+        }
+    }
+
+    private data class TopPillActionSpec(
+        val key: String,
+        val label: String,
+        val iconRes: Int,
+        val onClick: () -> Unit,
+    )
+
+    private fun topPillActionFor(id: TopPillItemId): TopPillActionSpec = when (id) {
+        TopPillItemId.QUICK_TOOLS -> TopPillActionSpec("QuickTools", getString(R.string.dock_quick_tools), R.drawable.ic_brush) {
+            toggleQuickToolsPopover(stripChips["QuickTools"])
+        }
+        TopPillItemId.UNDO -> TopPillActionSpec("Undo", getString(R.string.dock_undo), R.drawable.ic_undo) {
+            performUndoAction()
+        }
+        TopPillItemId.REDO -> TopPillActionSpec("Redo", getString(R.string.dock_redo), R.drawable.ic_redo) {
+            performRedoAction()
+        }
+        TopPillItemId.SELECT -> TopPillActionSpec("Select", getString(R.string.dock_select), R.drawable.ic_select) {
+            toggleSelect()
+        }
+        TopPillItemId.LAYERS -> TopPillActionSpec("Layers", getString(R.string.dock_layers), R.drawable.ic_layers) {
             togglePanel(layersPanel); layersPanel.refresh()
         }
-        // Contextual selection delete (not in Lagoon Edit menu); shown only in SELECT mode.
-        stripChip(row, R.drawable.ic_delete, "Delete") {
+        TopPillItemId.DELETE -> TopPillActionSpec("Delete", getString(R.string.dock_delete), R.drawable.ic_delete) {
             if (canvasView.viewModel.document.selection.deleteSelection()) {
                 canvasView.requestSceneRepaint()
                 toast(getString(R.string.selection_deleted_toast))
             }
         }
-
-        // Secondary actions (hidden from the pill row, invoked via the More menu)
-        stripChip(row, R.drawable.ic_pick, "Pick") { togglePick() }
-        stripChip(row, R.drawable.ic_shapes, "Shapes") { toggleShapesTool() }
-        stripChip(row, R.drawable.ic_blend, "Blend") { toggleBlendTool() }
-        stripChip(row, R.drawable.ic_import, "Text") { showAddTextDialog() }
-        stripChip(row, R.drawable.ic_lazy, "Lazy") { toggleLazy() }
-        stripChip(row, R.drawable.ic_image, "Image") {
+        TopPillItemId.MORE -> TopPillActionSpec(getString(R.string.more_tools), getString(R.string.more_tools), R.drawable.ic_more) {
+            openMoreToolsDialog()
+        }
+        TopPillItemId.BRUSH_PANEL -> TopPillActionSpec("Brush", getString(R.string.dock_brush), R.drawable.ic_brush) {
+            canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            canvasView.viewModel.eraseOnCurrentBrush = false
+            togglePanel(brushPanel)
+        }
+        TopPillItemId.BRUSH_STUDIO -> TopPillActionSpec("Studio", getString(R.string.dock_studio), R.drawable.ic_studio) {
+            openBrushStudioForActive()
+        }
+        TopPillItemId.DRAWING_AIDS -> TopPillActionSpec(getString(R.string.drawing_aids), getString(R.string.drawing_aids), R.drawable.ic_guide) {
+            showDrawingAids()
+        }
+        TopPillItemId.PICK -> TopPillActionSpec("Pick", getString(R.string.dock_pick), R.drawable.ic_pick) {
+            togglePick()
+        }
+        TopPillItemId.SHAPES -> TopPillActionSpec("Shapes", getString(R.string.dock_shapes), R.drawable.ic_shapes) {
+            toggleShapesTool()
+        }
+        TopPillItemId.BLEND -> TopPillActionSpec("Blend", getString(R.string.dock_blend), R.drawable.ic_blend) {
+            toggleBlendTool()
+        }
+        TopPillItemId.LAZY -> TopPillActionSpec("Lazy", getString(R.string.dock_lazy), R.drawable.ic_lazy) {
+            toggleLazy()
+        }
+        TopPillItemId.IMAGE -> TopPillActionSpec("Image", getString(R.string.dock_image), R.drawable.ic_image) {
             togglePanel(imagePanel)
             imagePanel.refresh()
             if (shellOf[imagePanel]?.isShowing == true) {
                 toast(getString(R.string.image_panel_hint_toast))
             }
         }
-        stripChip(row, R.drawable.ic_pins, "Pins") {
+        TopPillItemId.PINS -> TopPillActionSpec("Pins", getString(R.string.dock_pins), R.drawable.ic_pins) {
             togglePanel(pinsPanel); pinsPanel.refresh()
         }
-        stripChip(row, R.drawable.ic_import, "Import") { launchImageImportSaf() }
-        stripChip(row, R.drawable.ic_clear, "Clear") { confirmClearLayer() }
-        stripChip(row, R.drawable.ic_zoom_out, "Zoom out") { canvasView.zoomBy(0.5f) }
-        stripChip(row, R.drawable.ic_zoom_in, "Zoom in") { canvasView.zoomBy(2f) }
-        stripChip(row, R.drawable.ic_png, "PNG") {
+        TopPillItemId.IMPORT -> TopPillActionSpec("Import", getString(R.string.dock_import), R.drawable.ic_import) {
+            launchImageImportSaf()
+        }
+        TopPillItemId.TEXT -> TopPillActionSpec("Text", getString(R.string.dock_text), R.drawable.ic_import) {
+            showAddTextDialog()
+        }
+        TopPillItemId.CLEAR -> TopPillActionSpec("Clear", getString(R.string.dock_clear), R.drawable.ic_clear) {
+            confirmClearLayer()
+        }
+        TopPillItemId.ZOOM_OUT -> TopPillActionSpec("Zoom out", getString(R.string.dock_zoom_out), R.drawable.ic_zoom_out) {
+            canvasView.zoomBy(0.5f)
+        }
+        TopPillItemId.ZOOM_IN -> TopPillActionSpec("Zoom in", getString(R.string.dock_zoom_in), R.drawable.ic_zoom_in) {
+            canvasView.zoomBy(2f)
+        }
+        TopPillItemId.PNG -> TopPillActionSpec("PNG", getString(R.string.dock_png), R.drawable.ic_png) {
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle(R.string.export_image_title)
                 .setItems(arrayOf(getString(R.string.export_view_option), getString(R.string.export_entire_option))) { _, which ->
                     previewPng(entireDrawing = which == 1)
                 }.setNegativeButton(R.string.cancel_action, null).show()
         }
-        stripChip(row, R.drawable.ic_video, "Video") { exportVideo() }
-        stripChip(row, R.drawable.ic_demo, "Demo") { canvasView.runDemo() }
-        stripChip(row, R.drawable.ic_lazy, getString(R.string.drawing_aids)) { showDrawingAids() }
-
-        val secondary = listOf(getString(R.string.drawing_aids), "Pick", "Shapes", "Blend", "Lazy", "Image", "Pins", "Import", "Text", "Clear", "Zoom out", "Zoom in", "PNG", "Video", "Demo")
-        secondary.forEach { (stripChips[it]?.parent as? View)?.visibility = View.GONE }
-        stripChip(row, R.drawable.ic_more, getString(R.string.more_tools)) {
-            val actions = secondary.mapNotNull { stripChips[it] }
-            androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.more_tools)
-                .setItems(actions.map { it.contentDescription.toString() }.toTypedArray()) { _, index -> actions[index].performClick() }.show()
+        TopPillItemId.VIDEO -> TopPillActionSpec("Video", getString(R.string.dock_video), R.drawable.ic_video) {
+            exportVideo()
         }
-        val toolsContainer: View = if (vertical) android.widget.ScrollView(this).apply {
-            isVerticalFadingEdgeEnabled = true
-            addView(row)
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                (resources.displayMetrics.heightPixels * 0.72f).toInt())
-        } else row
-        val dock = FloatingPanel(this, "Dock",
-            { p -> snapshotter.snapshot(p) }, kind = FloatingPanel.Kind.DOCK)
-        val dockContent=LinearLayout(this).apply { orientation=if(vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
-        val preferences=getSharedPreferences("workspace_ui",MODE_PRIVATE)
-        var collapsed=preferences.getBoolean("dock_collapsed",false)
-        val toggle=android.widget.Button(this).apply {
-            isAllCaps=false; minHeight=(48*density).toInt()
-            fun update() {
-                setText(if(collapsed) R.string.show_tools else R.string.hide_tools)
-                contentDescription=text; toolsContainer.visibility=if(collapsed) View.GONE else View.VISIBLE
+        TopPillItemId.DEMO -> TopPillActionSpec("Demo", getString(R.string.dock_demo), R.drawable.ic_demo) {
+            canvasView.runDemo()
+        }
+        TopPillItemId.CUSTOMIZE_HUD -> TopPillActionSpec("Customize", getString(R.string.dock_customize), R.drawable.ic_settings) {
+            openHudCustomize(HudSurface.TOP_PILL)
+        }
+        TopPillItemId.SETTINGS -> TopPillActionSpec("Settings", getString(R.string.dock_settings), R.drawable.ic_settings) {
+            startActivity(android.content.Intent(this, SettingsActivity::class.java))
+        }
+    }
+
+    private fun performUndoAction() {
+        if (canvasView.viewModel.undo()) {
+            canvasView.requestSceneRepaint()
+            refreshToolbar()
+        }
+    }
+
+    private fun performRedoAction() {
+        if (canvasView.viewModel.redo()) {
+            canvasView.requestSceneRepaint()
+            refreshToolbar()
+        }
+    }
+
+    internal fun openMoreToolsDialog() {
+        val entries = ArrayList<Pair<String, () -> Unit>>()
+        // 1. Top Pill modal items
+        for (item in hudConfig.topPill) {
+            if (item.placement != HudPlacement.MODAL) continue
+            val id = TopPillItemId.fromId(item.id) ?: continue
+            val spec = topPillActionFor(id)
+            entries.add(spec.label to spec.onClick)
+        }
+        // 2. Left Palette modal items
+        for (item in hudConfig.leftPalette) {
+            if (item.placement != HudPlacement.MODAL) continue
+            when (LeftPaletteItemId.fromId(item.id)) {
+                LeftPaletteItemId.PENCILS -> entries.add(getString(R.string.slot_pencil) to { leftBrushPalette.toggleDrawer(BrushCategory.PENCILS) })
+                LeftPaletteItemId.MARKERS -> entries.add(getString(R.string.slot_copic) to { leftBrushPalette.toggleDrawer(BrushCategory.MARKERS) })
+                LeftPaletteItemId.AIRBRUSH_PAINT -> entries.add(getString(R.string.slot_paint) to { leftBrushPalette.toggleDrawer(BrushCategory.AIRBRUSH_PAINT) })
+                LeftPaletteItemId.SMUDGE_ERASE -> entries.add(getString(R.string.slot_smudge) to { leftBrushPalette.toggleDrawer(BrushCategory.SMUDGE_ERASE) })
+                LeftPaletteItemId.CUSTOM -> entries.add(getString(R.string.slot_studio) to { openBrushStudioForActive() })
+                LeftPaletteItemId.COLOR_SWATCH -> entries.add(getString(R.string.hud_left_color_swatch) to { showColorPicker() })
+                LeftPaletteItemId.COLORLESS_BLENDER -> entries.add(getString(R.string.hud_left_blender) to { toggleColorlessBlenderMode() })
+                null -> Unit
             }
-            update()
-            setOnClickListener { collapsed=!collapsed; preferences.edit().putBoolean("dock_collapsed",collapsed).apply();update();Springs.pulse(this) }
         }
-        dockContent.addView(toggle,LinearLayout.LayoutParams(-2,-2))
-        dockContent.addView(toolsContainer,LinearLayout.LayoutParams(-2,if(vertical) (resources.displayMetrics.heightPixels*0.62f).toInt() else -2))
-        dock.setContent(dockContent)
-        // Sketchbook Tablet hybrid: center-aligned minimalist top pill toolbar
-        overlay.setDock(dock, if (vertical) Gravity.START or Gravity.CENTER_VERTICAL
-            else Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-
-        // ----- the six panel shells: drag + persist + auto-hide unchanged -----
-        panelShell("BrushPanel", brushPanel, Gravity.BOTTOM or Gravity.START,
-            light = true, snapshotter = snapshotter)
-        panelShell("ShapesPanel", shapesPanel, Gravity.BOTTOM or Gravity.START,
-            snapshotter = snapshotter)
-        panelShell("BlendPanel", blendPanel, Gravity.BOTTOM or Gravity.START,
-            snapshotter = snapshotter)
-        panelShell("LayersPanel", layersPanel, Gravity.END or Gravity.CENTER_VERTICAL,
-            snapshotter = snapshotter)
-        panelShell("ImagePanel", imagePanel, Gravity.BOTTOM or Gravity.START,
-            snapshotter = snapshotter)
-        panelShell("PinsPanel", pinsPanel, Gravity.TOP or Gravity.END,
-            snapshotter = snapshotter)
-        updateStripStates()
+        // 3. Lagoon modal wedges
+        for (item in hudConfig.lagoonWedges) {
+            if (item.placement != HudPlacement.MODAL) continue
+            val wedge = LagoonMenuView.Wedge.entries.firstOrNull { it.name == item.id } ?: continue
+            val title = when (wedge) {
+                LagoonMenuView.Wedge.FILE_CANVAS -> getString(R.string.lagoon_file_title)
+                LagoonMenuView.Wedge.EDIT_TRANSFORM -> getString(R.string.lagoon_edit_title)
+                LagoonMenuView.Wedge.BRUSH_COLOR -> getString(R.string.lagoon_brush_title)
+                LagoonMenuView.Wedge.TOOLS_GUIDES -> getString(R.string.lagoon_tools_title)
+                LagoonMenuView.Wedge.VIEW_NAV -> getString(R.string.lagoon_view_title)
+                LagoonMenuView.Wedge.UI_TOGGLE -> getString(R.string.lagoon_view_toggle_ui)
+            }
+            entries.add(title to { handleLagoonWedge(wedge, flick = false) })
+        }
+        // Anti-lockout safety: always guarantee Customize Toolbars & Settings are reachable
+        if (entries.none { it.first == getString(R.string.dock_customize) }) {
+            entries.add(getString(R.string.customize_hud_btn) to { openHudCustomize(HudSurface.TOP_PILL) })
+        }
+        if (entries.none { it.first == getString(R.string.dock_settings) }) {
+            entries.add(getString(R.string.dock_settings) to {
+                startActivity(android.content.Intent(this, SettingsActivity::class.java))
+            })
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.more_tools)
+            .setItems(entries.map { it.first }.toTypedArray()) { _, which ->
+                entries[which].second.invoke()
+                updateStripStates()
+            }
+            .setNegativeButton(R.string.cancel_action, null)
+            .show()
     }
 
     /**
@@ -403,7 +609,8 @@ class MainActivity : AppCompatActivity() {
      *  - Left Floating Brush Palette & Categorized Brush Library Drawer
      *  - Bottom-Left (or mirrored bottom-right) Corner Lagoon Marking Menu
      *  - Draggable Floating Dual-Ring Brush Puck (Size / Opacity / Color Puck)
-     *  - Custom Brush Studio Modal (centered dark-glass editor)
+     *  - Quick Tools & Pinned Favorites Popover
+     *  - Custom Brush Studio Modal & Full HUD Customization Modal
      */
     private fun buildHybridStudioHud() {
         val d = resources.displayMetrics.density
@@ -414,22 +621,11 @@ class MainActivity : AppCompatActivity() {
             onSelectPreset = { preset -> applyCatalogPreset(preset) },
             onOpenBrushStudio = { preset -> openBrushStudio(preset) },
             onOpenColorPicker = { showColorPicker() },
-            onToggleColorlessBlender = { active ->
-                canvasView.viewModel.colorlessBlender = active
-                if (active) {
-                    canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
-                    canvasView.viewModel.smudgeStrength = 0.55f
-                    canvasView.viewModel.smudgeSoftness = 0.72f
-                    toast(getString(R.string.colorless_blender_on))
-                } else {
-                    canvasView.tool = ZoomableCanvasView.Tool.DRAW
-                    toast(getString(R.string.colorless_blender_off))
-                }
-                updateStripStates()
-            },
+            onToggleColorlessBlender = { active -> applyColorlessBlender(active) },
         ).apply {
             customPresets = this@MainActivity.customPresets.toList()
             activePresetId = canvasView.viewModel.activePresetId
+            onLongPressCustomize = { openHudCustomize(HudSurface.LEFT_PALETTE) }
         }
         val leftLp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -465,11 +661,13 @@ class MainActivity : AppCompatActivity() {
                 brushPanel.syncFrom(vm.currentBrush)
                 updateSwatch()
             },
-            onToggleEraser = { togglePuckEraser() },
+            onToggleEraser = { dispatchPuckCenterAction() },
             onScrubStateChanged = { active, sizePx, opacity, color, label ->
                 canvasView.setPuckPreview(active, sizePx, opacity, color, label)
             },
-        )
+        ).apply {
+            onQuickActionTap = { toggleQuickToolsPopover(this) }
+        }
         brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
         val puckLp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -497,7 +695,28 @@ class MainActivity : AppCompatActivity() {
         )
         overlay.addHudWidget(lagoonMenu, lagoonLp, keepVisibleOnUiHide = true)
 
-        // 4. Custom Brush Studio Modal (opens centered on demand)
+        // 4. Quick Tools & Pinned Favorites Popover
+        quickToolsPopover = QuickToolsPopoverView(
+            context = this,
+            onSelectPreset = { preset -> applyCatalogPreset(preset) },
+            onOpenBrushStudio = { openBrushStudioForActive() },
+            onOpenCustomizeHud = { openHudCustomize(HudSurface.TOP_PILL) },
+            onConfigChanged = { updatedQuick ->
+                applyHudConfig(hudConfig.copy(quickTools = updatedQuick), persist = true)
+            },
+        ).apply {
+            updateData(hudConfig.quickTools, allAvailablePresets(), canvasView.viewModel.activePresetId)
+        }
+        overlay.addHudWidget(
+            quickToolsPopover,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+            keepVisibleOnUiHide = false,
+        )
+
+        // 5. Custom Brush Studio Modal (opens centered on demand)
         brushStudioModal = BrushStudioModal(
             context = this,
             onSpecLiveChanged = { updatedSpec ->
@@ -513,6 +732,7 @@ class MainActivity : AppCompatActivity() {
                 leftBrushPalette.customPresets = customPresets.toList()
                 leftBrushPalette.activePresetId = saved.id
                 canvasView.viewModel.activePresetId = saved.id
+                recordPresetUsage(saved.id)
             },
             onImportPreset = { imported ->
                 customPresets.removeAll { it.id == imported.id }
@@ -531,6 +751,139 @@ class MainActivity : AppCompatActivity() {
             ),
             keepVisibleOnUiHide = false,
         )
+
+        // 6. Full HUD Customization Modal
+        hudCustomizeModal = HudCustomizeModal(
+            context = this,
+            initialConfig = hudConfig,
+            onConfigUpdated = { updated -> applyHudConfig(updated, persist = true) },
+            onDismissRequested = { refreshToolbar() },
+        )
+        overlay.addHudWidget(
+            hudCustomizeModal,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+            keepVisibleOnUiHide = false,
+        )
+    }
+
+    private fun allAvailablePresets(): List<BrushPreset> =
+        BrushLibraryCatalog.builtInPresets + customPresets
+
+    internal fun recordPresetUsage(presetId: String) {
+        val nextQuick = hudConfig.quickTools.recordUsage(presetId)
+        hudConfig = hudConfig.copy(quickTools = nextQuick).normalized()
+        HudPreferencesStore.save(this, hudConfig)
+        if (::quickToolsPopover.isInitialized) {
+            quickToolsPopover.updateData(hudConfig.quickTools, allAvailablePresets(), canvasView.viewModel.activePresetId)
+        }
+    }
+
+    internal fun toggleQuickToolsPopover(anchor: View? = stripChips["QuickTools"]) {
+        if (!::quickToolsPopover.isInitialized) return
+        if (quickToolsPopover.isOpen) {
+            quickToolsPopover.close()
+        } else {
+            shellOf.values.forEach { it.dismissImmediately() }
+            if (::leftBrushPalette.isInitialized && leftBrushPalette.drawerOpen) {
+                leftBrushPalette.setDrawerOpen(false)
+            }
+            quickToolsPopover.updateData(hudConfig.quickTools, allAvailablePresets(), canvasView.viewModel.activePresetId)
+            quickToolsPopover.openAnchored(anchor, overlay.width, overlay.height)
+        }
+        updateStripStates()
+    }
+
+    internal fun openHudCustomize(surface: HudSurface = HudSurface.TOP_PILL) {
+        if (!::hudCustomizeModal.isInitialized) return
+        shellOf.values.forEach { it.dismissImmediately() }
+        if (::quickToolsPopover.isInitialized) quickToolsPopover.close()
+        hudCustomizeModal.open(hudConfig, surface)
+    }
+
+    internal fun applyHudConfig(updated: HudConfig, persist: Boolean = true) {
+        hudConfig = updated.normalized()
+        if (persist) {
+            HudPreferencesStore.save(this, hudConfig)
+        }
+        rebuildToolStrip()
+        if (::leftBrushPalette.isInitialized) {
+            leftBrushPalette.applyCustomization(hudConfig)
+            if (!overlay.allPalettesHidden) {
+                leftBrushPalette.visibility = if (hudConfig.leftPaletteVisible) View.VISIBLE else View.GONE
+            }
+        }
+        if (::lagoonMenu.isInitialized) {
+            val mirrored = AppSettings.getLagoonMirrored(this)
+            lagoonMenu.mirrored = mirrored
+            val lp = lagoonMenu.layoutParams as? FrameLayout.LayoutParams
+            if (lp != null) {
+                lp.gravity = Gravity.BOTTOM or (if (mirrored) Gravity.END else Gravity.START)
+                lagoonMenu.layoutParams = lp
+            }
+            lagoonMenu.visibleWedges = hudConfig.lagoonWedges
+                .filter { it.placement == HudPlacement.HUD }
+                .mapNotNull { item -> LagoonMenuView.Wedge.entries.firstOrNull { it.name == item.id } }
+        }
+        if (::brushPuck.isInitialized) {
+            if (!overlay.allPalettesHidden) {
+                brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
+            }
+            brushPuck.applyCustomization(hudConfig, puckCenterActionLabel(hudConfig.puckCenterAction))
+        }
+        if (::quickToolsPopover.isInitialized) {
+            quickToolsPopover.updateData(hudConfig.quickTools, allAvailablePresets(), canvasView.viewModel.activePresetId)
+        }
+        if (::overlay.isInitialized) {
+            overlay.reclampHudWidgets()
+        }
+        refreshToolbar()
+    }
+
+    private fun puckCenterActionLabel(action: PuckCenterAction): String = getString(
+        when (action) {
+            PuckCenterAction.TOGGLE_ERASER -> R.string.hud_puck_action_eraser
+            PuckCenterAction.UNDO -> R.string.hud_puck_action_undo
+            PuckCenterAction.REDO -> R.string.hud_puck_action_redo
+            PuckCenterAction.QUICK_TOOLS -> R.string.hud_puck_action_quick_tools
+            PuckCenterAction.COLOR_PICKER -> R.string.hud_puck_action_color
+            PuckCenterAction.COLORLESS_BLENDER -> R.string.hud_puck_action_blender
+        }
+    )
+
+    private fun dispatchPuckCenterAction() {
+        when (hudConfig.puckCenterAction) {
+            PuckCenterAction.TOGGLE_ERASER -> togglePuckEraser()
+            PuckCenterAction.UNDO -> performUndoAction()
+            PuckCenterAction.REDO -> performRedoAction()
+            PuckCenterAction.QUICK_TOOLS -> toggleQuickToolsPopover(brushPuck)
+            PuckCenterAction.COLOR_PICKER -> showColorPicker()
+            PuckCenterAction.COLORLESS_BLENDER -> toggleColorlessBlenderMode()
+        }
+    }
+
+    private fun toggleColorlessBlenderMode() {
+        val next = !canvasView.viewModel.colorlessBlender
+        if (::leftBrushPalette.isInitialized) {
+            leftBrushPalette.colorlessBlenderActive = next
+        }
+        applyColorlessBlender(next)
+    }
+
+    private fun applyColorlessBlender(active: Boolean) {
+        canvasView.viewModel.colorlessBlender = active
+        if (active) {
+            canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
+            canvasView.viewModel.smudgeStrength = 0.55f
+            canvasView.viewModel.smudgeSoftness = 0.72f
+            toast(getString(R.string.colorless_blender_on))
+        } else {
+            canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            toast(getString(R.string.colorless_blender_off))
+        }
+        updateStripStates()
     }
 
     private fun applyCatalogPreset(preset: BrushPreset) {
@@ -566,6 +919,7 @@ class MainActivity : AppCompatActivity() {
                 canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
             }
         }
+        recordPresetUsage(preset.id)
         brushPanel.syncFrom(vm.currentBrush)
         updateSwatch()
         syncBrushPuck()
@@ -1050,37 +1404,13 @@ class MainActivity : AppCompatActivity() {
      * contentDescription so TalkBack and dump-based tests keep matching.
      */
     private fun stripChip(
-        row: LinearLayout, iconRes: Int, desc: String, onClick: () -> Unit,
+        row: LinearLayout, iconRes: Int, desc: String, displayLabel: String, onClick: () -> Unit,
     ): ImageButton {
         val density = resources.displayMetrics.density
+        val fontScale = resources.configuration.fontScale
         val chip = FrameLayout(this)
-        val labelHeight=(16*density*resources.configuration.fontScale).toInt()
-        val label=when(desc) {
-            "Brush" -> getString(R.string.dock_brush)
-            "Erase" -> getString(R.string.dock_erase)
-            "Undo" -> getString(R.string.dock_undo)
-            "Redo" -> getString(R.string.dock_redo)
-            "Pick" -> getString(R.string.dock_pick)
-            "Select" -> getString(R.string.dock_select)
-            "Shapes" -> getString(R.string.dock_shapes)
-            "Blend" -> getString(R.string.dock_blend)
-            "Lazy" -> getString(R.string.dock_lazy)
-            "Layers" -> getString(R.string.dock_layers)
-            "Image" -> getString(R.string.dock_image)
-            "Pins" -> getString(R.string.dock_pins)
-            "Import" -> getString(R.string.dock_import)
-            "Delete" -> getString(R.string.dock_delete)
-            "Clear" -> getString(R.string.dock_clear)
-            "Flip" -> getString(R.string.dock_flip)
-            "Rotate" -> getString(R.string.dock_rotate)
-            "Zoom out" -> getString(R.string.dock_zoom_out)
-            "Zoom in" -> getString(R.string.dock_zoom_in)
-            "PNG" -> getString(R.string.dock_png)
-            "Video" -> getString(R.string.dock_video)
-            "Demo" -> getString(R.string.dock_demo)
-            "Text" -> getString(R.string.dock_text)
-            else -> desc
-        }
+        val labelHeight = (16 * density * fontScale.coerceIn(0.85f, 2.2f)).toInt()
+        val label = displayLabel
         val icon = ImageButton(this).apply {
             setImageResource(iconRes)
             contentDescription = label
@@ -1093,15 +1423,26 @@ class MainActivity : AppCompatActivity() {
                 Springs.pulse(this)
                 updateStripStates()
             }
+            setOnLongClickListener {
+                openHudCustomize(HudSurface.TOP_PILL)
+                true
+            }
         }
         chip.addView(icon, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         chip.addView(TextView(this).apply {
-            text = when(desc) { getString(R.string.project_library) -> getString(R.string.studio_short); getString(R.string.more_tools) -> getString(R.string.more_short); else -> label }
-            maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
-            textSize=9f;setTextColor(0xFFDADBE2.toInt());gravity=Gravity.CENTER
-            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        },FrameLayout.LayoutParams(-1,labelHeight,Gravity.BOTTOM))
+            text = when (desc) {
+                getString(R.string.project_library) -> getString(R.string.studio_short)
+                getString(R.string.more_tools) -> getString(R.string.more_short)
+                else -> label
+            }
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 9f
+            setTextColor(0xFFDADBE2.toInt())
+            gravity = Gravity.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(-1, labelHeight, Gravity.BOTTOM))
         val dot = View(this).apply {
             background = GradientDrawable().apply {
                 setColor(GlassStyle.ACCENT)
@@ -1114,8 +1455,13 @@ class MainActivity : AppCompatActivity() {
             Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = (density * 2).toInt()
         })
-        row.addView(chip, LinearLayout.LayoutParams(
-            (density * 48).toInt(), maxOf((density * 48).toInt(),(density*32).toInt()+labelHeight)))
+        row.addView(
+            chip,
+            LinearLayout.LayoutParams(
+                HudResponsivePolicy.computeChipWidthPx(density, fontScale),
+                HudResponsivePolicy.computeChipHeightPx(density, fontScale),
+            ),
+        )
         stripChips[desc] = icon
         stripDots[desc] = dot
         return icon
@@ -1127,7 +1473,11 @@ class MainActivity : AppCompatActivity() {
         if (stripChips.isEmpty()) return
         val vm = canvasView.viewModel
         val tool = canvasView.tool
+        stripChips["Undo"]?.isEnabled = vm.document.canUndo
+        stripChips["Redo"]?.isEnabled = vm.document.canRedo
+        val quickOpen = ::quickToolsPopover.isInitialized && quickToolsPopover.isOpen
         val active = mapOf(
+            "QuickTools" to (quickOpen || (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush)),
             "Brush" to (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush),
             "Erase" to vm.eraseOnCurrentBrush,
             "Pick" to (tool == ZoomableCanvasView.Tool.EYEDROPPER),
@@ -1629,6 +1979,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val latestHud = HudPreferencesStore.load(this)
+        if (latestHud != hudConfig) {
+            applyHudConfig(latestHud, persist = false)
+        }
         overlay.autoHideEnabled = AppSettings.getAutoHide(this)
         canvasView.fingerDrawingEnabled = AppSettings.getFingerDrawing(this)
         if (::lagoonMenu.isInitialized) {
@@ -1644,6 +1998,45 @@ class MainActivity : AppCompatActivity() {
             brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
         }
         scheduleAutosave()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::canvasView.isInitialized) {
+            canvasView.trimMemory(level)
+        }
+        BrushTextureCache.trimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::canvasView.isInitialized) {
+            canvasView.trimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        }
+        BrushTextureCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+    }
+
+    private fun handleDocumentLimitNotice(notice: DocumentLimits.LimitNotice) {
+        if (!reportedLimits.add(notice.kind to notice.severity)) return
+        val msg = when (notice.kind to notice.severity) {
+            DocumentLimits.LimitKind.DEPTH to DocumentLimits.LimitSeverity.WARNING ->
+                getString(R.string.limit_depth_warning, notice.current, notice.limit)
+            DocumentLimits.LimitKind.DEPTH to DocumentLimits.LimitSeverity.REACHED ->
+                getString(R.string.limit_depth_reached, notice.limit)
+            DocumentLimits.LimitKind.LEVELS to DocumentLimits.LimitSeverity.WARNING ->
+                getString(R.string.limit_levels_warning, notice.current, notice.limit)
+            DocumentLimits.LimitKind.LEVELS to DocumentLimits.LimitSeverity.REACHED ->
+                getString(R.string.limit_levels_reached, notice.limit)
+            DocumentLimits.LimitKind.OBJECTS to DocumentLimits.LimitSeverity.WARNING ->
+                getString(R.string.limit_objects_warning, notice.current, notice.limit)
+            DocumentLimits.LimitKind.OBJECTS to DocumentLimits.LimitSeverity.REACHED ->
+                getString(R.string.limit_objects_reached, notice.limit)
+            DocumentLimits.LimitKind.POINTS to DocumentLimits.LimitSeverity.WARNING ->
+                getString(R.string.limit_points_warning, notice.current, notice.limit)
+            else ->
+                getString(R.string.limit_points_reached, notice.limit)
+        }
+        toast(msg)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1701,6 +2094,13 @@ class MainActivity : AppCompatActivity() {
                     )
                 ),
             )
+        }
+        if (::quickToolsPopover.isInitialized) {
+            outState.putBoolean(STATE_QUICK_TOOLS_OPEN, quickToolsPopover.isOpen)
+        }
+        if (::hudCustomizeModal.isInitialized) {
+            outState.putBoolean(STATE_CUSTOMIZE_OPEN, hudCustomizeModal.isOpen)
+            outState.putString(STATE_CUSTOMIZE_SURFACE, hudCustomizeModal.activeSurface.name)
         }
     }
 
@@ -1760,6 +2160,19 @@ class MainActivity : AppCompatActivity() {
                 else -> null
             }
             targetPanel?.let { shellOf[it]?.show() }
+            if (::quickToolsPopover.isInitialized && state.getBoolean(STATE_QUICK_TOOLS_OPEN, false)) {
+                overlay.post {
+                    if (::quickToolsPopover.isInitialized && !quickToolsPopover.isOpen) {
+                        toggleQuickToolsPopover(stripChips["QuickTools"])
+                    }
+                }
+            }
+            if (::hudCustomizeModal.isInitialized && state.getBoolean(STATE_CUSTOMIZE_OPEN, false)) {
+                val surf = state.getString(STATE_CUSTOMIZE_SURFACE)
+                    ?.let { name -> HudSurface.entries.firstOrNull { it.name == name } }
+                    ?: HudSurface.TOP_PILL
+                hudCustomizeModal.open(hudConfig, surf)
+            }
         }
         if (::brushStudioModal.isInitialized && state.getBoolean(STATE_STUDIO_OPEN, false)) {
             val studioSpec = state.getString(STATE_STUDIO_SPEC_JSON)
@@ -1830,5 +2243,8 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_STUDIO_EDITING_ID = "state_studio_editing_id"
         private const val STATE_STUDIO_SPEC_JSON = "state_studio_spec_json"
         private const val STATE_CANVAS_ROTATION = "state_canvas_rotation"
+        private const val STATE_QUICK_TOOLS_OPEN = "state_quick_tools_open"
+        private const val STATE_CUSTOMIZE_OPEN = "state_customize_open"
+        private const val STATE_CUSTOMIZE_SURFACE = "state_customize_surface"
     }
 }

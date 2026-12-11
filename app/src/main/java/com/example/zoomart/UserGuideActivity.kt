@@ -69,7 +69,11 @@ class UserGuideActivity : AppCompatActivity() {
         paragraph(getString(R.string.guide_intro))
         val buffer=StringBuilder()
         fun flush() { if(buffer.isNotBlank()) { paragraph(buffer.toString().trim());buffer.clear() } }
-        assets.open("USER_GUIDE.md").bufferedReader(Charsets.UTF_8).useLines { lines ->
+        val lang = resources.configuration.locales[0].language.lowercase(java.util.Locale.ROOT)
+        val localizedAsset = "USER_GUIDE_${lang}.md"
+        val availableAssets = assets.list("") ?: emptyArray()
+        val guideAsset = if (lang != "en" && localizedAsset in availableAssets) localizedAsset else "USER_GUIDE.md"
+        assets.open(guideAsset).bufferedReader(Charsets.UTF_8).useLines { lines ->
             lines.forEach { line ->
                 when {
                     line.startsWith("# ") -> Unit

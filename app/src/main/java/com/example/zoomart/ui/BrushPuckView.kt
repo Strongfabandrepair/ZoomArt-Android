@@ -83,6 +83,33 @@ class BrushPuckView(
             invalidate()
         }
 
+    var showModeBadge: Boolean = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var showMoveBadge: Boolean = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var showQuickActionBadge: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var centerActionLabel: String? = null
+        set(value) {
+            field = value
+            updateA11yState()
+            invalidate()
+        }
+
+    var onQuickActionTap: (() -> Unit)? = null
+
     private val hsv = floatArrayOf(210f, 0.8f, 0.9f)
     private val d = resources.displayMetrics.density
     private val sizePx = (114 * d).toInt()
@@ -204,10 +231,26 @@ class BrushPuckView(
         })
     }
 
-    private fun currentStateDescription(): String = if (mode == PuckMode.BRUSH) {
-        context.getString(R.string.puck_state_brush, brushSizePx.toInt(), (brushOpacity * 100f).toInt())
-    } else {
-        context.getString(R.string.puck_state_color, hsv[0].toInt(), (brushOpacity * 100f).toInt())
+    private fun currentStateDescription(): String {
+        val base = if (mode == PuckMode.BRUSH) {
+            context.getString(R.string.puck_state_brush, brushSizePx.toInt(), (brushOpacity * 100f).toInt())
+        } else {
+            context.getString(R.string.puck_state_color, hsv[0].toInt(), (brushOpacity * 100f).toInt())
+        }
+        val act = centerActionLabel
+        return if (act.isNullOrBlank()) base else "$base · ${context.getString(R.string.hud_puck_state_center_action, act)}"
+    }
+
+    fun applyCustomization(config: com.example.zoomart.model.HudConfig, actionLabel: String?) {
+        val byId = config.brushPuckItems.associateBy { it.id }
+        showModeBadge = byId[com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE.name]?.placement ==
+            com.example.zoomart.model.HudPlacement.HUD
+        showMoveBadge = byId[com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE.name]?.placement ==
+            com.example.zoomart.model.HudPlacement.HUD
+        showQuickActionBadge = byId[com.example.zoomart.model.BrushPuckItemId.QUICK_MENU.name]?.placement ==
+            com.example.zoomart.model.HudPlacement.HUD
+        centerActionLabel = actionLabel
+        invalidate()
     }
 
     private fun updateA11yState() {
@@ -341,18 +384,31 @@ class BrushPuckView(
         }
 
         // Top-left badge: toggle Brush <-> Color Puck mode
-        val modeBx = cx - outerR * 0.72f
-        val modeBy = cy - outerR * 0.72f
-        canvas.drawCircle(modeBx, modeBy, badgeR, badgeBgPaint)
-        canvas.drawCircle(modeBx, modeBy, badgeR, borderPaint)
-        canvas.drawText(if (mode == PuckMode.BRUSH) "◐" else "✎", modeBx, modeBy + 3.5f * d, textPaint)
+        if (showModeBadge) {
+            val modeBx = cx - outerR * 0.72f
+            val modeBy = cy - outerR * 0.72f
+            canvas.drawCircle(modeBx, modeBy, badgeR, badgeBgPaint)
+            canvas.drawCircle(modeBx, modeBy, badgeR, borderPaint)
+            canvas.drawText(if (mode == PuckMode.BRUSH) "◐" else "✎", modeBx, modeBy + 3.5f * d, textPaint)
+        }
 
         // Top-right badge: reposition drag handle
-        val moveBx = cx + outerR * 0.72f
-        val moveBy = cy - outerR * 0.72f
-        canvas.drawCircle(moveBx, moveBy, badgeR, badgeBgPaint)
-        canvas.drawCircle(moveBx, moveBy, badgeR, borderPaint)
-        canvas.drawText("✥", moveBx, moveBy + 3.5f * d, textPaint)
+        if (showMoveBadge) {
+            val moveBx = cx + outerR * 0.72f
+            val moveBy = cy - outerR * 0.72f
+            canvas.drawCircle(moveBx, moveBy, badgeR, badgeBgPaint)
+            canvas.drawCircle(moveBx, moveBy, badgeR, borderPaint)
+            canvas.drawText("✥", moveBx, moveBy + 3.5f * d, textPaint)
+        }
+
+        // Bottom-right badge: optional Quick Tools shortcut
+        if (showQuickActionBadge) {
+            val quickBx = cx + outerR * 0.72f
+            val quickBy = cy + outerR * 0.72f
+            canvas.drawCircle(quickBx, quickBy, badgeR, badgeBgPaint)
+            canvas.drawCircle(quickBx, quickBy, badgeR, borderPaint)
+            canvas.drawText("★", quickBx, quickBy + 3.5f * d, textPaint)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -363,13 +419,16 @@ class BrushPuckView(
         val modeBy = cy - outerR * 0.72f
         val moveBx = cx + outerR * 0.72f
         val moveBy = cy - outerR * 0.72f
+        val quickBx = cx + outerR * 0.72f
+        val quickBy = cy + outerR * 0.72f
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val distCenter = hypot(event.x - cx, event.y - cy)
-                val hitMode = hypot(event.x - modeBx, event.y - modeBy) <= badgeR * 1.45f
-                val hitMove = hypot(event.x - moveBx, event.y - moveBy) <= badgeR * 1.45f
-                if (!hitMode && !hitMove && distCenter > outerR + 6f * d) return false
+                val hitMode = showModeBadge && hypot(event.x - modeBx, event.y - modeBy) <= badgeR * 1.45f
+                val hitMove = showMoveBadge && hypot(event.x - moveBx, event.y - moveBy) <= badgeR * 1.45f
+                val hitQuick = showQuickActionBadge && hypot(event.x - quickBx, event.y - quickBy) <= badgeR * 1.45f
+                if (!hitMode && !hitMove && !hitQuick && distCenter > outerR + 6f * d) return false
 
                 parent?.requestDisallowInterceptTouchEvent(true)
                 downX = event.x
@@ -382,6 +441,12 @@ class BrushPuckView(
                     GlassStyle.selectionTap(context)
                     mode = if (mode == PuckMode.BRUSH) PuckMode.COLOR else PuckMode.BRUSH
                     dragMode = DragMode.NONE
+                    return true
+                }
+                if (hitQuick) {
+                    GlassStyle.selectionTap(context)
+                    dragMode = DragMode.NONE
+                    onQuickActionTap?.invoke()
                     return true
                 }
                 if (hitMove) {

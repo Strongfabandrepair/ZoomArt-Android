@@ -233,7 +233,7 @@ class GlassPanelTest {
         // the dock + panel shells + hybrid HUD widgets live in the overlay;
         // the canvas is a sibling BELOW it (gesture isolation by construction)
         val overlay = activity.overlay
-        assertEquals(11, overlay.childCount)
+        assertEquals(13, overlay.childCount)
 
         val content = overlay.parent as FrameLayout
         assertEquals("content = canvas below + glass overlay above",
@@ -261,10 +261,12 @@ class GlassPanelTest {
         val nonShells = (0 until overlay.childCount)
             .map { overlay.getChildAt(it) }
             .filter { it !is FloatingPanel }
-        assertEquals("4 hybrid HUD widgets (palette, puck, lagoon, studio modal)", 4, nonShells.size)
+        assertEquals("6 hybrid HUD widgets (palette, puck, lagoon, quick tools, studio modal, hud customize)", 6, nonShells.size)
         assertEquals(View.VISIBLE, activity.lagoonMenu.visibility)
         assertEquals(View.VISIBLE, activity.leftBrushPalette.visibility)
         assertEquals(View.GONE, activity.brushStudioModal.visibility)
+        assertEquals(View.GONE, activity.quickToolsPopover.visibility)
+        assertEquals(View.GONE, activity.hudCustomizeModal.visibility)
 
         // Regression (found on-device): a MATCH_PARENT fill child inside the
         // WRAP_CONTENT shell used to blow the shell up to the whole screen.

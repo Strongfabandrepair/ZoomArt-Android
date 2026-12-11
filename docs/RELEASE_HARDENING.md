@@ -1,6 +1,25 @@
 # Release hardening — updated December 2026
 
-## Latest verification — Release hardening pass (items 2–7 + top pill condensation + CI + tablet smoke/profile)
+## Latest verification — Customizable HUD, Quick Tools & Async Zoom Tiling (PR branch `feat/hud-customization-and-async-zoom-tiling`)
+
+- **319 local unit & Robolectric tests across 42 suites passed** (`testDebugUnitTest`, 0 skipped, 0 failures, 0 errors), and **`lintDebug`** (0 errors), **`lintRelease`** (0 errors), **`assembleDebug`**, **`assembleDebugAndroidTest`**, **`assembleRelease`**, and **`bundleRelease` all succeeded** with zero lint errors.
+- **`-PrequireReleaseSigning=true` guard verified:** Running `assembleRelease -PrequireReleaseSigning=true` without signing credentials fails fast (exit code 1) with `"Release signing is required (-PrequireReleaseSigning=true), but no valid keystore was configured..."`.
+- **New & updated automated suites (`testDebugUnitTest` + `androidTest`):**
+  - `HudCustomizationAndQuickToolsTest` (`6` unit tests): default Top Pill inclusion of Undo/Redo/Select, Quick Tools recent/frequent decay & `4..8` window, pinned favorite persistence/reordering, 4-surface HUD/Modal/Hidden customization + anti-lockout guards, Reset Tab/All, and `MainActivity` state survival across compact/phone/RTL layouts.
+  - `ZoomPipelineHardeningTest` (`4` unit tests): async prioritized `RetainedTileCache` rasterization, stale/adjacent-bucket & prior-digest fallback compositing, idle warmup counters, `trimMemory` cache eviction, iterative `ZoomLevel.depth` / `DocumentValidation.numbers` / `DocumentCodec.Parser` traversal, deep `Camera.snapToLevel` overflow-safe `cameraReadout`, and `DocumentLimits` soft/hard ceiling notices.
+  - `GlassPanelTest` (`5` tests) & `MultiWindowPhoneMatrixTest` (`10` tests): updated for the 13-child `OverlayLayer` hierarchy (`6` non-shell HUD widgets + `6` draggable `FloatingPanel` shells + `ToolbarDock`).
+  - `AccessibilityAndLocalizationTest` (`7` tests): **100% string parity** across all 4 locales (`524` strings and `2` string-arrays in `values`, `values-es`, `values-fr`, `values-ar` RTL), plus localized offline User Guides (`docs/USER_GUIDE.md`, `docs/USER_GUIDE_es.md`, `docs/USER_GUIDE_fr.md`, `docs/USER_GUIDE_ar.md`).
+  - `androidTest` (`13` tests total): expanded `DeviceSmokeTest` (`11` tests, adding `customizableHudQuickToolsAndAsyncZoomSmokeTest`) and `DrawingFrameProfileTest` (`2` tests, logging `fallbackHits` and `warmupRenders` in `ZoomArtFrames`).
+- **HUD & Quick Tools upgrades:**
+  - Restored **Undo**, **Redo**, and **Select** to the default **Top Pill** alongside **Quick Tools**, **Layers**, contextual **Delete**, and **More** inside a non-clipping responsive horizontal scroll strip across tablets, Galaxy Note 8 compact width, split-screen, and RTL.
+  - Added anchored **`QuickToolsPopoverView`** (dynamic configurable `4..8` Recent/Frequent shelf with 24h decay, drag & TalkBack-accessible Pinned Favorites shelf, secondary Brush Studio + Customize HUD buttons) and **`HudCustomizeModal` / `HudPreferencesStore`** supporting `HUD` / `Modal` / `Hidden` placement, reordering, anti-lockout rules, and per-tab/global reset across **Top Pill**, **Left Palette**, **Lagoon**, and **Brush Puck**.
+- **Async zoom-bucket tiling, deep-zoom limits & S Pen polish:**
+  - `RetainedTileCache` now runs prioritized off-thread rasterization (`ZoomArt-TileWorker`) with epoch & scale-bucket cancellation, immediate stale/adjacent-bucket/prior-digest fallback compositing during active zoom, idle adjacent-bucket warmup, tuned scene thresholds (`tileCacheStrokeThreshold = 250`, `tileCacheStudioStrokeThreshold = 120`), and `trimMemory` handling on `onTrimMemory` / `onLowMemory` (`14 MiB` tight-heap / `24 MiB` high-RAM cap).
+  - Converted deep-zoom hierarchy/codec traversals (`ZoomLevel.depth`, `DocumentValidation.numbers`, `DocumentCodec.Parser`) to iterative traversal, hardened `Camera.snapToLevel` + `cameraReadout` for `200+` nested levels with bounded 15-hop ancestor walks, and surfaced `DocumentLimits` (`85%` soft warning + hard limit notices).
+  - Added S Pen hover cursor reticle (`onHoverEvent` / `drawHoverReticle`), `StrokeTransforms` tilt/azimuth/velocity preservation, and `ACTION_POINTER_DOWN` cleanup.
+- **Pending dual-device physical USB hardware verification:** Because the cloud build VM has `0` USB ADB devices attached, physical execution of the `13`-test `connectedDebugAndroidTest` / `am instrument` suite and `ZoomArtFrames` before-vs-after profiling on both **Samsung Galaxy Tab S9 FE** and **Samsung Galaxy Note 8** remains pending local USB execution on branch `feat/hud-customization-and-async-zoom-tiling` before merging to `main`.
+
+## Previous verification — Release hardening pass (items 2–7 + top pill condensation + CI + tablet smoke/profile)
 
 - **309 local unit & Robolectric tests across 40 suites passed** (`testDebugUnitTest`, 0 skipped, 0 failures) and **`lintDebug`**, **`lintRelease`**, **`assembleDebug`**, **`assembleDebugAndroidTest`**, **`assembleRelease`**, and **`bundleRelease` all succeeded** with 0 lint errors.
 - **`-PrequireReleaseSigning=true` fail-fast signing guard verified:** `assembleRelease -PrequireReleaseSigning=true` fails immediately when upload keystore credentials are absent, while unsigned `assembleRelease` continues to succeed when secrets are omitted.
@@ -76,17 +95,20 @@ With `RetainedTileCache`, bounded shader/gradient LRUs, and allocation-free `Str
 
 ## Remaining release work (external / manual)
 
-All automated checks — `309` local unit tests, `lintDebug`/`lintRelease`, signed-guard/release APK & `.aab` builds, GitHub Actions CI run [`48813286156`](https://github.com/Strongfabandrepair/ZoomArt-Android/actions/runs/48813286156) (`verify`, `device-smoke (26)`, `device-smoke (36)`), and USB Samsung tablet `connectedDebugAndroidTest` — are green. What remains is manual QA or release-key provisioning:
+All local automated checks in the cloud VM — `319` local unit & Robolectric tests across `42` suites, `lintDebug` (0 errors), `lintRelease` (0 errors), signed-guard/`-PrequireReleaseSigning=true` check, release APK & `.aab` builds — are green. What remains before merging PR branch `feat/hud-customization-and-async-zoom-tiling` to `main` and publishing a store release is physical USB hardware verification and release-key provisioning:
 
-1. **Manual S Pen & physical phone ergonomic pass:** Install debug/release builds on Samsung tablet and a physical phone (`./gradlew installDebug`) to manually spot-check Lagoon flick ergonomics, Brush Puck scrubbing, Custom Brush Studio scrolling, split-screen transitions, and `5,000`-stroke heavy dual-texture zoom feel (plus future async/budgeted tile warmup if smoother zoom transitions are desired on 5,000+ mixed-brush documents).
-2. **Upload signing provisioning & Play internal track:** Configure production upload keystore secrets (`ZOOMART_UPLOAD_KEYSTORE_BASE64`, `ZOOMART_UPLOAD_STORE_PASSWORD`, `ZOOMART_UPLOAD_KEY_ALIAS`, `ZOOMART_UPLOAD_KEY_PASSWORD` in GitHub Actions or local `keystore.properties` via `keystore.properties.example`) and complete Play internal-track signed upgrade testing.
+1. **Physical dual-device USB `connectedDebugAndroidTest` & profiling (Samsung Galaxy Tab S9 FE + Samsung Galaxy Note 8):** Attach both USB devices, confirm serials via `adb devices -l`, and execute the full `13`-test instrumentation suite (`DeviceSmokeTest` [11] + `DrawingFrameProfileTest` [2]) individually on each device to verify 0 crashes/ANRs, clean compact/split/RTL layout clamping, and improved `ZoomArtFrames` p50/p95 + `fallbackHits` / `warmupRenders` telemetry across zoom-scale bucket transitions.
+2. **Manual S Pen & physical phone ergonomic pass:** Manually spot-check Top Pill Undo/Redo/Select + Quick Tools & Pinned Favorites popover, 4-surface HUD customization modal, S Pen hover reticle, Lagoon flick ergonomics, Brush Puck scrubbing, and split-screen transitions.
+3. **Upload signing provisioning & Play internal track:** Configure production upload keystore secrets (`ZOOMART_UPLOAD_KEYSTORE_BASE64`, `ZOOMART_UPLOAD_STORE_PASSWORD`, `ZOOMART_UPLOAD_KEY_ALIAS`, `ZOOMART_UPLOAD_KEY_PASSWORD` in GitHub Actions or local `keystore.properties` via `keystore.properties.example`) and complete Play internal-track signed upgrade testing.
 
 ## Repeat local verification
 
 Use JDK 17 and Android SDK 36:
 
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease lintDebug lintRelease --console=plain
+.\gradlew.bat testDebugUnitTest lintDebug lintRelease assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --console=plain
+adb devices -l
+# Repeat for EACH connected device serial (Samsung Galaxy Tab S9 FE and Samsung Galaxy Note 8):
 adb -s DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s DEVICE_SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb -s DEVICE_SERIAL shell am instrument -w com.example.zoomart.test/androidx.test.runner.AndroidJUnitRunner

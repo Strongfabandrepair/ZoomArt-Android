@@ -154,7 +154,7 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
         autoHide.panelTouched()
     }
 
-    /** Clamps floating panels, dock, Brush Puck, and Left Brush Palette within updated bounds. */
+    /** Clamps floating panels, dock, Brush Puck, Left Brush Palette, Quick Tools, and HUD Customize modal within updated bounds. */
     fun reclampHudWidgets() {
         if (width <= 0 || height <= 0) return
         dock?.reclampToParent()
@@ -163,6 +163,8 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
             when (val v = entry.view) {
                 is com.example.zoomart.ui.BrushPuckView -> v.clampToParent()
                 is com.example.zoomart.ui.LeftBrushPaletteView -> v.adaptToViewport(width, height)
+                is com.example.zoomart.ui.QuickToolsPopoverView -> v.adaptToViewport(width, height)
+                is com.example.zoomart.ui.HudCustomizeModal -> v.adaptToViewport(width, height)
             }
         }
     }

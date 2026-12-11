@@ -2,13 +2,13 @@
 
 ## Current references
 
-- [Hybrid Studio & Custom Brush Architecture](HYBRID_STUDIO.md) — Sketchbook Tablet + Pro HUD (Lagoon, Brush/Color Puck, Left Brush Palette, condensed Top Pill), multi-window clamping/state restoration, Custom Brush Engine, and `StudioOverlayTokens`.
-- [User guide](USER_GUIDE.md) — offline title-screen access, Lagoon & Puck gestures, Custom Brush Studio, 25 brush presets, guides, symmetry, 11-mode layers, durable journals, archive jobs, and localization.
+- [Hybrid Studio & Custom Brush Architecture](HYBRID_STUDIO.md) — Sketchbook Tablet + Pro HUD (Lagoon, Brush/Color Puck, Left Brush Palette, Top Pill with Undo/Redo/Select + Quick Tools & Favorites, 4-surface HUD customization), multi-window clamping/state restoration, async tile engine, and `StudioOverlayTokens`.
+- [User guide](USER_GUIDE.md) — offline title-screen access in 4 locales (`en`, `es`, `fr`, `ar` RTL), Lagoon & Puck gestures, Quick Tools & Favorites, HUD customization, Custom Brush Studio, guides, symmetry, 11-mode layers, durable journals, and archive jobs.
 - [Brush Studio & Atelier](BRUSH_ATELIER.md) — dual-texture stamp/grain LRU caches, Bezier stylus dynamics, retained tile caching, accessibility delegates, and panel lifecycle.
-- [Workspace tools](WORKSPACE_TOOLS.md) — gallery/export previews, resumable `.zoomart` archive jobs, orphan cleanup, condensed top pill toolbar, interactive drawing guides, predictive stroke, symmetry, flood fill, and stabilization.
+- [Workspace tools](WORKSPACE_TOOLS.md) — Top Pill + Quick Tools popover, 4-surface HUD customization, gallery/export previews, resumable `.zoomart` archive jobs, orphan cleanup, interactive drawing guides, predictive stroke, symmetry, flood fill, and stabilization.
 - [Brand guide](BRAND_GUIDE.md) — orbital identity, palette, WCAG AA contrast tokens, semantic HUD overlay tokens, original vector icons and adaptive launcher.
 - [Studio theme](STUDIO_THEME.md) — ambient animation and lifecycle behavior.
-- [Release hardening](RELEASE_HARDENING.md) — implementation status, 309 passing tests, lint/release verification, and external hardware/CI checklists.
+- [Release hardening](RELEASE_HARDENING.md) — implementation status, `319` passing unit tests across `42` suites, lint/release verification, async zoom-tiling & deep-zoom safeguard architecture, and dual-device USB verification checklist.
 - [Repository README](../README.md) — setup, signing/build, and architecture overview.
 - [Changelog](../CHANGELOG.md) — development snapshot history.
 
@@ -20,4 +20,4 @@ Local device screenshots, recordings and artwork backups are deliberately not pu
 
 ## Current evidence
 
-The current release-hardening snapshot (Items 2–7 + condensed top pill) passes **309 local unit & Robolectric tests across 40 suites**, `lintDebug`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`, and `bundleRelease` with zero failures or lint errors (plus `-PrequireReleaseSigning=true` guard verification). GitHub Actions CI run [48813286156](https://github.com/Strongfabandrepair/ZoomArt-Android/actions/runs/48813286156) (`verify`, `device-smoke (26)`, `device-smoke (36)`) and physical USB Samsung tablet `connectedDebugAndroidTest` (two full smoke + frame-profile runs) also passed cleanly. The offline guide is packaged directly from `USER_GUIDE.md` and checked by `UserGuideTest`. Manual S Pen/phone ergonomics, production upload-key provisioning, and Play internal-track testing remain recorded in [Release hardening](RELEASE_HARDENING.md).
+On branch `feat/hud-customization-and-async-zoom-tiling`, **`319` local unit & Robolectric tests across `42` suites**, `lintDebug`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`, and `bundleRelease` pass with zero failures and zero lint errors (plus `-PrequireReleaseSigning=true` fast-fail verification). The offline guide is packaged in 4 locales (`USER_GUIDE.md`, `USER_GUIDE_es.md`, `USER_GUIDE_fr.md`, `USER_GUIDE_ar.md`) and checked alongside full resource parity (`524` strings + `2` arrays per locale). Physical USB dual-device execution (`13` tests across `DeviceSmokeTest` and `DrawingFrameProfileTest` on Samsung Galaxy Tab S9 FE and Galaxy Note 8) could not run inside the 0-USB cloud VM and remains recorded as the pre-merge gate in [Release hardening](RELEASE_HARDENING.md).

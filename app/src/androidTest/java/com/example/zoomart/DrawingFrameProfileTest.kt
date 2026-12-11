@@ -60,7 +60,8 @@ class DrawingFrameProfileTest {
                 val drain=CountDownLatch(1);Handler(thread.looper).post { drain.countDown() };assertTrue(drain.await(5,TimeUnit.SECONDS))
                 val sorted=synchronized(samples) { samples.sorted() }
                 assertTrue("No frame metrics collected",sorted.isNotEmpty())
-                val report="$count strokes/${count*40} points: frames=${sorted.size}, p50=${sorted[sorted.size/2]} ms, p95=${sorted[(sorted.size*0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, over16.7=${sorted.count { it>16.7 }}, missedMetrics=${dropped.get()}"
+                val cache = activity.canvas.tileCache
+                val report="$count strokes/${count*40} points: frames=${sorted.size}, p50=${sorted[sorted.size/2]} ms, p95=${sorted[(sorted.size*0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, over16.7=${sorted.count { it>16.7 }}, tileHits=${cache.hits}, tileMisses=${cache.misses}, fallbackHits=${cache.fallbackHits}, warmupRenders=${cache.warmupRenders}, missedMetrics=${dropped.get()}"
                 android.util.Log.i("ZoomArtFrames",report)
                 java.io.File(instrumentation.targetContext.cacheDir,"frame_profile_$count.txt").writeText(report)
             }
@@ -142,7 +143,8 @@ class DrawingFrameProfileTest {
                 assertTrue(drain.await(5, TimeUnit.SECONDS))
                 val sorted = synchronized(samples) { samples.sorted() }
                 assertTrue("No frame metrics collected for $count mixed strokes", sorted.isNotEmpty())
-                val report = "mixed_${count}strokes: frames=${sorted.size}, p50=${sorted[sorted.size / 2]} ms, p95=${sorted[(sorted.size * 0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, tileHits=${activity.canvas.tileCache.hits}, tileMisses=${activity.canvas.tileCache.misses}, missedMetrics=${dropped.get()}"
+                val cache = activity.canvas.tileCache
+                val report = "mixed_${count}strokes: frames=${sorted.size}, p50=${sorted[sorted.size / 2]} ms, p95=${sorted[(sorted.size * 0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, tileHits=${cache.hits}, tileMisses=${cache.misses}, fallbackHits=${cache.fallbackHits}, warmupRenders=${cache.warmupRenders}, missedMetrics=${dropped.get()}"
                 android.util.Log.i("ZoomArtFrames", report)
                 java.io.File(instrumentation.targetContext.cacheDir, "mixed_frame_profile_$count.txt").writeText(report)
             }

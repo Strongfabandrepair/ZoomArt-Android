@@ -302,4 +302,85 @@ class DeviceSmokeTest {
             assertFalse(modal.isOpen)
         }
     }
+
+    @Test
+    fun customizableHudQuickToolsAndAsyncZoomSmokeTest() {
+        val context = instrumentation.targetContext
+        com.example.zoomart.model.HudPreferencesStore.reset(context)
+
+        val quickCfg = com.example.zoomart.model.QuickToolsConfig()
+            .recordUsage("hb_pencil", nowMs = 1_000_000L)
+            .recordUsage("hb_pencil", nowMs = 1_000_100L)
+            .togglePin("soft_airbrush")
+            .withRecentCount(5)
+        val initial = com.example.zoomart.model.HudConfig.default().copy(quickTools = quickCfg)
+            .setPlacement(
+                com.example.zoomart.model.HudSurface.TOP_PILL,
+                com.example.zoomart.model.TopPillItemId.LAYERS.name,
+                com.example.zoomart.model.HudPlacement.MODAL,
+            )
+            .moveItem(com.example.zoomart.model.HudSurface.TOP_PILL, 1, 2)
+        com.example.zoomart.model.HudPreferencesStore.save(context, initial)
+
+        val reloaded = com.example.zoomart.model.HudPreferencesStore.load(context)
+        assertEquals(5, reloaded.quickTools.recentCount)
+        assertTrue(reloaded.quickTools.isPinned("soft_airbrush"))
+        assertEquals(
+            com.example.zoomart.model.HudPlacement.MODAL,
+            reloaded.topPill.first { it.id == com.example.zoomart.model.TopPillItemId.LAYERS.name }.placement,
+        )
+        assertEquals(com.example.zoomart.model.TopPillItemId.REDO.name, reloaded.topPill[1].id)
+
+        lateinit var popover: com.example.zoomart.ui.QuickToolsPopoverView
+        lateinit var customizeModal: com.example.zoomart.ui.HudCustomizeModal
+        val v = fixture()
+        main {
+            val presets = com.example.zoomart.model.BrushLibraryCatalog.builtInPresets
+            popover = com.example.zoomart.ui.QuickToolsPopoverView(
+                context = context,
+                onSelectPreset = { p -> v.viewModel.currentBrush = p.spec },
+                onOpenBrushStudio = {},
+                onOpenCustomizeHud = {},
+                onConfigChanged = {},
+            )
+            popover.updateData(reloaded.quickTools, presets, "hb_pencil")
+            popover.openAnchored(null, 1280, 720)
+            assertTrue(popover.isOpen)
+            popover.close()
+            assertFalse(popover.isOpen)
+
+            customizeModal = com.example.zoomart.ui.HudCustomizeModal(
+                context = context,
+                initialConfig = reloaded,
+                onConfigUpdated = { updated -> com.example.zoomart.model.HudPreferencesStore.save(context, updated) },
+                onDismissRequested = {},
+            )
+            customizeModal.open(reloaded, com.example.zoomart.model.HudSurface.TOP_PILL)
+            assertTrue(customizeModal.isOpen)
+            customizeModal.close()
+            assertFalse(customizeModal.isOpen)
+
+            // Verify async tile rasterization + rescaled fallback on scale bucket jump
+            v.tileCacheStrokeThreshold = 1
+            val s = StrokeData(BrushSpec(baseWidthWorld = 6f, color = Color.BLUE)).apply {
+                addPoint(StrokePoint(80f, 80f, 1f))
+                addPoint(StrokePoint(640f, 360f, 1f))
+            }
+            v.viewModel.document.commitStroke(s)
+            val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            v.drawScene(canvas, includeInProgress = false, allowAsyncTiles = true)
+            assertTrue(v.tileCache.awaitIdle(5000L))
+            v.drawScene(canvas, includeInProgress = false, allowAsyncTiles = true)
+            assertTrue(v.tileCache.hits > 0L)
+
+            v.zoomBy(4f)
+            val fbBefore = v.tileCache.fallbackHits
+            v.drawScene(canvas, includeInProgress = false, allowAsyncTiles = true)
+            assertTrue("Expected fallback compositing on async zoom bucket transition", v.tileCache.fallbackHits > fbBefore)
+            assertTrue(v.tileCache.awaitIdle(5000L))
+            bmp.recycle()
+        }
+        com.example.zoomart.model.HudPreferencesStore.reset(context)
+    }
 }

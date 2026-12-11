@@ -508,4 +508,76 @@
     <string name="nothing_selected_toast">Rien n\'est sélectionné : utilisez d\'abord Sélection</string>
     <string name="color_title">Couleur</string>
     <string name="importing_image_toast">Importation de l\'image…</string>
+
+    <!-- Quick Tools & Favorites Popover -->
+    <string name="dock_quick_tools">Outils</string>
+    <string name="dock_customize">Personnaliser</string>
+    <string name="dock_settings">Paramètres</string>
+    <string name="dock_studio">Studio pinceau</string>
+    <string name="dock_aids">Aides</string>
+    <string name="quick_tools_title">Outils rapides et favoris</string>
+    <string name="quick_tools_edit_studio">Éditer / Studio de pinceaux</string>
+    <string name="quick_tools_pinned_header">Favoris épinglés</string>
+    <string name="quick_tools_recent_header">Récents et fréquents</string>
+    <string name="quick_tools_recent_count_fmt">%1$d</string>
+    <string name="quick_tools_recent_dec_a11y">Afficher moins d\'outils récents</string>
+    <string name="quick_tools_recent_inc_a11y">Afficher plus d\'outils récents</string>
+    <string name="quick_tools_pin_a11y">Épingler %1$s aux favoris</string>
+    <string name="quick_tools_unpin_a11y">Désépingler %1$s des favoris</string>
+    <string name="quick_tools_no_pins">Touchez ☆ sur un outil ci-dessous pour l\'épingler ici.</string>
+    <string name="quick_tools_customize_a11y">Personnaliser les barres et le HUD</string>
+    <string name="quick_tools_close_a11y">Fermer Outils rapides</string>
+    <string name="quick_tools_select_a11y">Activer %1$s</string>
+    <string name="quick_tools_move_up_a11y">Monter %1$s</string>
+    <string name="quick_tools_move_down_a11y">Descendre %1$s</string>
+
+    <!-- Full Toolbar & HUD Customization -->
+    <string name="hud_customize_title">Personnaliser barres et HUD</string>
+    <string name="hud_customize_close_a11y">Fermer la personnalisation du HUD</string>
+    <string name="hud_surface_top_pill">Barre sup.</string>
+    <string name="hud_surface_left_palette">Palette gauche</string>
+    <string name="hud_surface_lagoon">Lagoon</string>
+    <string name="hud_surface_brush_puck">Puck pinceau</string>
+    <string name="hud_placement_hud">HUD</string>
+    <string name="hud_placement_modal">Modal</string>
+    <string name="hud_placement_hidden">Masqué</string>
+    <string name="hud_placement_locked">Requis</string>
+    <string name="hud_placement_cycle_a11y">Changer l\'emplacement de %1$s, actuellement %2$s</string>
+    <string name="hud_drag_reorder_a11y">Glisser pour réordonner %1$s</string>
+    <string name="hud_reset_surface">Réinit. onglet</string>
+    <string name="hud_reset_all">Tout réinit.</string>
+    <string name="hud_left_palette_visible">Afficher la palette gauche</string>
+    <string name="hud_puck_center_action">Action du toucher central</string>
+    <string name="hud_puck_action_eraser">Basculer gomme</string>
+    <string name="hud_puck_action_undo">Annuler</string>
+    <string name="hud_puck_action_redo">Rétablir</string>
+    <string name="hud_puck_action_quick_tools">Outils rapides</string>
+    <string name="hud_puck_action_color">Sélecteur couleur</string>
+    <string name="hud_puck_action_blender">Mélangeur sans couleur</string>
+    <string name="hud_puck_item_mode">Badge mode Couleur/Pinceau</string>
+    <string name="hud_puck_item_move">Poignée de déplacement</string>
+    <string name="hud_puck_item_quick">Badge Outils rapides</string>
+    <string name="hud_puck_quick_a11y">Ouvrir Outils rapides</string>
+    <string name="hud_puck_state_center_action">Brush Puck, le toucher central lance %1$s</string>
+    <string name="hud_item_brush_panel">Panneau Atelier pinceau</string>
+    <string name="hud_item_brush_studio">Studio de pinceaux</string>
+    <string name="hud_item_customize">Personnaliser barres</string>
+    <string name="hud_item_settings">Paramètres</string>
+    <string name="hud_left_color_swatch">Nuancier rapide</string>
+    <string name="hud_left_blender">Mélangeur sans couleur</string>
+    <string name="hud_reset_surface_toast">Disposition de barre réinitialisée</string>
+    <string name="hud_reset_all_toast">Toutes les dispositions HUD réinitialisées</string>
+    <string name="hud_cannot_hide_toast">Le contrôle requis reste accessible pour éviter tout blocage</string>
+    <string name="customize_hud_btn">Personnaliser barres et HUD</string>
+
+    <!-- Deep-Zoom Readout & Document Safety Limits -->
+    <string name="canvas_zoom_readout_sci">%1$s · niv. %2$d</string>
+    <string name="limit_depth_warning">Approche de la limite de zoom (%1$d sur %2$d niveaux)</string>
+    <string name="limit_depth_reached">Profondeur maximale de zoom (%1$d niveaux) atteinte</string>
+    <string name="limit_levels_warning">Approche de la limite de niveaux (%1$d sur %2$d)</string>
+    <string name="limit_levels_reached">Nombre maximal de niveaux de zoom (%1$d) atteint</string>
+    <string name="limit_objects_warning">Approche de la limite d\'objets (%1$d sur %2$d)</string>
+    <string name="limit_objects_reached">Limite de sécurité d\'objets (%1$d) atteinte</string>
+    <string name="limit_points_warning">Approche de la limite de points (%1$d sur %2$d)</string>
+    <string name="limit_points_reached">Limite de sécurité de points (%1$d) atteinte</string>
 </resources>

@@ -7,10 +7,10 @@ import kotlin.math.sin
 object StrokeTransforms {
 
     fun translate(pts: List<StrokePoint>, dx: Float, dy: Float): List<StrokePoint> =
-        pts.map { StrokePoint(it.x + dx, it.y + dy, it.pressure01) }
+        pts.map { it.copy(x = it.x + dx, y = it.y + dy) }
 
     fun scaleAbout(pts: List<StrokePoint>, px: Float, py: Float, sx: Float, sy: Float): List<StrokePoint> =
-        pts.map { StrokePoint((it.x - px) * sx + px, (it.y - py) * sy + py, it.pressure01) }
+        pts.map { it.copy(x = (it.x - px) * sx + px, y = (it.y - py) * sy + py) }
 
     fun rotateAbout(pts: List<StrokePoint>, px: Float, py: Float, deg: Float): List<StrokePoint> {
         val a = Math.toRadians(deg.toDouble())
@@ -19,7 +19,7 @@ object StrokeTransforms {
         return pts.map {
             val dx = it.x - px
             val dy = it.y - py
-            StrokePoint(px + dx * c - dy * s, py + dx * s + dy * c, it.pressure01)
+            it.copy(x = px + dx * c - dy * s, y = py + dx * s + dy * c)
         }
     }
 }

@@ -62,12 +62,32 @@ class RetainedTileCache(
     var sceneDigest: Long = Long.MIN_VALUE
         private set
 
+    data class StatsSnapshot(
+        val hits: Long,
+        val misses: Long,
+        val invalidations: Long,
+        val evictions: Long,
+        val fallbackHits: Long,
+        val warmupRenders: Long,
+        val cancelledJobs: Long,
+    )
+
+    private data class InFlightKey(
+        val key: TileKey,
+        val epoch: Long,
+    )
+
+    private class InFlightEntry(
+        @Volatile var priority: Int,
+        val callbacks: MutableList<() -> Unit>,
+    )
+
     private val lock = Any()
     private val idleMonitor = Object()
     private val digestEpoch = AtomicLong(0L)
     private val pendingJobs = AtomicInteger(0)
     private val seqGen = AtomicLong(0L)
-    private val inFlightKeys = HashSet<TileKey>()
+    private val inFlight = HashMap<InFlightKey, InFlightEntry>()
 
     @Volatile
     private var activeLevelId: Long = Long.MIN_VALUE
@@ -76,7 +96,7 @@ class RetainedTileCache(
     private var activeScaleBucket: Int = Int.MIN_VALUE
 
     private val fallbackMaxBytes = minOf(maxBytes / 4, 4 * 1024 * 1024).coerceAtLeast(1)
-    private val primaryMaxBytes = (maxBytes - fallbackMaxBytes).coerceAtLeast(1)
+    val primaryMaxBytes: Int = (maxBytes - fallbackMaxBytes).coerceAtLeast(1)
 
     private val cache = object : LruCache<TileKey, Bitmap>(primaryMaxBytes) {
         override fun sizeOf(key: TileKey, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
@@ -96,15 +116,23 @@ class RetainedTileCache(
         override fun sizeOf(key: TileKey, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
     }
 
-    private val workQueue = PriorityBlockingQueue<Runnable>(32)
-    private val workerExecutor: ThreadPoolExecutor by lazy {
+    private var workQueue = PriorityBlockingQueue<Runnable>(32)
+    private var workerExecutor: ThreadPoolExecutor? = null
+
+    private fun getOrCreateExecutorLocked(): ThreadPoolExecutor {
+        val existing = workerExecutor
+        if (existing != null && !existing.isShutdown) return existing
+        val queue = workQueue
         val factory = ThreadFactory { runnable ->
             Thread(runnable, "ZoomArt-TileWorker").apply {
                 isDaemon = true
                 priority = (Thread.NORM_PRIORITY - 1).coerceAtLeast(Thread.MIN_PRIORITY)
             }
         }
-        ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, workQueue, factory)
+        return ThreadPoolExecutor(1, 1, 15L, TimeUnit.SECONDS, queue, factory).apply {
+            allowCoreThreadTimeOut(true)
+            workerExecutor = this
+        }
     }
 
     private class TileTask(
@@ -112,6 +140,7 @@ class RetainedTileCache(
         val distanceScore: Int,
         val seq: Long,
         val key: TileKey,
+        val epoch: Long,
         private val job: () -> Unit,
     ) : Runnable, Comparable<TileTask> {
         override fun compareTo(other: TileTask): Int {
@@ -131,6 +160,18 @@ class RetainedTileCache(
 
     fun pendingJobCount(): Int = pendingJobs.get().coerceAtLeast(0)
 
+    fun statsSnapshot(): StatsSnapshot = synchronized(lock) {
+        StatsSnapshot(
+            hits = hits,
+            misses = misses,
+            invalidations = invalidations,
+            evictions = evictions,
+            fallbackHits = fallbackHits,
+            warmupRenders = warmupRenders,
+            cancelledJobs = cancelledJobs,
+        )
+    }
+
     fun updateActiveBucket(levelId: Long, scaleBucket: Int) {
         activeLevelId = levelId
         activeScaleBucket = scaleBucket
@@ -138,6 +179,7 @@ class RetainedTileCache(
 
     /** Invalidates cached tiles if [digest] changed since the last frame. */
     fun syncDigest(digest: Long) {
+        val drained = ArrayList<Runnable>()
         synchronized(lock) {
             if (sceneDigest != digest) {
                 val snap = cache.snapshot()
@@ -151,7 +193,23 @@ class RetainedTileCache(
                     invalidations++
                 }
                 digestEpoch.incrementAndGet()
+                workQueue.drainTo(drained)
+                for (r in drained) {
+                    if (r is TileTask) {
+                        inFlight.remove(InFlightKey(r.key, r.epoch))
+                    }
+                    cancelledJobs++
+                }
                 sceneDigest = digest
+            }
+        }
+        if (drained.isNotEmpty()) {
+            val remaining = pendingJobs.addAndGet(-drained.size)
+            if (remaining <= 0) {
+                pendingJobs.set(0)
+                synchronized(idleMonitor) {
+                    idleMonitor.notifyAll()
+                }
             }
         }
     }
@@ -221,111 +279,136 @@ class RetainedTileCache(
 
     /**
      * Enqueues a tile for asynchronous off-thread rasterization unless it is already cached
-     * or in flight. Cancels cleanly if the digest or active zoom bucket moves past it.
+     * or in flight in the current generation. Cancels cleanly if the digest or active zoom bucket moves past it.
      */
     fun enqueueRender(
         key: TileKey,
         priority: Int = PRIORITY_VISIBLE,
         distanceScore: Int = 0,
-        onReady: () -> Unit = {},
+        onReady: (() -> Unit)? = null,
         render: (Canvas, isCancelled: () -> Boolean) -> Unit,
     ): Boolean {
         val jobEpoch: Long
+        val flightKey: InFlightKey
+        val entry: InFlightEntry
+        val task: TileTask
         synchronized(lock) {
             if (cache.get(key) != null) return false
-            if (!inFlightKeys.add(key)) return false
             jobEpoch = digestEpoch.get()
+            flightKey = InFlightKey(key, jobEpoch)
+            val existing = inFlight[flightKey]
+            if (existing != null) {
+                val upgraded = priority < existing.priority
+                if (upgraded) {
+                    existing.priority = priority
+                }
+                if (onReady != null && (upgraded || existing.callbacks.isEmpty())) {
+                    existing.callbacks.add(onReady)
+                }
+                return false
+            }
+            val callbacks = ArrayList<() -> Unit>(2)
+            if (onReady != null) callbacks.add(onReady)
+            entry = InFlightEntry(priority, callbacks)
+            inFlight[flightKey] = entry
             if (activeLevelId == Long.MIN_VALUE) {
                 activeLevelId = key.levelId
                 activeScaleBucket = key.scaleBucket
             }
-        }
-        pendingJobs.incrementAndGet()
-        val task = TileTask(
-            priority = priority,
-            distanceScore = distanceScore,
-            seq = seqGen.getAndIncrement(),
-            key = key,
-        ) {
-            fun isStillValid(): Boolean {
-                if (digestEpoch.get() != jobEpoch) return false
-                val actLvl = activeLevelId
-                val actBucket = activeScaleBucket
-                if (actLvl == Long.MIN_VALUE) return true
-                if (key.levelId != actLvl) return false
-                return if (priority == PRIORITY_VISIBLE) {
-                    key.scaleBucket == actBucket
-                } else {
-                    abs(key.scaleBucket - actBucket) <= 1
+            task = TileTask(
+                priority = priority,
+                distanceScore = distanceScore,
+                seq = seqGen.getAndIncrement(),
+                key = key,
+                epoch = jobEpoch,
+            ) {
+                var observedCancel = false
+                fun isBucketAndEpochValid(): Boolean {
+                    if (digestEpoch.get() != jobEpoch) return false
+                    val actLvl = activeLevelId
+                    val actBucket = activeScaleBucket
+                    if (actLvl == Long.MIN_VALUE) return true
+                    if (key.levelId != actLvl) return false
+                    val effectivePriority = entry.priority
+                    return if (effectivePriority == PRIORITY_VISIBLE) {
+                        key.scaleBucket == actBucket
+                    } else {
+                        abs(key.scaleBucket - actBucket) <= 1
+                    }
+                }
+                fun isCancelledNow(): Boolean {
+                    if (observedCancel) return true
+                    if (!isBucketAndEpochValid()) {
+                        observedCancel = true
+                        return true
+                    }
+                    return false
+                }
+
+                var bmpToRecycle: Bitmap? = null
+                var callbacksToRun: List<() -> Unit> = emptyList()
+                try {
+                    if (isCancelledNow()) {
+                        synchronized(lock) {
+                            cancelledJobs++
+                            inFlight.remove(flightKey)
+                        }
+                        return@TileTask
+                    }
+                    val bmp = Bitmap.createBitmap(TILE_SIZE, TILE_SIZE, Bitmap.Config.ARGB_8888)
+                    val tileCanvas = Canvas(bmp)
+                    tileCanvas.drawColor(Color.WHITE)
+                    render(tileCanvas) { isCancelledNow() }
+                    synchronized(lock) {
+                        inFlight.remove(flightKey)
+                        if (isCancelledNow()) {
+                            cancelledJobs++
+                            bmpToRecycle = bmp
+                        } else if (cache.get(key) == null) {
+                            misses++
+                            if (entry.priority == PRIORITY_WARMUP) warmupRenders++
+                            cache.put(key, bmp)
+                            callbacksToRun = entry.callbacks.toList()
+                        } else {
+                            hits++
+                            bmpToRecycle = bmp
+                            callbacksToRun = entry.callbacks.toList()
+                        }
+                    }
+                } catch (_: Throwable) {
+                    synchronized(lock) {
+                        cancelledJobs++
+                        inFlight.remove(flightKey)
+                    }
+                } finally {
+                    synchronized(lock) { inFlight.remove(flightKey) }
+                    bmpToRecycle?.recycle()
+                    try {
+                        for (cb in callbacksToRun) cb()
+                    } finally {
+                        if (pendingJobs.decrementAndGet() <= 0) {
+                            synchronized(idleMonitor) {
+                                idleMonitor.notifyAll()
+                            }
+                        }
+                    }
                 }
             }
-
-            var stored = false
-            var decremented = false
+            pendingJobs.incrementAndGet()
             try {
-                if (!isStillValid()) {
-                    synchronized(lock) {
-                        cancelledJobs++
-                        inFlightKeys.remove(key)
-                    }
-                    return@TileTask
-                }
-                val bmp = Bitmap.createBitmap(TILE_SIZE, TILE_SIZE, Bitmap.Config.ARGB_8888)
-                val tileCanvas = Canvas(bmp)
-                tileCanvas.drawColor(Color.WHITE)
-                render(tileCanvas) { !isStillValid() }
-                if (!isStillValid()) {
-                    synchronized(lock) {
-                        cancelledJobs++
-                        inFlightKeys.remove(key)
-                    }
-                    bmp.recycle()
-                    return@TileTask
-                }
-                synchronized(lock) {
-                    inFlightKeys.remove(key)
-                    if (cache.get(key) == null) {
-                        misses++
-                        if (priority == PRIORITY_WARMUP) warmupRenders++
-                        cache.put(key, bmp)
-                        stored = true
-                    } else {
-                        hits++
-                    }
-                }
-            } catch (_: Throwable) {
-                synchronized(lock) {
-                    cancelledJobs++
-                    inFlightKeys.remove(key)
-                }
-            } finally {
-                synchronized(lock) { inFlightKeys.remove(key) }
+                getOrCreateExecutorLocked().execute(task)
+            } catch (_: RejectedExecutionException) {
+                inFlight.remove(flightKey)
+                cancelledJobs++
                 if (pendingJobs.decrementAndGet() <= 0) {
                     synchronized(idleMonitor) {
                         idleMonitor.notifyAll()
                     }
                 }
-                decremented = true
-            }
-            if (stored && decremented) {
-                onReady()
+                return false
             }
         }
-        try {
-            workerExecutor.execute(task)
-            return true
-        } catch (_: RejectedExecutionException) {
-            synchronized(lock) {
-                inFlightKeys.remove(key)
-                cancelledJobs++
-            }
-            if (pendingJobs.decrementAndGet() <= 0) {
-                synchronized(idleMonitor) {
-                    idleMonitor.notifyAll()
-                }
-            }
-            return false
-        }
+        return true
     }
 
     /** Blocks up to [timeoutMs] until all pending async tile jobs drain (used in tests). */
@@ -343,16 +426,16 @@ class RetainedTileCache(
 
     /** Marks queued jobs obsolete and drains pending work safely. */
     fun cancelPending() {
-        digestEpoch.incrementAndGet()
         val drained = ArrayList<Runnable>()
-        workQueue.drainTo(drained)
-        if (drained.isNotEmpty()) {
-            synchronized(lock) {
-                for (r in drained) {
-                    if (r is TileTask) inFlightKeys.remove(r.key)
-                    cancelledJobs++
-                }
+        synchronized(lock) {
+            digestEpoch.incrementAndGet()
+            workQueue.drainTo(drained)
+            for (r in drained) {
+                if (r is TileTask) inFlight.remove(InFlightKey(r.key, r.epoch))
+                cancelledJobs++
             }
+        }
+        if (drained.isNotEmpty()) {
             val remaining = pendingJobs.addAndGet(-drained.size)
             if (remaining <= 0) {
                 pendingJobs.set(0)
@@ -361,6 +444,18 @@ class RetainedTileCache(
                 }
             }
         }
+    }
+
+    /** Drains queued jobs and shuts down the worker executor cleanly; recreates on next enqueue. */
+    fun shutdown() {
+        cancelPending()
+        val oldExecutor: ThreadPoolExecutor?
+        synchronized(lock) {
+            oldExecutor = workerExecutor
+            workerExecutor = null
+            workQueue = PriorityBlockingQueue(32)
+        }
+        oldExecutor?.shutdown()
     }
 
     /** Drops or trims retained bitmaps in response to OS memory trim levels. */
@@ -386,11 +481,13 @@ class RetainedTileCache(
      * white-backed bitmap via [render]. Used by deterministic exporters and tools.
      */
     fun getOrRender(key: TileKey, render: (Canvas) -> Unit): Bitmap {
+        val startEpoch: Long
         synchronized(lock) {
             cache.get(key)?.let { cached ->
                 hits++
                 return cached
             }
+            startEpoch = digestEpoch.get()
         }
         val bmp = Bitmap.createBitmap(TILE_SIZE, TILE_SIZE, Bitmap.Config.ARGB_8888)
         val tileCanvas = Canvas(bmp)
@@ -399,10 +496,13 @@ class RetainedTileCache(
         synchronized(lock) {
             cache.get(key)?.let { existing ->
                 hits++
+                bmp.recycle()
                 return existing
             }
             misses++
-            cache.put(key, bmp)
+            if (digestEpoch.get() == startEpoch) {
+                cache.put(key, bmp)
+            }
         }
         return bmp
     }
@@ -411,8 +511,11 @@ class RetainedTileCache(
         synchronized(lock) {
             cache.evictAll()
             previousDigestFallback.evictAll()
-            inFlightKeys.clear()
-            digestEpoch.incrementAndGet()
+            val newEpoch = digestEpoch.incrementAndGet()
+            val it = inFlight.entries.iterator()
+            while (it.hasNext()) {
+                if (it.next().key.epoch < newEpoch) it.remove()
+            }
             sceneDigest = Long.MIN_VALUE
         }
     }
@@ -431,6 +534,7 @@ class RetainedTileCache(
 
     companion object {
         const val TILE_SIZE = 512
+        const val TILE_BYTES = TILE_SIZE * TILE_SIZE * 4
         const val PRIORITY_VISIBLE = 0
         const val PRIORITY_WARMUP = 1
         private const val MAX_FALLBACK_BUCKET_DISTANCE = 4

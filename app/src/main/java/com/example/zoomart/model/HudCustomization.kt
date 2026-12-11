@@ -287,7 +287,13 @@ data class HudConfig(
                 }
             } else list
         }
-        val normPuck = normalizeList(brushPuckItems, defaultBrushPuckItems()) { it }
+        val normPuck = normalizeList(brushPuckItems, defaultBrushPuckItems()) { item ->
+            if (item.id == BrushPuckItemId.REPOSITION_HANDLE.name && item.placement == HudPlacement.MODAL) {
+                item.copy(placement = HudPlacement.HUD)
+            } else {
+                item
+            }
+        }
         return HudConfig(
             version = CONFIG_VERSION,
             topPill = normTop,
@@ -332,7 +338,10 @@ data class HudConfig(
             else -> listOf(HudPlacement.HUD, HudPlacement.MODAL, HudPlacement.HIDDEN)
         }
         HudSurface.LEFT_PALETTE -> listOf(HudPlacement.HUD, HudPlacement.MODAL, HudPlacement.HIDDEN)
-        HudSurface.BRUSH_PUCK -> listOf(HudPlacement.HUD, HudPlacement.MODAL, HudPlacement.HIDDEN)
+        HudSurface.BRUSH_PUCK -> when (id) {
+            BrushPuckItemId.REPOSITION_HANDLE.name -> listOf(HudPlacement.HUD, HudPlacement.HIDDEN)
+            else -> listOf(HudPlacement.HUD, HudPlacement.MODAL, HudPlacement.HIDDEN)
+        }
     }
 
     fun setPlacement(surface: HudSurface, id: String, desired: HudPlacement): HudConfig {

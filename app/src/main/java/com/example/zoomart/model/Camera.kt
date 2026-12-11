@@ -32,6 +32,10 @@ class Camera(
     var lastLimitHit: DocumentLimits.LimitKind? = null
         private set
 
+    fun clearLimitHit() {
+        lastLimitHit = null
+    }
+
     // ----- screen <-> current-level local -----
 
     fun localToScreenX(localX: Float): Float = localX * scale + transX
@@ -77,7 +81,7 @@ class Camera(
             val existing = level.tree.existingChildAt(level, lx, ly)
             if (existing == null && level.tree.levelCount() >= DocumentLimits.MAX_LEVELS) {
                 lastLimitHit = DocumentLimits.LimitKind.LEVELS
-                scale = scale.coerceAtMost(ZoomLevels.THRESHOLD * 0.999f)
+                zoomAt(focusScreenX, focusScreenY, scale.coerceAtMost(ZoomLevels.THRESHOLD * 0.999f))
                 break
             }
             promote(focusScreenX, focusScreenY)
@@ -238,14 +242,23 @@ class Camera(
             k *= node.scaleToParent
             if (!k.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
             x -= node.originX * k; y -= node.originY * k
+            if (!x.isFinite() || !y.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
             node = checkNotNull(node.parent)
         }
         for (child in targetPath.asReversed()) {
             x += child.originX * k; y += child.originY * k
+            if (!x.isFinite() || !y.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
             k /= child.scaleToParent
-            if (!k.isFinite() || k <= 0.0) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
+            if (!k.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
+            if (k <= 0.0) return floatArrayOf(0f, x.toFloat(), y.toFloat())
         }
-        return floatArrayOf(k.toFloat(), x.toFloat(), y.toFloat())
+        val kf = k.toFloat()
+        val xf = x.toFloat()
+        val yf = y.toFloat()
+        if (!kf.isFinite() || !xf.isFinite() || !yf.isFinite()) {
+            return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
+        }
+        return floatArrayOf(kf, xf, yf)
     }
 
     /**

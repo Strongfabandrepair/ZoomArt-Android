@@ -25,6 +25,9 @@ class DrawingFrameProfileTest {
         val thread=HandlerThread("frame-profile").apply { start() }
         try {
             for(count in listOf(1000,10000)) {
+                activity.canvas.tileCache.cancelPending()
+                assertTrue(activity.canvas.tileCache.awaitIdle(5000L))
+                val statsStart = activity.canvas.tileCache.statsSnapshot()
                 val samples=Collections.synchronizedList(mutableListOf<Double>())
                 val dropped=java.util.concurrent.atomic.AtomicInteger()
                 val done=CountDownLatch(1)
@@ -60,8 +63,12 @@ class DrawingFrameProfileTest {
                 val drain=CountDownLatch(1);Handler(thread.looper).post { drain.countDown() };assertTrue(drain.await(5,TimeUnit.SECONDS))
                 val sorted=synchronized(samples) { samples.sorted() }
                 assertTrue("No frame metrics collected",sorted.isNotEmpty())
-                val cache = activity.canvas.tileCache
-                val report="$count strokes/${count*40} points: frames=${sorted.size}, p50=${sorted[sorted.size/2]} ms, p95=${sorted[(sorted.size*0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, over16.7=${sorted.count { it>16.7 }}, tileHits=${cache.hits}, tileMisses=${cache.misses}, fallbackHits=${cache.fallbackHits}, warmupRenders=${cache.warmupRenders}, missedMetrics=${dropped.get()}"
+                val statsEnd = activity.canvas.tileCache.statsSnapshot()
+                val dHits = statsEnd.hits - statsStart.hits
+                val dMisses = statsEnd.misses - statsStart.misses
+                val dFallback = statsEnd.fallbackHits - statsStart.fallbackHits
+                val dWarmup = statsEnd.warmupRenders - statsStart.warmupRenders
+                val report="$count strokes/${count*40} points: frames=${sorted.size}, p50=${sorted[sorted.size/2]} ms, p95=${sorted[(sorted.size*0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, over16.7=${sorted.count { it>16.7 }}, tileHits=$dHits, tileMisses=$dMisses, fallbackHits=$dFallback, warmupRenders=$dWarmup, missedMetrics=${dropped.get()}"
                 android.util.Log.i("ZoomArtFrames",report)
                 java.io.File(instrumentation.targetContext.cacheDir,"frame_profile_$count.txt").writeText(report)
             }
@@ -89,6 +96,9 @@ class DrawingFrameProfileTest {
         assertEquals(mixIds.size, specs.size)
         try {
             for (count in listOf(1000, 5000)) {
+                activity.canvas.tileCache.cancelPending()
+                assertTrue(activity.canvas.tileCache.awaitIdle(5000L))
+                val statsStart = activity.canvas.tileCache.statsSnapshot()
                 val samples = Collections.synchronizedList(mutableListOf<Double>())
                 val dropped = java.util.concurrent.atomic.AtomicInteger()
                 val done = CountDownLatch(1)
@@ -143,8 +153,12 @@ class DrawingFrameProfileTest {
                 assertTrue(drain.await(5, TimeUnit.SECONDS))
                 val sorted = synchronized(samples) { samples.sorted() }
                 assertTrue("No frame metrics collected for $count mixed strokes", sorted.isNotEmpty())
-                val cache = activity.canvas.tileCache
-                val report = "mixed_${count}strokes: frames=${sorted.size}, p50=${sorted[sorted.size / 2]} ms, p95=${sorted[(sorted.size * 0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, tileHits=${cache.hits}, tileMisses=${cache.misses}, fallbackHits=${cache.fallbackHits}, warmupRenders=${cache.warmupRenders}, missedMetrics=${dropped.get()}"
+                val statsEnd = activity.canvas.tileCache.statsSnapshot()
+                val dHits = statsEnd.hits - statsStart.hits
+                val dMisses = statsEnd.misses - statsStart.misses
+                val dFallback = statsEnd.fallbackHits - statsStart.fallbackHits
+                val dWarmup = statsEnd.warmupRenders - statsStart.warmupRenders
+                val report = "mixed_${count}strokes: frames=${sorted.size}, p50=${sorted[sorted.size / 2]} ms, p95=${sorted[(sorted.size * 0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, tileHits=$dHits, tileMisses=$dMisses, fallbackHits=$dFallback, warmupRenders=$dWarmup, missedMetrics=${dropped.get()}"
                 android.util.Log.i("ZoomArtFrames", report)
                 java.io.File(instrumentation.targetContext.cacheDir, "mixed_frame_profile_$count.txt").writeText(report)
             }

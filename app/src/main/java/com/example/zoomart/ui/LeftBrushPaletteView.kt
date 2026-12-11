@@ -34,7 +34,9 @@ class LeftBrushPaletteView(
 ) : LinearLayout(context) {
 
     private val d = resources.displayMetrics.density
+    private val stripScroll: ScrollView
     private val strip: LinearLayout
+    private var stripAllowedVisible: Boolean = true
     private val dividerView: View
     private val swatchFrame: FrameLayout
     private val slotViews = LinkedHashMap<BrushCategory, LinearLayout>()
@@ -79,7 +81,7 @@ class LeftBrushPaletteView(
         clipChildren = false
 
         // ----- Left vertical strip inside ScrollView so split-screen / short heights remain reachable -----
-        val stripScroll = ScrollView(context).apply {
+        stripScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
         }
         strip = LinearLayout(context).apply {
@@ -297,6 +299,8 @@ class LeftBrushPaletteView(
         colorDot.background = StudioOverlayTokens.swatchCircleBackground(color, d)
     }
 
+    fun desiredVisibility(): Int = if (stripAllowedVisible || drawerOpen) VISIBLE else GONE
+
     fun toggleDrawer(category: BrushCategory? = null) {
         if (category != null) activeCategory = category
         setDrawerOpen(!drawerOpen || category != null)
@@ -305,6 +309,8 @@ class LeftBrushPaletteView(
     fun setDrawerOpen(open: Boolean) {
         drawerOpen = open
         drawerContainer.visibility = if (open) VISIBLE else GONE
+        stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
+        visibility = desiredVisibility()
         if (open) rebuildDrawer()
         refreshSlotHighlight()
     }
@@ -357,9 +363,9 @@ class LeftBrushPaletteView(
                 null -> Unit
             }
         }
-        if (strip.childCount == 0 || !config.leftPaletteVisible) {
-            setDrawerOpen(false)
-        }
+        stripAllowedVisible = strip.childCount > 0 && config.leftPaletteVisible
+        stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
+        visibility = desiredVisibility()
         refreshSlotHighlight()
     }
 

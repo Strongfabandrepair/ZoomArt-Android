@@ -10,7 +10,7 @@ Ouvrez le **Guide d'utilisation** depuis l'écran d'accueil pour lire ces instru
 2. Touchez **Outils rapides** sur la barre supérieure pour accéder aux brosses **Récentes et fréquentes** ou à vos **Favoris épinglés**, ou parcourez les catégories de la **Palette gauche** (**Crayon**, **Copic**, **Peinture**, **Estompe**, **Studio**) regroupant les 25 brosses intégrées.
 3. Dessinez au stylet. Un doigt déplace la toile et deux doigts effectuent le zoom/la rotation (ou naviguent avec deux doigts si le dessin au doigt est activé).
 4. Glissez le **Brush Puck** horizontalement pour la taille et verticalement pour l'opacité, ou touchez son centre pour lancer votre action configurée (bascule Gomme par défaut).
-5. Ouvrez **Votre atelier → Enregistrer une copie** (ou glissez le quartier **Fichier** du **Lagon** d'angle) pour créer un jalon ou l'exporter en archive `.zoomart`.
+5. Glissez le quartier **Fichier** du **Lagon** pour enregistrer la session en cours, ouvrez **Votre studio → Enregistrer copie** pour créer un jalon nommé et utilisez l'action séparée **Exporter une archive portable** dans **Votre studio** pour exporter un fichier `.zoomart`.
 
 ## Espace hybride et personnalisation complète du HUD
 
@@ -36,7 +36,7 @@ ZoomArt enregistre les traits dans des repères locaux imbriqués (`LevelTree` /
 
 ## Enregistrement, sauvegardes et export
 
-Les sessions s'appuient sur une journalisation CRC32 (`SessionJournal`) et des écritures atomiques. **Votre atelier** gère les jalons nommés, la corbeille, le nettoyage des médias inutilisés et les archives portables `.zoomart` en tâche de fond. **Plus → PNG** et **Plus → Vidéo** génèrent des rendus exacts sans guides ni traits en cours.
+Les sessions s'appuient sur une journalisation CRC32 (`SessionJournal`) et des écritures atomiques. **Votre studio** gère les jalons nommés (**Enregistrer copie**), la corbeille, le nettoyage des médias inutilisés et l'export/import d'archives portables `.zoomart` en tâche de fond (**Exporter une archive portable**). **Plus → PNG** et **Plus → Vidéo** génèrent des rendus exacts sans guides ni traits en cours.
 
 ## Paramètres, accessibilité et dépannage
 

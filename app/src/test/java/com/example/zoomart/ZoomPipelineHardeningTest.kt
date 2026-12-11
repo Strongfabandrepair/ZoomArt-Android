@@ -68,12 +68,26 @@ class ZoomPipelineHardeningTest {
         val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        // Frame 1: async miss schedules background rasterization without blocking UI
+        // Frame 1: hold background worker on a sentinel latch to prove cold draw schedules async work cleanly
+        val coldWorkerStarted = CountDownLatch(1)
+        val coldWorkerRelease = CountDownLatch(1)
+        view.tileCache.enqueueRender(
+            RetainedTileCache.TileKey(-99L, 0, 0, 0),
+            RetainedTileCache.PRIORITY_VISIBLE,
+        ) { _, _ ->
+            coldWorkerStarted.countDown()
+            coldWorkerRelease.await(3, TimeUnit.SECONDS)
+        }
+        assertTrue(coldWorkerStarted.await(2, TimeUnit.SECONDS))
+
         val missBefore = view.tileCache.misses
+        val pendingBefore = view.tileCache.pendingJobCount()
         view.drawScene(canvas, includeInProgress = false, allowAsyncTiles = true)
+        assertTrue("Cold async draw should queue background jobs while worker is occupied", view.tileCache.pendingJobCount() > pendingBefore)
         assertEquals("Cold async draw should not synchronously increment misses", missBefore, view.tileCache.misses)
+        coldWorkerRelease.countDown()
         assertTrue("Background worker must populate tiles cleanly", view.tileCache.awaitIdle(5000L))
-        assertTrue("Background render should populate at least one tile", view.tileCache.misses > 0L)
+        assertTrue("Background render should populate at least one tile", view.tileCache.misses > missBefore)
 
         // Frame 2: cache hits cleanly and triggers adjacent zoom-bucket warmup
         val hitsBefore = view.tileCache.hits
@@ -185,19 +199,21 @@ class ZoomPipelineHardeningTest {
         assertFalse("Zoom readout must use finite sci formatting at depth 200+: $readout", readout.contains("Infinity"))
         assertTrue("Expected exponent notation in $readout", readout.contains("e+"))
 
-        // Iterative parser enforces depth <= 64 and duplicate-key rejection without recursion overflow
+        // Iterative parser enforces depth <= 64 and duplicate-key rejection using otherwise valid inputs
         val tooDeep = "[".repeat(65) + "]".repeat(65)
         try {
             DocumentCodec.fromJson(tooDeep)
             fail("Expected DocumentCodec.JsonError for > 64 array nesting")
-        } catch (_: DocumentCodec.JsonError) {
-            // expected
+        } catch (e: DocumentCodec.JsonError) {
+            assertTrue("Unexpected error message: ${e.message}", e.message.orEmpty().contains("Document complexity limit"))
         }
+        val baseDocJson = DocumentCodec.toJson(DrawingDocument(), Camera())
+        val duplicateKeyDoc = baseDocJson.dropLast(1) + ",\"version\":3}"
         try {
-            DocumentCodec.fromJson("{\"a\":1,\"a\":2}")
+            DocumentCodec.fromJson(duplicateKeyDoc)
             fail("Expected DocumentCodec.JsonError for duplicate key")
-        } catch (_: DocumentCodec.JsonError) {
-            // expected
+        } catch (e: DocumentCodec.JsonError) {
+            assertTrue("Unexpected error message: ${e.message}", e.message.orEmpty().contains("Duplicate key"))
         }
     }
 
@@ -246,5 +262,235 @@ class ZoomPipelineHardeningTest {
         assertEquals(0.45f, rotated.tiltRad, 1e-4f)
         assertEquals(1.2f, rotated.azimuthRad, 1e-4f)
         assertEquals(950f, rotated.velocityPxPerSec, 1e-4f)
+    }
+
+    @Test
+    fun tileCacheSerializesEpochPublicationLatchesCancelAndSupportsShutdownReattach() {
+        val cache = RetainedTileCache(maxBytes = 8 * 1024 * 1024)
+        val key = RetainedTileCache.TileKey(0L, 0, 0, 0)
+        cache.syncDigest(10L)
+        cache.updateActiveBucket(0L, 0)
+
+        // 1a. Invalidation between render start and completion prevents publishing obsolete tile
+        val started1 = CountDownLatch(1)
+        val allowFinish1 = CountDownLatch(1)
+        var oldGenCallbacks1 = 0
+        assertTrue(
+            cache.enqueueRender(key, RetainedTileCache.PRIORITY_VISIBLE, onReady = { oldGenCallbacks1++ }) { _, _ ->
+                started1.countDown()
+                allowFinish1.await(3, TimeUnit.SECONDS)
+            },
+        )
+        assertTrue(started1.await(2, TimeUnit.SECONDS))
+        cache.syncDigest(20L)
+        allowFinish1.countDown()
+        assertTrue(cache.awaitIdle(5000L))
+        assertEquals("Obsolete generation tile must not be published", null, cache.getCached(key))
+        assertEquals(0, oldGenCallbacks1)
+        val afterCancelStats = cache.statsSnapshot()
+        assertEquals(0L, afterCancelStats.misses)
+        assertTrue("Expected cancelledJobs >= 1", afterCancelStats.cancelledJobs >= 1L)
+
+        // 1b. Concurrent new-generation enqueue while old generation is blocked renders & publishes cleanly
+        cache.syncDigest(30L)
+        val oldStarted = CountDownLatch(1)
+        val oldFinish = CountDownLatch(1)
+        var oldGenCallbacks2 = 0
+        assertTrue(
+            cache.enqueueRender(key, RetainedTileCache.PRIORITY_VISIBLE, onReady = { oldGenCallbacks2++ }) { _, _ ->
+                oldStarted.countDown()
+                oldFinish.await(3, TimeUnit.SECONDS)
+            },
+        )
+        assertTrue(oldStarted.await(2, TimeUnit.SECONDS))
+        cache.syncDigest(40L)
+        var newGenRendered = 0
+        var newGenCallbacks = 0
+        val missesBefore = cache.statsSnapshot().misses
+        assertTrue(
+            cache.enqueueRender(key, RetainedTileCache.PRIORITY_VISIBLE, onReady = { newGenCallbacks++ }) { _, _ ->
+                newGenRendered++
+            },
+        )
+        // Repeated same-generation request while queued should not duplicate callbacks
+        assertFalse(
+            cache.enqueueRender(key, RetainedTileCache.PRIORITY_VISIBLE, onReady = { newGenCallbacks++ }) { _, _ ->
+                newGenRendered++
+            },
+        )
+        oldFinish.countDown()
+        assertTrue(cache.awaitIdle(5000L))
+        assertNotNull("Expected current-generation tile to publish cleanly", cache.getCached(key))
+        assertEquals(1, newGenRendered)
+        assertEquals(1, newGenCallbacks)
+        assertEquals(0, oldGenCallbacks2)
+        assertEquals(missesBefore + 1L, cache.statsSnapshot().misses)
+
+        // 2. Warmup-to-visible in-flight upgrade attaches callback once and fires on completion
+        val warmupKey = RetainedTileCache.TileKey(0L, 1, 3, 3)
+        cache.syncDigest(50L)
+        cache.updateActiveBucket(0L, 0)
+        val wStarted = CountDownLatch(1)
+        val wFinish = CountDownLatch(1)
+        assertTrue(
+            cache.enqueueRender(warmupKey, RetainedTileCache.PRIORITY_WARMUP, onReady = null) { _, _ ->
+                wStarted.countDown()
+                wFinish.await(3, TimeUnit.SECONDS)
+            },
+        )
+        assertTrue(wStarted.await(2, TimeUnit.SECONDS))
+        cache.updateActiveBucket(0L, 1)
+        var upgradedCallbacks = 0
+        assertFalse(
+            cache.enqueueRender(warmupKey, RetainedTileCache.PRIORITY_VISIBLE, onReady = { upgradedCallbacks++ }) { _, _ ->
+                fail("Visible upgrade must reuse in-flight warmup job")
+            },
+        )
+        assertFalse(
+            cache.enqueueRender(warmupKey, RetainedTileCache.PRIORITY_VISIBLE, onReady = { upgradedCallbacks++ }) { _, _ ->
+                fail("Repeated visible frame must deduplicate callback")
+            },
+        )
+        wFinish.countDown()
+        assertTrue(cache.awaitIdle(5000L))
+        assertNotNull(cache.getCached(warmupKey))
+        assertEquals(1, upgradedCallbacks)
+
+        // 3. Latched cancellation survives temporary bucket restoration
+        val keyLatch = RetainedTileCache.TileKey(0L, 2, 1, 1)
+        val s2 = CountDownLatch(1)
+        val bucketShifted = CountDownLatch(1)
+        val cancelChecked = CountDownLatch(1)
+        val bucketRestored = CountDownLatch(1)
+        var renderCancelledObserved = false
+        cache.updateActiveBucket(0L, 2)
+        cache.enqueueRender(keyLatch, RetainedTileCache.PRIORITY_VISIBLE) { _, isCancelled ->
+            s2.countDown()
+            bucketShifted.await(2, TimeUnit.SECONDS)
+            renderCancelledObserved = isCancelled()
+            cancelChecked.countDown()
+            bucketRestored.await(2, TimeUnit.SECONDS)
+        }
+        assertTrue(s2.await(2, TimeUnit.SECONDS))
+        cache.updateActiveBucket(0L, 5)
+        bucketShifted.countDown()
+        assertTrue(cancelChecked.await(2, TimeUnit.SECONDS))
+        cache.updateActiveBucket(0L, 2) // revert to original bucket before worker returns
+        bucketRestored.countDown()
+        assertTrue(cache.awaitIdle(5000L))
+        assertTrue(renderCancelledObserved)
+        assertEquals("Latched cancellation must block publication even after bucket reverts", null, cache.getCached(keyLatch))
+
+        // 4. Shutdown + reattach recreates worker cleanly
+        cache.shutdown()
+        cache.updateActiveBucket(0L, 0)
+        val reattachedKey = RetainedTileCache.TileKey(0L, 0, 5, 5)
+        var reattachedRendered = 0
+        var reattachedCallbacks = 0
+        assertTrue(
+            cache.enqueueRender(reattachedKey, RetainedTileCache.PRIORITY_VISIBLE, onReady = { reattachedCallbacks++ }) { _, _ ->
+                reattachedRendered++
+            },
+        )
+        assertTrue(cache.awaitIdle(5000L))
+        assertNotNull(cache.getCached(reattachedKey))
+        assertEquals(1, reattachedRendered)
+        assertEquals(1, reattachedCallbacks)
+        cache.shutdown()
+    }
+
+    @Test
+    fun cameraLimitFocusUnderflowSelectionGuardAndVisibleGridBudgetHold() {
+        // 1. Depth-limit transition keeps focal screen coordinate stationary
+        val tree = LevelTree()
+        var deep = tree.root
+        repeat(DocumentLimits.MAX_DEPTH) { deep = tree.childAt(deep, 1f, 1f) }
+        val cam = Camera(scale = 200f, transX = 40f, transY = -20f, level = deep)
+        val fx = 300f
+        val fy = 220f
+        val localFocusXBefore = cam.screenToLocalX(fx)
+        val localFocusYBefore = cam.screenToLocalY(fy)
+        cam.applyLevelTransitions(fx, fy)
+        assertEquals(DocumentLimits.LimitKind.DEPTH, cam.lastLimitHit)
+        assertEquals(localFocusXBefore, cam.screenToLocalX(fx), 1e-3f)
+        assertEquals(localFocusYBefore, cam.screenToLocalY(fy), 1e-3f)
+
+        // 2. Transform underflow keeps finite translation and SelectionModel.bbox() rejects non-finite projections
+        val underTree = LevelTree()
+        var deepChild = underTree.root
+        repeat(180) { deepChild = underTree.childAt(deepChild, 0.5f, 0.25f) }
+        val rootCam = Camera(scale = 1f, transX = 10f, transY = 20f, level = underTree.root)
+        val tr = rootCam.transformTo(deepChild)
+        assertEquals(0f, tr[0], 0f)
+        assertTrue(tr[1].isFinite() && tr[2].isFinite())
+
+        val doc = DrawingDocument()
+        var docLvl = doc.levelTree.root
+        repeat(200) { docLvl = doc.levelTree.childAt(docLvl, 1e10f, 1e10f) }
+        val validStroke = StrokeData(BrushSpec()).apply {
+            addPoint(StrokePoint(5f, 6f, 0.5f))
+            addPoint(StrokePoint(15f, 16f, 0.5f))
+        }
+        val overflowStroke = StrokeData(BrushSpec()).apply {
+            levelId = docLvl.id
+            addPoint(StrokePoint(1f, 1f, 0.5f))
+            addPoint(StrokePoint(2f, 2f, 0.5f))
+        }
+        doc.activeLayer.strokes.add(validStroke)
+        doc.activeLayer.strokes.add(overflowStroke)
+        doc.selection.camera = Camera(scale = 1f, level = doc.levelTree.root)
+        doc.selection.selected.add(validStroke)
+        doc.selection.selected.add(overflowStroke)
+        val bbox = doc.selection.bbox()
+        assertNotNull(bbox)
+        assertTrue("Selection bbox must never leak NaN: ${bbox!!.contentToString()}", bbox.all { it.isFinite() })
+
+        // 3. resetZoom clears lastLimitHit so stroke checkDocumentLimits still evaluates cleanly
+        val view = ZoomableCanvasView(app)
+        view.layout(0, 0, 512, 512)
+        val notices = ArrayList<DocumentLimits.LimitNotice>()
+        view.onDocumentLimitNotice = { notices.add(it) }
+        view.viewModel.document.activeLayer.strokes.add(StrokeData(BrushSpec()))
+        var d = view.viewModel.document.levelTree.root
+        repeat(DocumentLimits.MAX_DEPTH) { d = view.viewModel.document.levelTree.childAt(d, 0f, 0f) }
+        view.viewModel.camera.setTo(Camera(200f, 0f, 0f, d))
+        view.viewModel.camera.applyLevelTransitions(100f, 100f)
+        assertEquals(DocumentLimits.LimitKind.DEPTH, view.viewModel.camera.lastLimitHit)
+        view.resetZoom()
+        assertEquals(null, view.viewModel.camera.lastLimitHit)
+        notices.clear()
+        view.checkDocumentLimits()
+        assertTrue("Expected zero DEPTH limit notice after resetZoom()", notices.none { it.kind == DocumentLimits.LimitKind.DEPTH })
+
+        // 4. Visible tile grid (<= 36 tiles) whose bytes exceed primaryMaxBytes falls back to direct draw cleanly
+        val bigView = ZoomableCanvasView(app)
+        bigView.tileCacheStrokeThreshold = 1
+        bigView.viewModel.document.activeLayer.strokes.add(
+            StrokeData(BrushSpec(baseWidthWorld = 6f, color = Color.MAGENTA)).apply {
+                addPoint(StrokePoint(50f, 50f, 1f))
+                addPoint(StrokePoint(200f, 200f, 1f))
+            },
+        )
+        bigView.viewModel.document.reindex()
+        // 5x5 = 25 tiles (25 MiB > primaryMaxBytes <= 20 MiB)
+        val overscaledBmp = Bitmap.createBitmap(2060, 2060, Bitmap.Config.ARGB_8888)
+        bigView.drawScene(Canvas(overscaledBmp), includeInProgress = false, allowAsyncTiles = true)
+        assertTrue(bigView.tileCache.awaitIdle(5000L))
+        assertEquals("Oversized visible grid must skip retained tiling and draw directly", 0L, bigView.tileCache.misses)
+        assertEquals(0, bigView.tileCache.size())
+        overscaledBmp.recycle()
+
+        // 5. BrushTextureCache critical trim clears thread caches cleanly across worker generations
+        BrushTextureCache.clearDynamicCaches()
+        val shader = BrushTextureCache.createTintedGrainShader(
+            com.example.zoomart.model.GrainTexture.CANVAS,
+            Color.BLACK,
+            0.5f,
+            1.0f,
+        )
+        assertNotNull(shader)
+        assertTrue(BrushTextureCache.grainShaderCacheSize() > 0)
+        BrushTextureCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        assertEquals(0, BrushTextureCache.grainShaderCacheSize())
     }
 }

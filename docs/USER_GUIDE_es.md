@@ -10,7 +10,7 @@ Abre la **Guía de uso** desde la pantalla de título para leer estas instruccio
 2. Toca **Herramientas rápidas** en la barra superior para elegir entre pinceles **Recientes y frecuentes** o tus **Favoritos fijados**, o usa las categorías de la **Paleta izquierda** (**Lápiz**, **Copic**, **Pintura**, **Difuminar**, **Estudio**) para explorar los 25 preajustes.
 3. Dibuja con el lápiz. Usa un dedo para desplazar y dos dedos para pellizcar/hacer zoom (o dos dedos para navegar si el dibujo con dedo está activado).
 4. Arrastra el **Brush Puck** horizontalmente para ajustar el tamaño o verticalmente para la opacidad, o toca el centro para ejecutar tu acción rápida configurada (alternar Borrador por defecto).
-5. Abre **Tu estudio → Guardar copia** (o desliza el sector **Archivo** en la **Laguna** de la esquina) para guardar un punto de control o exportarlo como archivo `.zoomart`.
+5. Desliza el sector **Archivo** en la **Laguna** para guardar la sesión actual, abre **Tu estudio → Guardar copia** para guardar un punto de control con nombre y usa la acción independiente **Exportar archivo portátil** dentro de **Tu estudio** para exportar un archivo `.zoomart`.
 
 ## Espacio de trabajo híbrido y personalización de barras (HUD)
 

@@ -54,6 +54,18 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
         hudWidgets.add(HudEntry(view, keepVisibleOnUiHide))
     }
 
+    /** Updates a HUD widget's visibility while deferring changes made during fullscreen UI hide. */
+    fun setHudWidgetVisibility(view: View, targetVisibility: Int) {
+        val entry = hudWidgets.firstOrNull { it.view === view }
+        if (allPalettesHidden && entry != null && !entry.keepVisibleOnUiHide) {
+            hudPreHideVis[view] = targetVisibility
+            view.visibility = GONE
+        } else {
+            hudPreHideVis.remove(view)
+            view.visibility = targetVisibility
+        }
+    }
+
     /** One-tap UI visibility toggle (Lagoon wedge #6): hides all floating palettes while keeping Lagoon accessible. */
     fun setAllPalettesHidden(hidden: Boolean) {
         if (allPalettesHidden == hidden) return

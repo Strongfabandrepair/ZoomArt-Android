@@ -8,7 +8,7 @@
 - [Workspace tools](WORKSPACE_TOOLS.md) — Top Pill + Quick Tools popover, 4-surface HUD customization, gallery/export previews, resumable `.zoomart` archive jobs, orphan cleanup, interactive drawing guides, predictive stroke, symmetry, flood fill, and stabilization.
 - [Brand guide](BRAND_GUIDE.md) — orbital identity, palette, WCAG AA contrast tokens, semantic HUD overlay tokens, original vector icons and adaptive launcher.
 - [Studio theme](STUDIO_THEME.md) — ambient animation and lifecycle behavior.
-- [Release hardening](RELEASE_HARDENING.md) — implementation status, `319` passing unit tests across `42` suites, lint/release verification, async zoom-tiling & deep-zoom safeguard architecture, and dual-device USB verification checklist.
+- [Release hardening](RELEASE_HARDENING.md) — implementation status, `322` passing unit tests across `42` suites, lint/release verification, async zoom-tiling & deep-zoom safeguard architecture, and dual-device USB verification checklist.
 - [Repository README](../README.md) — setup, signing/build, and architecture overview.
 - [Changelog](../CHANGELOG.md) — development snapshot history.
 
@@ -20,4 +20,4 @@ Local device screenshots, recordings and artwork backups are deliberately not pu
 
 ## Current evidence
 
-On branch `feat/hud-customization-and-async-zoom-tiling`, **`319` local unit & Robolectric tests across `42` suites**, `lintDebug`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`, and `bundleRelease` pass with zero failures and zero lint errors (plus `-PrequireReleaseSigning=true` fast-fail verification). The offline guide is packaged in 4 locales (`USER_GUIDE.md`, `USER_GUIDE_es.md`, `USER_GUIDE_fr.md`, `USER_GUIDE_ar.md`) and checked alongside full resource parity (`524` strings + `2` arrays per locale). Physical USB dual-device execution (`13` tests across `DeviceSmokeTest` and `DrawingFrameProfileTest` on Samsung Galaxy Tab S9 FE and Galaxy Note 8) could not run inside the 0-USB cloud VM and remains recorded as the pre-merge gate in [Release hardening](RELEASE_HARDENING.md).
+On branch `feat/hud-customization-and-async-zoom-tiling`, **`322` local unit & Robolectric tests across `42` suites**, `lintDebug`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`, and `bundleRelease` pass with zero failures and zero lint errors (plus `-PrequireReleaseSigning=true` fast-fail verification). The offline guide is packaged in 4 locales (`USER_GUIDE.md`, `USER_GUIDE_es.md`, `USER_GUIDE_fr.md`, `USER_GUIDE_ar.md`) and checked alongside full resource parity (`524` strings + `2` arrays per locale). Physical USB dual-device execution (`13` tests across `DeviceSmokeTest` and `DrawingFrameProfileTest` on Samsung Galaxy Tab S9 FE and Galaxy Note 8) could not run inside the 0-USB cloud VM and remains recorded as the pre-merge gate in [Release hardening](RELEASE_HARDENING.md).

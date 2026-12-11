@@ -336,6 +336,9 @@ class LagoonMenuView(
             for (wedge in visibleWedges) {
                 virtualViewIds.add(wedge.ordinal)
             }
+            if (Wedge.UI_TOGGLE !in visibleWedges) {
+                virtualViewIds.add(Wedge.UI_TOGGLE.ordinal)
+            }
         }
 
         override fun onPopulateNodeForVirtualView(
@@ -344,7 +347,9 @@ class LagoonMenuView(
         ) {
             val wedge = Wedge.entries.getOrNull(virtualViewId) ?: return
             val wedges = visibleWedges
-            val visualIdx = wedges.indexOf(wedge).takeIf { it >= 0 } ?: return
+            val visualIdx = wedges.indexOf(wedge)
+            if (visualIdx < 0 && wedge != Wedge.UI_TOGGLE) return
+
             node.contentDescription = context.getString(
                 R.string.lagoon_wedge_a11y,
                 wedgeLabel(wedge),
@@ -360,13 +365,25 @@ class LagoonMenuView(
             val h = height.takeIf { it > 0 } ?: viewSizePx
             val ox = if (mirrored) w.toFloat() else 0f
             val oy = h.toFloat()
-            val wedgeSweep = 90f / wedges.size.coerceAtLeast(1)
-            val startDeg = if (mirrored) 270f - (visualIdx + 1) * wedgeSweep else 270f + visualIdx * wedgeSweep
-            val midRad = Math.toRadians((startDeg + wedgeSweep * 0.5f).toDouble())
-            val midR = (innerRadiusPx + outerRadiusPx) * 0.58f
-            val cx = (ox + cos(midRad).toFloat() * midR).toInt()
-            val cy = (oy + sin(midRad).toFloat() * midR).toInt()
-            val half = (16 * d).toInt().coerceAtLeast(8)
+            val cx: Int
+            val cy: Int
+            val half: Int
+            if (visualIdx >= 0) {
+                val wedgeSweep = 90f / wedges.size.coerceAtLeast(1)
+                val startDeg = if (mirrored) 270f - (visualIdx + 1) * wedgeSweep else 270f + visualIdx * wedgeSweep
+                val midRad = Math.toRadians((startDeg + wedgeSweep * 0.5f).toDouble())
+                val midR = (innerRadiusPx + outerRadiusPx) * 0.58f
+                cx = (ox + cos(midRad).toFloat() * midR).toInt()
+                cy = (oy + sin(midRad).toFloat() * midR).toInt()
+                half = (16 * d).toInt().coerceAtLeast(8)
+            } else {
+                // Separate center-hub path when UI_TOGGLE is configured as MODAL and omitted from outer wedges.
+                val hubAngle = Math.toRadians(if (mirrored) 225.0 else 315.0)
+                val hubR = innerRadiusPx * 0.52f
+                cx = (ox + cos(hubAngle).toFloat() * hubR).toInt()
+                cy = (oy + sin(hubAngle).toFloat() * hubR).toInt()
+                half = (innerRadiusPx * 0.45f).toInt().coerceAtLeast(8)
+            }
             val bounds = Rect(
                 (cx - half).coerceIn(0, (w - 2).coerceAtLeast(0)),
                 (cy - half).coerceIn(0, (h - 2).coerceAtLeast(0)),

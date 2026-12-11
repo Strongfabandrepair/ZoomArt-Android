@@ -585,6 +585,35 @@ class MainActivity : AppCompatActivity() {
             }
             entries.add(title to { handleLagoonWedge(wedge, flick = false) })
         }
+        // 4. Brush Puck modal items
+        for (item in hudConfig.brushPuckItems) {
+            if (item.placement != HudPlacement.MODAL) continue
+            when (com.example.zoomart.model.BrushPuckItemId.fromId(item.id)) {
+                com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE -> {
+                    entries.add(getString(R.string.hud_puck_item_mode) to {
+                        if (::brushPuck.isInitialized) {
+                            overlay.setHudWidgetVisibility(brushPuck, View.VISIBLE)
+                            brushPuck.mode = if (brushPuck.mode == BrushPuckView.PuckMode.BRUSH) {
+                                BrushPuckView.PuckMode.COLOR
+                            } else {
+                                BrushPuckView.PuckMode.BRUSH
+                            }
+                        }
+                    })
+                }
+                com.example.zoomart.model.BrushPuckItemId.QUICK_MENU -> {
+                    entries.add(getString(R.string.hud_puck_item_quick) to {
+                        val anchor = if (::brushPuck.isInitialized && brushPuck.visibility == View.VISIBLE) {
+                            brushPuck
+                        } else {
+                            dockPanel
+                        }
+                        toggleQuickToolsPopover(anchor)
+                    })
+                }
+                com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE, null -> Unit
+            }
+        }
         // Anti-lockout safety: always guarantee Customize Toolbars & Settings are reachable
         if (entries.none { it.first == getString(R.string.dock_customize) }) {
             entries.add(getString(R.string.customize_hud_btn) to { openHudCustomize(HudSurface.TOP_PILL) })
@@ -811,9 +840,7 @@ class MainActivity : AppCompatActivity() {
         rebuildToolStrip()
         if (::leftBrushPalette.isInitialized) {
             leftBrushPalette.applyCustomization(hudConfig)
-            if (!overlay.allPalettesHidden) {
-                leftBrushPalette.visibility = if (hudConfig.leftPaletteVisible) View.VISIBLE else View.GONE
-            }
+            overlay.setHudWidgetVisibility(leftBrushPalette, leftBrushPalette.desiredVisibility())
         }
         if (::lagoonMenu.isInitialized) {
             val mirrored = AppSettings.getLagoonMirrored(this)
@@ -828,9 +855,10 @@ class MainActivity : AppCompatActivity() {
                 .mapNotNull { item -> LagoonMenuView.Wedge.entries.firstOrNull { it.name == item.id } }
         }
         if (::brushPuck.isInitialized) {
-            if (!overlay.allPalettesHidden) {
-                brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
-            }
+            overlay.setHudWidgetVisibility(
+                brushPuck,
+                if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE,
+            )
             brushPuck.applyCustomization(hudConfig, puckCenterActionLabel(hudConfig.puckCenterAction))
         }
         if (::quickToolsPopover.isInitialized) {
@@ -1116,6 +1144,14 @@ class MainActivity : AppCompatActivity() {
         val nextHidden = !overlay.allPalettesHidden
         overlay.setAllPalettesHidden(nextHidden)
         lagoonMenu.uiHiddenState = nextHidden
+        if (!nextHidden) {
+            if (::leftBrushPalette.isInitialized) {
+                leftBrushPalette.visibility = leftBrushPalette.desiredVisibility()
+            }
+            if (::brushPuck.isInitialized) {
+                brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
+            }
+        }
         toast(getString(if (nextHidden) R.string.fullscreen_ui_toast else R.string.palettes_restored_toast))
     }
 
@@ -1994,8 +2030,11 @@ class MainActivity : AppCompatActivity() {
                 lagoonMenu.layoutParams = lp
             }
         }
-        if (::brushPuck.isInitialized && !overlay.allPalettesHidden) {
-            brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
+        if (::brushPuck.isInitialized) {
+            overlay.setHudWidgetVisibility(
+                brushPuck,
+                if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE,
+            )
         }
         scheduleAutosave()
     }

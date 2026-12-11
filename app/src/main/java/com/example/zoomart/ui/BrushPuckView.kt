@@ -83,21 +83,60 @@ class BrushPuckView(
             invalidate()
         }
 
+    private var orderedBadges: List<com.example.zoomart.model.BrushPuckItemId> = listOf(
+        com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE,
+        com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE,
+    )
+
+    private fun syncOrderedBadgesFromFlags() {
+        val next = ArrayList<com.example.zoomart.model.BrushPuckItemId>(3)
+        for (existing in orderedBadges) {
+            val enabled = when (existing) {
+                com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE -> showModeBadge
+                com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE -> showMoveBadge
+                com.example.zoomart.model.BrushPuckItemId.QUICK_MENU -> showQuickActionBadge
+            }
+            if (enabled) next.add(existing)
+        }
+        if (showModeBadge && com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE !in next) {
+            next.add(com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE)
+        }
+        if (showMoveBadge && com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE !in next) {
+            next.add(com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE)
+        }
+        if (showQuickActionBadge && com.example.zoomart.model.BrushPuckItemId.QUICK_MENU !in next) {
+            next.add(com.example.zoomart.model.BrushPuckItemId.QUICK_MENU)
+        }
+        orderedBadges = next
+    }
+
+    private fun badgeCenter(slotIndex: Int, cx: Float, cy: Float): Pair<Float, Float> {
+        val offset = outerR * 0.72f
+        return when (slotIndex) {
+            0 -> (cx - offset) to (cy - offset)
+            1 -> (cx + offset) to (cy - offset)
+            else -> (cx + offset) to (cy + offset)
+        }
+    }
+
     var showModeBadge: Boolean = true
         set(value) {
             field = value
+            syncOrderedBadgesFromFlags()
             invalidate()
         }
 
     var showMoveBadge: Boolean = true
         set(value) {
             field = value
+            syncOrderedBadgesFromFlags()
             invalidate()
         }
 
     var showQuickActionBadge: Boolean = false
         set(value) {
             field = value
+            syncOrderedBadgesFromFlags()
             invalidate()
         }
 
@@ -242,13 +281,13 @@ class BrushPuckView(
     }
 
     fun applyCustomization(config: com.example.zoomart.model.HudConfig, actionLabel: String?) {
-        val byId = config.brushPuckItems.associateBy { it.id }
-        showModeBadge = byId[com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE.name]?.placement ==
-            com.example.zoomart.model.HudPlacement.HUD
-        showMoveBadge = byId[com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE.name]?.placement ==
-            com.example.zoomart.model.HudPlacement.HUD
-        showQuickActionBadge = byId[com.example.zoomart.model.BrushPuckItemId.QUICK_MENU.name]?.placement ==
-            com.example.zoomart.model.HudPlacement.HUD
+        val visibleOrdered = config.brushPuckItems
+            .filter { it.placement == com.example.zoomart.model.HudPlacement.HUD }
+            .mapNotNull { com.example.zoomart.model.BrushPuckItemId.fromId(it.id) }
+        showModeBadge = com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE in visibleOrdered
+        showMoveBadge = com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE in visibleOrdered
+        showQuickActionBadge = com.example.zoomart.model.BrushPuckItemId.QUICK_MENU in visibleOrdered
+        orderedBadges = visibleOrdered
         centerActionLabel = actionLabel
         invalidate()
     }
@@ -383,31 +422,16 @@ class BrushPuckView(
             canvas.drawText("HSL", cx, cy + 3.5f * d, textPaint)
         }
 
-        // Top-left badge: toggle Brush <-> Color Puck mode
-        if (showModeBadge) {
-            val modeBx = cx - outerR * 0.72f
-            val modeBy = cy - outerR * 0.72f
-            canvas.drawCircle(modeBx, modeBy, badgeR, badgeBgPaint)
-            canvas.drawCircle(modeBx, modeBy, badgeR, borderPaint)
-            canvas.drawText(if (mode == PuckMode.BRUSH) "◐" else "✎", modeBx, modeBy + 3.5f * d, textPaint)
-        }
-
-        // Top-right badge: reposition drag handle
-        if (showMoveBadge) {
-            val moveBx = cx + outerR * 0.72f
-            val moveBy = cy - outerR * 0.72f
-            canvas.drawCircle(moveBx, moveBy, badgeR, badgeBgPaint)
-            canvas.drawCircle(moveBx, moveBy, badgeR, borderPaint)
-            canvas.drawText("✥", moveBx, moveBy + 3.5f * d, textPaint)
-        }
-
-        // Bottom-right badge: optional Quick Tools shortcut
-        if (showQuickActionBadge) {
-            val quickBx = cx + outerR * 0.72f
-            val quickBy = cy + outerR * 0.72f
-            canvas.drawCircle(quickBx, quickBy, badgeR, badgeBgPaint)
-            canvas.drawCircle(quickBx, quickBy, badgeR, borderPaint)
-            canvas.drawText("★", quickBx, quickBy + 3.5f * d, textPaint)
+        orderedBadges.forEachIndexed { idx, badgeId ->
+            val (bx, by) = badgeCenter(idx, cx, cy)
+            canvas.drawCircle(bx, by, badgeR, badgeBgPaint)
+            canvas.drawCircle(bx, by, badgeR, borderPaint)
+            val glyph = when (badgeId) {
+                com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE -> if (mode == PuckMode.BRUSH) "◐" else "✎"
+                com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE -> "✥"
+                com.example.zoomart.model.BrushPuckItemId.QUICK_MENU -> "★"
+            }
+            canvas.drawText(glyph, bx, by + 3.5f * d, textPaint)
         }
     }
 
@@ -415,20 +439,23 @@ class BrushPuckView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val cx = width * 0.5f
         val cy = height * 0.5f
-        val modeBx = cx - outerR * 0.72f
-        val modeBy = cy - outerR * 0.72f
-        val moveBx = cx + outerR * 0.72f
-        val moveBy = cy - outerR * 0.72f
-        val quickBx = cx + outerR * 0.72f
-        val quickBy = cy + outerR * 0.72f
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val distCenter = hypot(event.x - cx, event.y - cy)
-                val hitMode = showModeBadge && hypot(event.x - modeBx, event.y - modeBy) <= badgeR * 1.45f
-                val hitMove = showMoveBadge && hypot(event.x - moveBx, event.y - moveBy) <= badgeR * 1.45f
-                val hitQuick = showQuickActionBadge && hypot(event.x - quickBx, event.y - quickBy) <= badgeR * 1.45f
-                if (!hitMode && !hitMove && !hitQuick && distCenter > outerR + 6f * d) return false
+                var hitBadge: com.example.zoomart.model.BrushPuckItemId? = null
+                orderedBadges.forEachIndexed { idx, badgeId ->
+                    if (hitBadge == null) {
+                        val (bx, by) = badgeCenter(idx, cx, cy)
+                        if (hypot(event.x - bx, event.y - by) <= badgeR * 1.45f) {
+                            hitBadge = badgeId
+                        }
+                    }
+                }
+                val hitMode = hitBadge == com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE
+                val hitMove = hitBadge == com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE
+                val hitQuick = hitBadge == com.example.zoomart.model.BrushPuckItemId.QUICK_MENU
+                if (hitBadge == null && distCenter > outerR + 6f * d) return false
 
                 parent?.requestDisallowInterceptTouchEvent(true)
                 downX = event.x

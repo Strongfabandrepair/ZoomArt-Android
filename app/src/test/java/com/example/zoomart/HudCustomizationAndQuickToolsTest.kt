@@ -3,6 +3,7 @@ package com.example.zoomart
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
@@ -22,6 +23,8 @@ import com.example.zoomart.model.PuckCenterAction
 import com.example.zoomart.model.QuickToolsConfig
 import com.example.zoomart.model.SessionWriter
 import com.example.zoomart.model.TopPillItemId
+import com.example.zoomart.ui.HudCustomizeContentView
+import com.example.zoomart.ui.LagoonMenuView
 import com.example.zoomart.ui.ZoomableCanvasView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
@@ -380,6 +384,149 @@ class HudCustomizationAndQuickToolsTest {
             }
         } finally {
             RuntimeEnvironment.setQualifiers(prevQualifiers)
+        }
+    }
+
+    @Test
+    fun hudModalFooterLagoonHubModalDrawerPuckOrderAndFullscreenReconcileWork() {
+        fun bottomRelativeTo(child: View, ancestor: View): Int {
+            var top = child.top
+            var p = child.parent
+            while (p is View && p !== ancestor) {
+                top += p.top
+                p = p.parent
+            }
+            return top + child.height
+        }
+
+        // 1. HudCustomizeModal & Settings AlertDialog content keep Reset Surface, Reset All, and Done visible at 200% fontScale
+        val prevScale = RuntimeEnvironment.getFontScale()
+        RuntimeEnvironment.setFontScale(2.0f)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            main.openHudCustomize(HudSurface.BRUSH_PUCK)
+            measureAndLayout(main, 360, 640)
+            val card = main.hudCustomizeModal.contentView
+            assertTrue("Footer buttons must stay within modal height", card.bottom <= 640)
+            for (resId in listOf(R.string.hud_reset_surface, R.string.hud_reset_all, R.string.done_action)) {
+                val btn = collectViews(card).filterIsInstance<TextView>().first { it.text?.toString() == main.getString(resId) }
+                val btnBottom = bottomRelativeTo(btn, card)
+                assertTrue("${btn.text} clipped below modal bottom ($btnBottom > ${card.height})", btnBottom <= card.height)
+                assertTrue("${btn.text} zero height", btn.height > 0)
+            }
+            main.hudCustomizeModal.close()
+
+            // Verify standalone AlertDialog-style UNSPECIFIED height measurement (SettingsActivity flow)
+            val standalone = HudCustomizeContentView(
+                context = main,
+                initialConfig = HudConfig.default(),
+                initialSurface = HudSurface.TOP_PILL,
+                onApplyConfig = { _, _ -> },
+                onClose = {},
+            )
+            standalone.measure(
+                View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            standalone.layout(0, 0, standalone.measuredWidth, standalone.measuredHeight)
+            for (resId in listOf(R.string.hud_reset_surface, R.string.hud_reset_all, R.string.done_action)) {
+                val btn = collectViews(standalone).filterIsInstance<TextView>().first { it.text?.toString() == main.getString(resId) }
+                val btnBottom = bottomRelativeTo(btn, standalone)
+                assertTrue("Standalone dialog ${btn.text} clipped ($btnBottom > ${standalone.height})", btnBottom <= standalone.height)
+                assertTrue("Standalone dialog ${btn.text} zero height", btn.height > 0)
+            }
+
+            // 2. Lagoon ExploreByTouchHelper keeps center UI_TOGGLE node accessible even when UI_TOGGLE is MODAL
+            val customCfg = HudConfig.default()
+                .setPlacement(HudSurface.LAGOON, LagoonWedgeId.UI_TOGGLE.name, HudPlacement.MODAL)
+                .setPlacement(HudSurface.LEFT_PALETTE, com.example.zoomart.model.LeftPaletteItemId.PENCILS.name, HudPlacement.MODAL)
+                .copy(leftPaletteVisible = false)
+                .normalized()
+            main.applyHudConfig(customCfg, persist = false)
+            val decor = main.window.decorView
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(470, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, 320, 470)
+            val helper = main.lagoonMenu.accessibilityHelperForTest()
+            val ids = ArrayList<Int>()
+            val m = helper.javaClass.getDeclaredMethod("getVisibleVirtualViews", MutableList::class.java)
+            m.isAccessible = true
+            m.invoke(helper, ids)
+            assertTrue(ids.contains(LagoonMenuView.Wedge.UI_TOGGLE.ordinal))
+            val hubNode = helper.getAccessibilityNodeProvider(main.lagoonMenu)!!
+                .createAccessibilityNodeInfo(LagoonMenuView.Wedge.UI_TOGGLE.ordinal)!!
+            assertFalse(hubNode.contentDescription.isNullOrBlank())
+            val hubRect = android.graphics.Rect()
+            hubNode.getBoundsInScreen(hubRect)
+            assertFalse("Center hub bounds on screen must stay non-empty when UI_TOGGLE is MODAL", hubRect.isEmpty)
+
+            // Verify standalone LagoonMenuView as well
+            val standaloneLagoon = LagoonMenuView(main, {}, {}).apply {
+                visibleWedges = customCfg.lagoonWedges
+                    .filter { it.placement == HudPlacement.HUD }
+                    .mapNotNull { runCatching { LagoonMenuView.Wedge.valueOf(it.id) }.getOrNull() }
+                val spec = View.MeasureSpec.makeMeasureSpec(288, View.MeasureSpec.EXACTLY)
+                measure(spec, spec)
+                layout(0, 0, 288, 288)
+            }
+            val saHelper = standaloneLagoon.accessibilityHelperForTest()
+            val saIds = ArrayList<Int>()
+            m.invoke(saHelper, saIds)
+            assertTrue(saIds.contains(LagoonMenuView.Wedge.UI_TOGGLE.ordinal))
+            val saHub = saHelper.getAccessibilityNodeProvider(standaloneLagoon)!!
+                .createAccessibilityNodeInfo(LagoonMenuView.Wedge.UI_TOGGLE.ordinal)!!
+            assertFalse(saHub.contentDescription.isNullOrBlank())
+            val saScreenRect = android.graphics.Rect()
+            saHub.getBoundsInScreen(saScreenRect)
+            assertFalse("Center hub screen bounds must stay non-empty when UI_TOGGLE is MODAL", saScreenRect.isEmpty)
+
+            // 3. LeftBrushPaletteView modal drawer stays visible even when leftPaletteVisible == false
+            assertEquals(View.GONE, main.leftBrushPalette.visibility)
+            main.leftBrushPalette.toggleDrawer(com.example.zoomart.model.BrushCategory.PENCILS)
+            assertTrue(main.leftBrushPalette.drawerOpen)
+            assertEquals(View.VISIBLE, main.leftBrushPalette.visibility)
+            main.leftBrushPalette.setDrawerOpen(false)
+            assertEquals(View.GONE, main.leftBrushPalette.visibility)
+
+            // 4. Fullscreen Hide keeps config changes hidden until SHOW, then reconciles them cleanly
+            main.toggleAllUiPalettes() // HIDE
+            assertTrue(main.overlay.allPalettesHidden)
+            main.applyHudConfig(
+                main.hudConfig.copy(leftPaletteVisible = true).normalized(),
+                persist = false,
+            )
+            assertEquals("Left palette must stay hidden while fullscreen active", View.GONE, main.leftBrushPalette.visibility)
+            main.toggleAllUiPalettes() // SHOW
+            assertFalse(main.overlay.allPalettesHidden)
+            assertEquals("Config change during fullscreen must apply on SHOW", View.VISIBLE, main.leftBrushPalette.visibility)
+
+            // 5. BrushPuckView reorders badge hit targets when QUICK_MENU is moved before MODE_TOGGLE
+            val puck = main.brushPuck
+            measureAndLayout(main, 1080, 1920)
+            val reorderedPuckCfg = main.hudConfig
+                .setPlacement(HudSurface.BRUSH_PUCK, com.example.zoomart.model.BrushPuckItemId.QUICK_MENU.name, HudPlacement.HUD)
+                .moveItem(HudSurface.BRUSH_PUCK, 2, 0)
+            main.applyHudConfig(reorderedPuckCfg, persist = false)
+            var quickTapped = 0
+            puck.onQuickActionTap = { quickTapped++ }
+            val topLeftOffset = puck.width * 0.5f - (48f * main.resources.displayMetrics.density) * 0.72f
+            val ev = android.view.MotionEvent.obtain(
+                100L, 100L, android.view.MotionEvent.ACTION_DOWN, topLeftOffset, topLeftOffset, 0,
+            )
+            assertTrue(puck.onTouchEvent(ev))
+            ev.recycle()
+            assertEquals("Moving QUICK_MENU to index 0 must move its tap target to top-left badge slot", 1, quickTapped)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            RuntimeEnvironment.setFontScale(prevScale)
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            SessionWriter.awaitIdle()
         }
     }
 }

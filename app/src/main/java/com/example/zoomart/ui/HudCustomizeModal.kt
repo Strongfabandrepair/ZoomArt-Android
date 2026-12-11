@@ -147,14 +147,17 @@ class HudCustomizeContentView(
         addView(tabScroll)
 
         surfaceOptionsContainer = LinearLayout(context).apply { orientation = VERTICAL }
-        addView(surfaceOptionsContainer)
-
         rowsContainer = LinearLayout(context).apply { orientation = VERTICAL }
-        rowsScroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = true
+        val scrollBody = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(surfaceOptionsContainer)
             addView(rowsContainer)
         }
-        addView(rowsScroll, LayoutParams(LayoutParams.MATCH_PARENT, (280 * d).toInt()))
+        rowsScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            addView(scrollBody)
+        }
+        addView(rowsScroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
         // ----- Footer Buttons -----
         val footer = LinearLayout(context).apply {
@@ -192,6 +195,20 @@ class HudCustomizeContentView(
         rebuildBody()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val hMode = MeasureSpec.getMode(heightMeasureSpec)
+        val effectiveHeightSpec = if (hMode == MeasureSpec.UNSPECIFIED) {
+            val maxDialogH = minOf(
+                (600 * d).toInt(),
+                (resources.displayMetrics.heightPixels * 0.85f).toInt().coerceAtLeast((220 * d).toInt()),
+            )
+            MeasureSpec.makeMeasureSpec(maxDialogH, MeasureSpec.AT_MOST)
+        } else {
+            heightMeasureSpec
+        }
+        super.onMeasure(widthMeasureSpec, effectiveHeightSpec)
+    }
+
     fun updateState(newConfig: HudConfig, surface: HudSurface = activeSurface) {
         config = newConfig.normalized()
         activeSurface = surface
@@ -203,14 +220,7 @@ class HudCustomizeContentView(
         activeSurface = surface
         refreshTabs()
         rebuildBody()
-    }
-
-    fun setScrollHeight(heightPx: Int) {
-        val lp = rowsScroll.layoutParams ?: return
-        if (lp.height != heightPx) {
-            lp.height = heightPx
-            rowsScroll.layoutParams = lp
-        }
+        rowsScroll.scrollTo(0, 0)
     }
 
     private fun commitUpdate(immediate: Boolean = true) {
@@ -641,8 +651,6 @@ class HudCustomizeModal(
             lp.gravity = Gravity.CENTER
             contentView.layoutParams = lp
         }
-        val reservedChrome = (170 * d).toInt()
-        contentView.setScrollHeight((h - reservedChrome).coerceAtLeast((110 * d).toInt()))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

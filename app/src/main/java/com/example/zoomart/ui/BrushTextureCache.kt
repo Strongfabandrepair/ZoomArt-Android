@@ -44,6 +44,7 @@ object BrushTextureCache {
     )
 
     private val cacheLock = Any()
+    private val trimGeneration = AtomicLong(0L)
     private val grainCache = HashMap<GrainTexture, Bitmap>()
     private val customStamps = LinkedHashMap<String, Bitmap>()
     private val registeredGrainCaches = ArrayList<WeakReference<LruCache<GrainShaderKey, BitmapShader>>>()
@@ -89,37 +90,39 @@ object BrushTextureCache {
 
     /** Clears dynamically created grain shaders and soft-dab gradients across all worker threads. */
     fun clearDynamicCaches() {
-        val (grains, dabs) = synchronized(cacheLock) {
+        synchronized(cacheLock) {
+            trimGeneration.incrementAndGet()
             grainShaderHitsCounter.set(0L)
             grainShaderMissesCounter.set(0L)
             softDabHitsCounter.set(0L)
             softDabMissesCounter.set(0L)
-            registeredGrainCaches.mapNotNull { it.get() } to registeredSoftDabCaches.mapNotNull { it.get() }
+            registeredGrainCaches.removeAll { it.get() == null }
+            registeredSoftDabCaches.removeAll { it.get() == null }
+            for (ref in registeredGrainCaches) ref.get()?.evictAll()
+            for (ref in registeredSoftDabCaches) ref.get()?.evictAll()
         }
-        for (c in grains) c.evictAll()
-        for (c in dabs) c.evictAll()
     }
 
     /** Releases memory proportionally under OS / low-memory trim callbacks. */
     fun trimMemory(level: Int) {
-        val (grains, dabs) = synchronized(cacheLock) {
+        synchronized(cacheLock) {
             registeredGrainCaches.removeAll { it.get() == null }
             registeredSoftDabCaches.removeAll { it.get() == null }
             if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
                 grainCache.clear()
             }
-            registeredGrainCaches.mapNotNull { it.get() } to registeredSoftDabCaches.mapNotNull { it.get() }
-        }
-        when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
-                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
-                for (c in grains) c.evictAll()
-                for (c in dabs) c.evictAll()
-            }
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
-                for (c in grains) c.trimToSize(MAX_GRAIN_SHADERS / 2)
-                for (c in dabs) c.trimToSize(MAX_SOFT_DAB_GRADIENTS / 2)
+            when {
+                level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+                    level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                    trimGeneration.incrementAndGet()
+                    for (ref in registeredGrainCaches) ref.get()?.evictAll()
+                    for (ref in registeredSoftDabCaches) ref.get()?.evictAll()
+                }
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                    for (ref in registeredGrainCaches) ref.get()?.trimToSize(MAX_GRAIN_SHADERS / 2)
+                    for (ref in registeredSoftDabCaches) ref.get()?.trimToSize(MAX_SOFT_DAB_GRADIENTS / 2)
+                }
             }
         }
     }
@@ -164,6 +167,7 @@ object BrushTextureCache {
             grainShaderHitsCounter.incrementAndGet()
             return cached
         }
+        val startGen = trimGeneration.get()
         val base = grainBitmap(texture) ?: return null
         val w = base.width
         val h = base.height
@@ -181,7 +185,11 @@ object BrushTextureCache {
         val tinted = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
         val shader = BitmapShader(tinted, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
         grainShaderMissesCounter.incrementAndGet()
-        threadLru.put(key, shader)
+        synchronized(cacheLock) {
+            if (trimGeneration.get() == startGen) {
+                threadLru.put(key, shader)
+            }
+        }
         return shader
     }
 
@@ -199,6 +207,7 @@ object BrushTextureCache {
             softDabHitsCounter.incrementAndGet()
             return cached
         }
+        val startGen = trimGeneration.get()
         val hardStop = (hardBucket / 100f).coerceIn(0.01f, 0.98f)
         val solid = (clampedAlpha shl 24) or cleanRgb
         val gradient = RadialGradient(
@@ -210,7 +219,11 @@ object BrushTextureCache {
             Shader.TileMode.CLAMP,
         )
         softDabMissesCounter.incrementAndGet()
-        threadLru.put(key, gradient)
+        synchronized(cacheLock) {
+            if (trimGeneration.get() == startGen) {
+                threadLru.put(key, gradient)
+            }
+        }
         return gradient
     }
 

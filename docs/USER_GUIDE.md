@@ -61,7 +61,7 @@ ZoomArt stores drawn geometry in nested local coordinate frames (`LevelTree` / `
 
 ## Custom Brush Studio and Brush Library
 
-Open any category in the **Left Brush Palette** or **Quick Tools** to choose from **25 built-in Sketchbook-inspired brushes**:
+Open any category in the **Left Brush Palette** to choose from **25 built-in Sketchbook-inspired brushes**, or tap **Quick Tools** on the top pill for one-tap access to your Recent/Frequent and Pinned Favorite preset shortcuts:
 
 | Category | Built-in presets |
 |---|---|
@@ -82,11 +82,11 @@ The classic **Brush Atelier** panel (with **Ink Lab** and **Replay**) also remai
 
 ## Guides, symmetry, predictive stroke and flood fill
 
-- **Drawing Guides:** Choose **Straight Ruler, Ellipse Guide, French Curve** (with 3 curve profiles), or **Perspective Grid** from **More → Aids** or the Lagoon **Guides** wedge. Drag the guide's center handle to reposition or rotate it; strokes project cleanly onto the active guide while preserving infinite-zoom vector coordinates.
-- **Dynamic Symmetry:** Offers **Off, Vertical, Horizontal, 4-Way**, and **Radial Symmetry (2 to 16 axes)**. Axes center on the view, display live symmetry copies as you draw, and commit as a single atomic Undo/Redo step. Guides never appear in exports.
+- **Drawing Guides:** Choose **Straight Ruler, Ellipse Guide, French Curve** (with 3 curve profiles), or **Perspective Grid** from the Lagoon **Tools/Guides** wedge (**Guides** menu). Drag the guide's center handle to reposition or rotate it; strokes project cleanly onto the active guide while preserving infinite-zoom vector coordinates.
+- **Dynamic Symmetry:** Offers **Off, Vertical, Horizontal, 4-Way**, and **Radial Symmetry (2 to 16 axes)** (from Lagoon **Tools/Guides** or **More → Drawing aids**). Axes center on the view, display live symmetry copies as you draw, and commit as a single atomic Undo/Redo step. Guides never appear in exports.
 - **Predictive Stroke (Levels 1–5):** Level 0 uses direct input. Levels 1–5 apply progressive non-destructive curve smoothing during live preview; levels 2–5 also detect and snap straight lines, circles, ellipses, and circular arcs when you lift the stylus.
-- **Stabilization:** **Rope**, **Weighted**, and **Finish** smoothing modes remain available alongside **Streamline** in Custom Brush Studio.
-- **Flood Fill:** Choose **Solid**, **Linear Gradient**, or **Radial Gradient** fill with an adjustable **Tolerance** slider from **Drawing aids**. Tap a closed region (or drag for gradient direction) to fill the active layer.
+- **Stabilization:** **Rope**, **Weighted**, and **Finish** smoothing modes remain available alongside **Streamline** in Custom Brush Studio and **More → Drawing aids**.
+- **Flood Fill:** Choose **Solid**, **Linear Gradient**, or **Radial Gradient** fill with an adjustable **Tolerance** slider from the Lagoon **Tools/Guides** wedge (**Guides → Fill**). Tap a closed region (or drag for gradient direction) to fill the active layer.
 
 ## Color, erasing and undo
 

@@ -1,5 +1,6 @@
 import java.io.File
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -69,9 +70,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -82,6 +80,12 @@ android {
         checkReleaseBuilds = true
         htmlReport = true
         xmlReport = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
@@ -111,7 +115,7 @@ dependencies {
 }
 
 // Package the maintained guide directly, so the offline reader cannot drift from docs.
-val prepareUserGuide by tasks.registering(Sync::class) {
+val prepareUserGuide = tasks.register<Sync>("prepareUserGuide") {
     from(rootProject.file("docs/USER_GUIDE.md"))
     into(layout.buildDirectory.dir("generated/userGuideAssets"))
 }

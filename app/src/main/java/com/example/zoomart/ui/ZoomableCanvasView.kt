@@ -383,6 +383,12 @@ class ZoomableCanvasView @JvmOverloads constructor(
     internal var tileCacheEnabled: Boolean = true
     internal var asyncTileRasterization: Boolean = true
 
+    /** Frames that met the stroke threshold but fell back to direct draw because the visible grid exceeded the cache hard cap. */
+    internal var tileGridBypassCount: Long = 0L
+        private set
+    internal var tileGridEngagedFrames: Long = 0L
+        private set
+
     /** Maps all 11 LayerBlend modes onto API 29+ BlendMode or API 26-28 PorterDuff fallback. */
     private fun applyBlendTo(paint: Paint, blend: LayerBlend) {
         if (Build.VERSION.SDK_INT >= 29) {
@@ -1791,7 +1797,12 @@ class ZoomableCanvasView @JvmOverloads constructor(
         val ty1 = maxOf(ty0, floor((worldBottom - eps) / tileWorldSize).toInt())
         val tileCount = (tx1 - tx0 + 1L) * (ty1 - ty0 + 1L)
         val requiredVisibleBytes = tileCount * RetainedTileCache.TILE_BYTES.toLong()
-        if (tileCount !in 1L..36L || requiredVisibleBytes > tileCache.primaryMaxBytes.toLong()) return false
+        if (tileCount !in 1L..RetainedTileCache.MAX_VISIBLE_TILES.toLong() ||
+            !tileCache.ensureVisibleCapacity(requiredVisibleBytes)
+        ) {
+            tileGridBypassCount++
+            return false
+        }
 
         val digest = computeSceneDigest(doc)
         tileCache.syncDigest(digest)
@@ -2011,6 +2022,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 visibleStudioStrokes >= tileCacheStudioStrokeThreshold
             ) {
                 if (drawTileGridOverlay(canvas, camera, doc, clip, allowAsyncTiles)) {
+                    tileGridEngagedFrames++
                     if (includeInProgress) {
                         drawInProgressAndBookmarks(canvas, camera, clip)
                     }
@@ -3053,9 +3065,8 @@ class ZoomableCanvasView @JvmOverloads constructor(
 
     fun trimMemory(level: Int) {
         tileCache.trimMemory(level)
-        when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
-                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+        when (TrimPolicy.classify(level)) {
+            TrimPolicy.Action.HARD -> {
                 synchronized(cacheWriteLock) {
                     renderCacheGeneration.incrementAndGet()
                     outlineCache.evictAll()
@@ -3063,13 +3074,13 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 }
                 cachedSnapshot = null
             }
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+            TrimPolicy.Action.SOFT -> {
                 synchronized(cacheWriteLock) {
                     outlineCache.trimToSize((outlineCache.maxSize() / 2).coerceAtLeast(1))
                     imageCache.trimToSize((imageCache.maxSize() / 2).coerceAtLeast(1))
                 }
             }
+            TrimPolicy.Action.NONE -> Unit
         }
     }
 

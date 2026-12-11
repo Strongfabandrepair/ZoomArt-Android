@@ -108,21 +108,20 @@ object BrushTextureCache {
         synchronized(cacheLock) {
             registeredGrainCaches.removeAll { it.get() == null }
             registeredSoftDabCaches.removeAll { it.get() == null }
-            if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+            if (level >= TrimPolicy.COMPLETE) {
                 grainCache.clear()
             }
-            when {
-                level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
-                    level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+            when (TrimPolicy.classify(level)) {
+                TrimPolicy.Action.HARD -> {
                     trimGeneration.incrementAndGet()
                     for (ref in registeredGrainCaches) ref.get()?.evictAll()
                     for (ref in registeredSoftDabCaches) ref.get()?.evictAll()
                 }
-                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                TrimPolicy.Action.SOFT -> {
                     for (ref in registeredGrainCaches) ref.get()?.trimToSize(MAX_GRAIN_SHADERS / 2)
                     for (ref in registeredSoftDabCaches) ref.get()?.trimToSize(MAX_SOFT_DAB_GRADIENTS / 2)
                 }
+                TrimPolicy.Action.NONE -> Unit
             }
         }
     }

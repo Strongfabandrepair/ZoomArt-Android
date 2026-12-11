@@ -197,7 +197,7 @@ class DenseRenderingPerformanceTest {
         assertTrue("Expected tile misses on cold frame", view.tileCache.misses > 0L)
         assertTrue(
             "Tile cache bytes must stay within budget",
-            view.tileCache.currentBytes() <= view.tileCache.maxBytes,
+            view.tileCache.currentBytes() <= view.tileCache.hardMaxBytes,
         )
 
         val hitsBeforePan = view.tileCache.hits

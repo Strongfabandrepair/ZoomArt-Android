@@ -24,6 +24,8 @@ import kotlin.math.pow
  */
 class RetainedTileCache(
     val maxBytes: Int = defaultMaxBytes(),
+    /** Upper bound the primary budget may grow to so a full visible grid always fits. */
+    val hardMaxBytes: Int = defaultHardMaxBytes(),
 ) {
 
     data class TileKey(
@@ -96,9 +98,20 @@ class RetainedTileCache(
     private var activeScaleBucket: Int = Int.MIN_VALUE
 
     private val fallbackMaxBytes = minOf(maxBytes / 4, 4 * 1024 * 1024).coerceAtLeast(1)
-    val primaryMaxBytes: Int = (maxBytes - fallbackMaxBytes).coerceAtLeast(1)
+    private val basePrimaryMaxBytes: Int = (maxBytes - fallbackMaxBytes).coerceAtLeast(1)
+    private val hardPrimaryMaxBytes: Int = (maxOf(hardMaxBytes, maxBytes) - fallbackMaxBytes).coerceAtLeast(basePrimaryMaxBytes)
 
-    private val cache = object : LruCache<TileKey, Bitmap>(primaryMaxBytes) {
+    @Volatile
+    private var growthBlockStartNanos: Long = 0L
+
+    @Volatile
+    private var growthBlocked: Boolean = false
+
+    /** Current primary (visible/warm tile) budget; grows on demand up to the hard cap. */
+    val primaryMaxBytes: Int
+        get() = cache.maxSize()
+
+    private val cache = object : LruCache<TileKey, Bitmap>(basePrimaryMaxBytes) {
         override fun sizeOf(key: TileKey, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
 
         override fun entryRemoved(
@@ -458,21 +471,53 @@ class RetainedTileCache(
         oldExecutor?.shutdown()
     }
 
-    /** Drops or trims retained bitmaps in response to OS memory trim levels. */
+    /**
+     * Drops or trims retained bitmaps in response to OS memory trim levels.
+     *
+     * Handles Android 14+/16 process-lifecycle levels (`UI_HIDDEN`, `BACKGROUND`, `MODERATE`,
+     * `COMPLETE`) and the legacy foreground `RUNNING_*` levels still delivered on Android 9.
+     */
     fun trimMemory(level: Int) {
-        when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
-                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+        when (TrimPolicy.classify(level)) {
+            TrimPolicy.Action.HARD -> {
                 cancelPending()
                 clear()
-            }
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
                 synchronized(lock) {
-                    previousDigestFallback.evictAll()
-                    cache.trimToSize((primaryMaxBytes / 2).coerceAtLeast(1))
+                    cache.resize(basePrimaryMaxBytes)
+                    growthBlockStartNanos = System.nanoTime()
+                    growthBlocked = true
                 }
             }
+            TrimPolicy.Action.SOFT -> {
+                synchronized(lock) {
+                    previousDigestFallback.evictAll()
+                    cache.resize(basePrimaryMaxBytes)
+                    cache.trimToSize((basePrimaryMaxBytes / 2).coerceAtLeast(1))
+                    growthBlockStartNanos = System.nanoTime()
+                    growthBlocked = true
+                }
+            }
+            TrimPolicy.Action.NONE -> Unit
+        }
+    }
+
+    /**
+     * Grows the primary tile budget so a complete visible grid of [requiredVisibleBytes] fits with
+     * headroom for stale fallbacks and warm-up, bounded by [hardMaxBytes]. Returns false when the
+     * grid cannot safely fit (caller must draw directly) — the old silent-bypass condition.
+     */
+    fun ensureVisibleCapacity(requiredVisibleBytes: Long): Boolean {
+        synchronized(lock) {
+            val limit = if (growthBlocked && System.nanoTime() - growthBlockStartNanos < GROWTH_BLOCK_NANOS) {
+                basePrimaryMaxBytes.toLong()
+            } else {
+                hardPrimaryMaxBytes.toLong()
+            }
+            if (requiredVisibleBytes > limit) return false
+            val headroom = (requiredVisibleBytes / 4).coerceAtLeast(2L * TILE_BYTES)
+            val target = (requiredVisibleBytes + headroom).coerceIn(basePrimaryMaxBytes.toLong(), limit)
+            if (target > cache.maxSize()) cache.resize(target.toInt())
+            return true
         }
     }
 
@@ -538,6 +583,21 @@ class RetainedTileCache(
         const val PRIORITY_VISIBLE = 0
         const val PRIORITY_WARMUP = 1
         private const val MAX_FALLBACK_BUCKET_DISTANCE = 4
+        private const val GROWTH_BLOCK_NANOS = 8_000_000_000L
+
+        /** Largest visible grid the compositor will retain; covers 1440x2960 portrait and 2560x1600 tablets. */
+        const val MAX_VISIBLE_TILES = 48
+
+        /**
+         * Hard ceiling for the grown primary + fallback budget. Bitmaps live in native memory on API 26+
+         * (Android 9 Note 8 included), so a quarter of the app heap limit, clamped to 32..64 MiB, leaves
+         * room for a full 48-tile grid on 256 MiB-class heaps while staying safe on tight ones.
+         */
+        fun defaultHardMaxBytes(): Int {
+            val maxMem = Runtime.getRuntime().maxMemory()
+            if (maxMem <= 0L) return 32 * 1024 * 1024
+            return (maxMem / 4L).coerceIn(32L * 1024L * 1024L, 64L * 1024L * 1024L).toInt()
+        }
 
         fun defaultMaxBytes(): Int {
             val maxMem = Runtime.getRuntime().maxMemory()

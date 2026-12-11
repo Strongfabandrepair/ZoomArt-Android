@@ -20,6 +20,7 @@ import com.example.zoomart.model.StrokePoint
 import com.example.zoomart.model.StrokeTransforms
 import com.example.zoomart.ui.BrushTextureCache
 import com.example.zoomart.ui.RetainedTileCache
+import com.example.zoomart.ui.TrimPolicy
 import com.example.zoomart.ui.ZoomableCanvasView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,8 +109,8 @@ class ZoomPipelineHardeningTest {
         view.drawScene(canvas, includeInProgress = false, allowAsyncTiles = true)
         assertTrue(view.tileCache.awaitIdle(5000L))
         assertTrue(
-            "Tile cache total bytes (${view.tileCache.currentBytes()}) exceeded maxBytes (${view.tileCache.maxBytes})",
-            view.tileCache.currentBytes() <= view.tileCache.maxBytes,
+            "Tile cache total bytes (${view.tileCache.currentBytes()}) exceeded hardMaxBytes (${view.tileCache.hardMaxBytes})",
+            view.tileCache.currentBytes() <= view.tileCache.hardMaxBytes,
         )
 
         // Verify stale epoch cancellation when pending job is preempted
@@ -462,7 +463,8 @@ class ZoomPipelineHardeningTest {
         view.checkDocumentLimits()
         assertTrue("Expected zero DEPTH limit notice after resetZoom()", notices.none { it.kind == DocumentLimits.LimitKind.DEPTH })
 
-        // 4. Visible tile grid (<= 36 tiles) whose bytes exceed primaryMaxBytes falls back to direct draw cleanly
+        // 4. Large visible tile grids (25 tiles = 25 MiB, above the base budget) must GROW the cache and engage
+        //    retained tiling instead of silently falling back to direct draw (tile-cache bypass regression).
         val bigView = ZoomableCanvasView(app)
         bigView.tileCacheStrokeThreshold = 1
         bigView.viewModel.document.activeLayer.strokes.add(
@@ -472,13 +474,24 @@ class ZoomPipelineHardeningTest {
             },
         )
         bigView.viewModel.document.reindex()
-        // 5x5 = 25 tiles (25 MiB > primaryMaxBytes <= 20 MiB)
-        val overscaledBmp = Bitmap.createBitmap(2060, 2060, Bitmap.Config.ARGB_8888)
-        bigView.drawScene(Canvas(overscaledBmp), includeInProgress = false, allowAsyncTiles = true)
-        assertTrue(bigView.tileCache.awaitIdle(5000L))
-        assertEquals("Oversized visible grid must skip retained tiling and draw directly", 0L, bigView.tileCache.misses)
-        assertEquals(0, bigView.tileCache.size())
-        overscaledBmp.recycle()
+        val tabletBmp = Bitmap.createBitmap(2060, 2060, Bitmap.Config.ARGB_8888)
+        bigView.drawScene(Canvas(tabletBmp), includeInProgress = false, allowAsyncTiles = true)
+        assertTrue(bigView.tileCache.awaitIdle(10000L))
+        assertEquals("Visible grid within the hard cap must never bypass tiling", 0L, bigView.tileGridBypassCount)
+        assertEquals(1L, bigView.tileGridEngagedFrames)
+        assertTrue("Tile cache must engage on a 25-tile grid", bigView.tileCache.misses + bigView.tileCache.hits > 0L)
+        assertTrue(
+            "Primary budget must have grown to hold the whole visible grid",
+            bigView.tileCache.primaryMaxBytes >= 25L * RetainedTileCache.TILE_BYTES,
+        )
+        tabletBmp.recycle()
+
+        // 4b. Grid beyond MAX_VISIBLE_TILES still draws directly (bounded memory) and is counted, never silent.
+        val hugeBmp = Bitmap.createBitmap(4700, 3100, Bitmap.Config.ARGB_8888)
+        val bypassBefore = bigView.tileGridBypassCount
+        bigView.drawScene(Canvas(hugeBmp), includeInProgress = false, allowAsyncTiles = true)
+        assertEquals(bypassBefore + 1L, bigView.tileGridBypassCount)
+        hugeBmp.recycle()
 
         // 5. BrushTextureCache critical trim clears thread caches cleanly across worker generations
         BrushTextureCache.clearDynamicCaches()
@@ -492,5 +505,38 @@ class ZoomPipelineHardeningTest {
         assertTrue(BrushTextureCache.grainShaderCacheSize() > 0)
         BrushTextureCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
         assertEquals(0, BrushTextureCache.grainShaderCacheSize())
+    }
+
+    @Test
+    fun tileBudgetGrowsToFitVisibleGridAndTrimLevelsShrinkItOnAndroid9And16() {
+        val mib = 1024L * 1024L
+        val cache = RetainedTileCache(maxBytes = 8 * 1024 * 1024, hardMaxBytes = 48 * 1024 * 1024)
+        val base = cache.primaryMaxBytes
+        assertEquals(6L * mib, base.toLong())
+
+        // A tablet-sized 24-tile grid used to exceed the base budget and silently bypass tiling.
+        assertTrue(cache.ensureVisibleCapacity(24L * mib))
+        assertTrue(cache.primaryMaxBytes >= 24L * mib)
+        assertTrue(cache.primaryMaxBytes <= 46L * mib)
+        assertTrue(cache.ensureVisibleCapacity(46L * mib))
+        assertFalse("Beyond hard cap must refuse (direct draw)", cache.ensureVisibleCapacity(47L * mib))
+
+        // Android 14+/16 levels without the deprecated RUNNING_* constants.
+        assertEquals(TrimPolicy.Action.SOFT, TrimPolicy.classify(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertEquals(TrimPolicy.Action.HARD, TrimPolicy.classify(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
+        // Legacy Android 9 levels.
+        assertEquals(TrimPolicy.Action.NONE, TrimPolicy.classify(5))
+        assertEquals(TrimPolicy.Action.SOFT, TrimPolicy.classify(10))
+        assertEquals(TrimPolicy.Action.HARD, TrimPolicy.classify(15))
+        assertEquals(TrimPolicy.Action.HARD, TrimPolicy.classify(60))
+        assertEquals(TrimPolicy.Action.HARD, TrimPolicy.classify(80))
+
+        cache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertEquals("UI_HIDDEN must release grown capacity", base, cache.primaryMaxBytes)
+        assertFalse("Growth is blocked briefly after trim to avoid thrash under pressure", cache.ensureVisibleCapacity(24L * mib))
+        cache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        assertEquals(base, cache.primaryMaxBytes)
+        assertEquals(0, cache.size())
+        cache.shutdown()
     }
 }

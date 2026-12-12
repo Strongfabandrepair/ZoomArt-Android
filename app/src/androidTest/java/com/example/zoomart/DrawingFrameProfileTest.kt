@@ -30,6 +30,8 @@ class DrawingFrameProfileTest {
                 val statsStart = activity.canvas.tileCache.statsSnapshot()
                 val bypassStart = activity.canvas.tileGridBypassCount
                 val engagedStart = activity.canvas.tileGridEngagedFrames
+                val overlayNanosStart = activity.canvas.tileOverlayNanos
+                val fallbackNanosStart = activity.canvas.tileFallbackLookupNanos
                 val samples=Collections.synchronizedList(mutableListOf<Double>())
                 val dropped=java.util.concurrent.atomic.AtomicInteger()
                 val done=CountDownLatch(1)
@@ -72,9 +74,11 @@ class DrawingFrameProfileTest {
                 val dWarmup = statsEnd.warmupRenders - statsStart.warmupRenders
                 val bypass = activity.canvas.tileGridBypassCount - bypassStart
                 val engaged = activity.canvas.tileGridEngagedFrames - engagedStart
+                val overlayMsPerFrame = (activity.canvas.tileOverlayNanos - overlayNanosStart) / 1_000_000.0 / engaged.coerceAtLeast(1L)
+                val fallbackMsPerFrame = (activity.canvas.tileFallbackLookupNanos - fallbackNanosStart) / 1_000_000.0 / engaged.coerceAtLeast(1L)
                 assertEquals("$count strokes: visible tile grid bypassed to direct draw $bypass times (cache budget/eligibility regression)", 0L, bypass)
                 assertTrue("$count strokes: RetainedTileCache never engaged (tileHits+tileMisses=0, engagedFrames=$engaged); silent direct-draw fallback", dHits + dMisses > 0L && engaged > 0L)
-                val report="$count strokes/${count*40} points: frames=${sorted.size}, p50=${sorted[sorted.size/2]} ms, p95=${sorted[(sorted.size*0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, over16.7=${sorted.count { it>16.7 }}, tileHits=$dHits, tileMisses=$dMisses, fallbackHits=$dFallback, warmupRenders=$dWarmup, engagedFrames=$engaged, gridBypass=$bypass, missedMetrics=${dropped.get()}"
+                val report="$count strokes/${count*40} points: frames=${sorted.size}, p50=${sorted[sorted.size/2]} ms, p95=${sorted[(sorted.size*0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, over16.7=${sorted.count { it>16.7 }}, tileHits=$dHits, tileMisses=$dMisses, fallbackHits=$dFallback, warmupRenders=$dWarmup, engagedFrames=$engaged, gridBypass=$bypass, uiTileCompositeMsPerFrame=${"%.3f".format(overlayMsPerFrame)}, fallbackLookupMsPerFrame=${"%.3f".format(fallbackMsPerFrame)}, missedMetrics=${dropped.get()}"
                 android.util.Log.i("ZoomArtFrames",report)
                 java.io.File(instrumentation.targetContext.cacheDir,"frame_profile_$count.txt").writeText(report)
             }
@@ -107,6 +111,8 @@ class DrawingFrameProfileTest {
                 val statsStart = activity.canvas.tileCache.statsSnapshot()
                 val bypassStart = activity.canvas.tileGridBypassCount
                 val engagedStart = activity.canvas.tileGridEngagedFrames
+                val overlayNanosStart = activity.canvas.tileOverlayNanos
+                val fallbackNanosStart = activity.canvas.tileFallbackLookupNanos
                 val samples = Collections.synchronizedList(mutableListOf<Double>())
                 val dropped = java.util.concurrent.atomic.AtomicInteger()
                 val done = CountDownLatch(1)
@@ -168,9 +174,11 @@ class DrawingFrameProfileTest {
                 val dWarmup = statsEnd.warmupRenders - statsStart.warmupRenders
                 val bypass = activity.canvas.tileGridBypassCount - bypassStart
                 val engaged = activity.canvas.tileGridEngagedFrames - engagedStart
+                val overlayMsPerFrame = (activity.canvas.tileOverlayNanos - overlayNanosStart) / 1_000_000.0 / engaged.coerceAtLeast(1L)
+                val fallbackMsPerFrame = (activity.canvas.tileFallbackLookupNanos - fallbackNanosStart) / 1_000_000.0 / engaged.coerceAtLeast(1L)
                 assertEquals("mixed $count strokes: visible tile grid bypassed to direct draw $bypass times (cache budget/eligibility regression)", 0L, bypass)
                 assertTrue("mixed $count strokes: RetainedTileCache never engaged (tileHits+tileMisses=0, engagedFrames=$engaged); silent direct-draw fallback", dHits + dMisses > 0L && engaged > 0L)
-                val report = "mixed_${count}strokes: frames=${sorted.size}, p50=${sorted[sorted.size / 2]} ms, p95=${sorted[(sorted.size * 0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, tileHits=$dHits, tileMisses=$dMisses, fallbackHits=$dFallback, warmupRenders=$dWarmup, engagedFrames=$engaged, gridBypass=$bypass, missedMetrics=${dropped.get()}"
+                val report = "mixed_${count}strokes: frames=${sorted.size}, p50=${sorted[sorted.size / 2]} ms, p95=${sorted[(sorted.size * 0.95).toInt().coerceAtMost(sorted.lastIndex)]} ms, tileHits=$dHits, tileMisses=$dMisses, fallbackHits=$dFallback, warmupRenders=$dWarmup, engagedFrames=$engaged, gridBypass=$bypass, uiTileCompositeMsPerFrame=${"%.3f".format(overlayMsPerFrame)}, fallbackLookupMsPerFrame=${"%.3f".format(fallbackMsPerFrame)}, missedMetrics=${dropped.get()}"
                 android.util.Log.i("ZoomArtFrames", report)
                 java.io.File(instrumentation.targetContext.cacheDir, "mixed_frame_profile_$count.txt").writeText(report)
             }

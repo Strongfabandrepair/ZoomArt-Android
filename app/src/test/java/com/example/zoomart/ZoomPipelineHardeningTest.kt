@@ -72,12 +72,15 @@ class ZoomPipelineHardeningTest {
         // Frame 1: hold background worker on a sentinel latch to prove cold draw schedules async work cleanly
         val coldWorkerStarted = CountDownLatch(1)
         val coldWorkerRelease = CountDownLatch(1)
+        val sentinelWatchdogExpired = java.util.concurrent.atomic.AtomicBoolean(false)
         view.tileCache.enqueueRender(
             RetainedTileCache.TileKey(-99L, 0, 0, 0),
             RetainedTileCache.PRIORITY_VISIBLE,
         ) { _, _ ->
             coldWorkerStarted.countDown()
-            coldWorkerRelease.await(3, TimeUnit.SECONDS)
+            // Held until the test releases it after the cold-frame assertions; the generous bounded watchdog
+            // only prevents a hung test and its expiry is reported separately below.
+            if (!coldWorkerRelease.await(60, TimeUnit.SECONDS)) sentinelWatchdogExpired.set(true)
         }
         assertTrue(coldWorkerStarted.await(2, TimeUnit.SECONDS))
 
@@ -87,6 +90,7 @@ class ZoomPipelineHardeningTest {
         assertTrue("Cold async draw should queue background jobs while worker is occupied", view.tileCache.pendingJobCount() > pendingBefore)
         assertEquals("Cold async draw should not synchronously increment misses", missBefore, view.tileCache.misses)
         coldWorkerRelease.countDown()
+        assertFalse("Sentinel watchdog expired before the cold-frame assertions finished", sentinelWatchdogExpired.get())
         assertTrue("Background worker must populate tiles cleanly", view.tileCache.awaitIdle(5000L))
         assertTrue("Background render should populate at least one tile", view.tileCache.misses > missBefore)
 
@@ -537,6 +541,97 @@ class ZoomPipelineHardeningTest {
         cache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertEquals(base, cache.primaryMaxBytes)
         assertEquals(0, cache.size())
+        cache.shutdown()
+    }
+
+    @Test
+    fun batchedFallbackLookupMatchesPerTileLookupAndCountsHitsOncePerResolvedTile() {
+        val cache = RetainedTileCache()
+        fun put(bucket: Int, x: Int, y: Int, level: Long = 0L) =
+            cache.getOrRender(RetainedTileCache.TileKey(level, bucket, x, y)) { }
+        put(0, 0, 0); put(0, 1, 0)
+        put(2, 0, 0); put(2, 1, 0); put(2, 5, 5)
+        put(7, 0, 0) // beyond MAX_FALLBACK_BUCKET_DISTANCE of bucket 1
+        val targets = listOf(
+            RetainedTileCache.TileKey(0L, 1, 0, 0),
+            RetainedTileCache.TileKey(0L, 1, 1, 0),
+            RetainedTileCache.TileKey(0L, 3, 0, 0),
+            RetainedTileCache.TileKey(0L, 1, 40, 40), // nothing overlaps
+            RetainedTileCache.TileKey(99L, 1, 0, 0), // other level
+        )
+        val single = targets.map { t -> cache.findFallbackPatches(t).map { it.key } }
+        val before = cache.fallbackHits
+        val batched = cache.findFallbackPatchesFor(targets).map { list -> list.map { it.key } }
+        assertEquals(single, batched)
+        assertEquals(targets.size, batched.size)
+        assertTrue("Nearest-bucket tie must prefer the lower bucket", batched[0].all { it.scaleBucket == 0 })
+        assertTrue(batched[3].isEmpty())
+        assertTrue(batched[4].isEmpty())
+        assertEquals(batched.count { it.isNotEmpty() }.toLong(), cache.fallbackHits - before)
+        assertTrue(cache.findFallbackPatchesFor(emptyList()).isEmpty())
+        cache.shutdown()
+    }
+
+    @Test
+    fun queuedWarmupPromotedToVisibleIsReorderedAheadOfOtherVisibleTiles() {
+        val cache = RetainedTileCache()
+        cache.syncDigest(1L)
+        cache.updateActiveBucket(0L, 0)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val order = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        assertTrue(
+            cache.enqueueRender(RetainedTileCache.TileKey(0L, 0, 9, 9), RetainedTileCache.PRIORITY_VISIBLE) { _, _ ->
+                started.countDown()
+                release.await(30, TimeUnit.SECONDS)
+            },
+        )
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        val warm = RetainedTileCache.TileKey(0L, 0, 0, 0)
+        assertTrue(cache.enqueueRender(warm, RetainedTileCache.PRIORITY_WARMUP, distanceScore = 100) { _, _ -> order.add(0) })
+        assertTrue(
+            cache.enqueueRender(RetainedTileCache.TileKey(0L, 0, 1, 0), RetainedTileCache.PRIORITY_VISIBLE, distanceScore = 50) { _, _ -> order.add(1) },
+        )
+        // The warmup tile becomes visible at the center: it must now outrank the queued peripheral tile.
+        assertFalse(cache.enqueueRender(warm, RetainedTileCache.PRIORITY_VISIBLE, distanceScore = 0) { _, _ -> order.add(-1) })
+        release.countDown()
+        assertTrue(cache.awaitIdle(10000L))
+        assertEquals(listOf(0, 1), order.toList())
+        cache.shutdown()
+    }
+
+    @Test
+    fun latchedCancelledJobDoesNotAbsorbBucketAToBToARequest() {
+        val cache = RetainedTileCache()
+        cache.syncDigest(1L)
+        cache.updateActiveBucket(0L, 0)
+        val key = RetainedTileCache.TileKey(0L, 0, 0, 0)
+        val started = CountDownLatch(1)
+        val proceedToCheck = CountDownLatch(1)
+        val observed = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        assertTrue(
+            cache.enqueueRender(key, RetainedTileCache.PRIORITY_VISIBLE) { _, isCancelled ->
+                started.countDown()
+                proceedToCheck.await(30, TimeUnit.SECONDS)
+                if (isCancelled()) observed.countDown()
+                finish.await(30, TimeUnit.SECONDS)
+            },
+        )
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        cache.updateActiveBucket(0L, 1) // B
+        proceedToCheck.countDown()
+        assertTrue("First job must latch cancellation under bucket B", observed.await(5, TimeUnit.SECONDS))
+        cache.updateActiveBucket(0L, 0) // back to A
+        var repaints = 0
+        assertTrue(
+            "A request after A->B->A must schedule a fresh job instead of joining the latched-cancelled one",
+            cache.enqueueRender(key, RetainedTileCache.PRIORITY_VISIBLE, onReady = { repaints++ }) { _, _ -> },
+        )
+        finish.countDown()
+        assertTrue(cache.awaitIdle(10000L))
+        assertNotNull("Tile must be published for the replacement job", cache.getCached(key))
+        assertEquals(1, repaints)
         cache.shutdown()
     }
 }

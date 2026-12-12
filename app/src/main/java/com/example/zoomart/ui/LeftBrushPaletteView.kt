@@ -301,6 +301,18 @@ class LeftBrushPaletteView(
 
     fun desiredVisibility(): Int = if (stripAllowedVisible || drawerOpen) VISIBLE else GONE
 
+    /**
+     * Routes visibility changes through the owning overlay (`OverlayLayer.setHudWidgetVisibility`) so closing the
+     * drawer or re-applying customization cannot resurrect the strip while Hide UI / fullscreen is active.
+     */
+    var visibilityApplier: ((Int) -> Unit)? = null
+
+    private fun applyDesiredVisibility() {
+        val target = desiredVisibility()
+        val applier = visibilityApplier
+        if (applier != null) applier(target) else visibility = target
+    }
+
     fun toggleDrawer(category: BrushCategory? = null) {
         if (category != null) activeCategory = category
         setDrawerOpen(!drawerOpen || category != null)
@@ -310,7 +322,7 @@ class LeftBrushPaletteView(
         drawerOpen = open
         drawerContainer.visibility = if (open) VISIBLE else GONE
         stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
-        visibility = desiredVisibility()
+        applyDesiredVisibility()
         if (open) rebuildDrawer()
         refreshSlotHighlight()
     }
@@ -365,7 +377,7 @@ class LeftBrushPaletteView(
         }
         stripAllowedVisible = strip.childCount > 0 && config.leftPaletteVisible
         stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
-        visibility = desiredVisibility()
+        applyDesiredVisibility()
         refreshSlotHighlight()
     }
 

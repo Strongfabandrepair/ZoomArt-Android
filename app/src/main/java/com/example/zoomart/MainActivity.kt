@@ -664,6 +664,7 @@ class MainActivity : AppCompatActivity() {
             leftMargin = (10 * d).toInt()
         }
         overlay.addHudWidget(leftBrushPalette, leftLp, keepVisibleOnUiHide = false)
+        leftBrushPalette.visibilityApplier = { v -> overlay.setHudWidgetVisibility(leftBrushPalette, v) }
 
         // 2. Floating Dual-Ring Brush Puck
         brushPuck = BrushPuckView(

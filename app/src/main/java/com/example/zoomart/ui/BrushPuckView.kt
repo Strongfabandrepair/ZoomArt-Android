@@ -242,6 +242,16 @@ class BrushPuckView(
                 info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
                 info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_FORWARD)
                 info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_BACKWARD)
+                // The Quick Tools badge is otherwise reachable only by coordinate touch; expose it to
+                // TalkBack / Switch Access while (and only while) the badge is visible.
+                if (showQuickActionBadge && onQuickActionTap != null) {
+                    info.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            R.id.puck_action_quick_tools,
+                            host.context.getString(R.string.dock_quick_tools),
+                        ),
+                    )
+                }
             }
 
             override fun performAccessibilityAction(
@@ -263,6 +273,16 @@ class BrushPuckView(
                     AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_SCROLL_BACKWARD.id -> {
                         stepAdjust(-1)
                         true
+                    }
+                    R.id.puck_action_quick_tools -> {
+                        val handler = onQuickActionTap
+                        if (showQuickActionBadge && handler != null) {
+                            GlassStyle.selectionTap(context)
+                            handler.invoke()
+                            true
+                        } else {
+                            false
+                        }
                     }
                     else -> super.performAccessibilityAction(host, action, args)
                 }

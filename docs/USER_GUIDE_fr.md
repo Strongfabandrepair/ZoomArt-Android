@@ -10,7 +10,7 @@ Ouvrez le **Guide d'utilisation** depuis l'écran d'accueil pour lire ces instru
 2. Touchez **Outils rapides** sur la barre supérieure pour accéder aux brosses **Récentes et fréquentes** ou à vos **Favoris épinglés**, ou parcourez les catégories de la **Palette gauche** (**Crayon**, **Copic**, **Peinture**, **Estompe**, **Studio**) regroupant les 25 brosses intégrées.
 3. Dessinez au stylet. Un doigt déplace la toile et deux doigts effectuent le zoom/la rotation (ou naviguent avec deux doigts si le dessin au doigt est activé).
 4. Glissez le **Brush Puck** horizontalement pour la taille et verticalement pour l'opacité, ou touchez son centre pour lancer votre action configurée (bascule Gomme par défaut).
-5. Glissez le quartier **Fichier** du **Lagon** pour enregistrer la session en cours, ouvrez **Votre studio → Enregistrer copie** pour créer un jalon nommé et utilisez l'action séparée **Exporter une archive portable** dans **Votre studio** pour exporter un fichier `.zoomart`.
+5. Glissez le quartier **Fichier** du **Lagon** pour enregistrer la session en cours, ouvrez **Votre studio → Enregistrer copie** pour créer un jalon nommé puis touchez la carte de ce projet dans **Votre studio** pour ouvrir son menu et choisir **Exporter une archive portable** (fichier `.zoomart`).
 
 ## Espace hybride et personnalisation complète du HUD
 

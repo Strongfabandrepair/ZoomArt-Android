@@ -21,15 +21,26 @@ internal object DocumentValidation {
             if(n < 0 || n > 9007199254740991.0 || n % 1.0 != 0.0) bad("Invalid ID")
             return n.toLong()
         }
+        fun scalar(value: Any?) {
+            when (value) {
+                is Double -> if (!value.isFinite() || !value.toFloat().isFinite()) bad("Non-finite geometry")
+                is String -> if (value.length > 8192) bad("Text exceeds limit")
+            }
+        }
         fun numbers(rootValue: Any?) {
+            // Only containers are stacked: scalars (the millions of coordinates in a long stroke) are
+            // validated in place, so auxiliary memory grows with nesting depth, not array length.
             val stack = ArrayDeque<Any?>()
             stack.addLast(rootValue)
             while (stack.isNotEmpty()) {
                 when (val value = stack.removeLast()) {
-                    is Double -> if (!value.isFinite() || !value.toFloat().isFinite()) bad("Non-finite geometry")
-                    is Map<*, *> -> for (v in value.values) stack.addLast(v)
-                    is List<*> -> for (v in value) stack.addLast(v)
-                    is String -> if (value.length > 8192) bad("Text exceeds limit")
+                    is Map<*, *> -> for (v in value.values) {
+                        if (v is Map<*, *> || v is List<*>) stack.addLast(v) else scalar(v)
+                    }
+                    is List<*> -> for (v in value) {
+                        if (v is Map<*, *> || v is List<*>) stack.addLast(v) else scalar(v)
+                    }
+                    else -> scalar(value)
                 }
             }
         }

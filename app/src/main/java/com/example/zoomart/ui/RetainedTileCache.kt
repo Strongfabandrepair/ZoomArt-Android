@@ -82,7 +82,13 @@ class RetainedTileCache(
     private class InFlightEntry(
         @Volatile var priority: Int,
         val callbacks: MutableList<() -> Unit>,
-    )
+    ) {
+        /** Set once the job observed cancellation; a latched-cancelled entry must not absorb new requests. */
+        @Volatile var cancelled: Boolean = false
+
+        /** The queued runnable, so a queued warmup can be re-ordered when promoted to visible priority. */
+        var task: TileTask? = null
+    }
 
     private val lock = Any()
     private val idleMonitor = Object()
@@ -149,8 +155,8 @@ class RetainedTileCache(
     }
 
     private class TileTask(
-        val priority: Int,
-        val distanceScore: Int,
+        @Volatile var priority: Int,
+        @Volatile var distanceScore: Int,
         val seq: Long,
         val key: TileKey,
         val epoch: Long,
@@ -217,9 +223,10 @@ class RetainedTileCache(
             }
         }
         if (drained.isNotEmpty()) {
+            // Never clamp with set(0): a concurrent enqueue may have incremented the counter and
+            // overwriting it would report idle while that job is still queued.
             val remaining = pendingJobs.addAndGet(-drained.size)
             if (remaining <= 0) {
-                pendingJobs.set(0)
                 synchronized(idleMonitor) {
                     idleMonitor.notifyAll()
                 }
@@ -238,55 +245,101 @@ class RetainedTileCache(
         return null
     }
 
-    /**
-     * Searches existing cached buckets (then previous-digest fallback tiles) for
-     * overlapping tiles in the same level to composite immediately across zoom transitions.
-     */
-    fun findFallbackPatches(target: TileKey): List<FallbackPatch> {
+    /** Single-target convenience wrapper around [findFallbackPatchesFor]. */
+    fun findFallbackPatches(target: TileKey): List<FallbackPatch> =
+        findFallbackPatchesFor(listOf(target))[0]
+
+    private class FallbackEntry(
+        val key: TileKey,
+        val bitmap: Bitmap,
+        val minX: Double,
+        val maxX: Double,
+        val minY: Double,
+        val maxY: Double,
+    )
+
+    /** Precomputes world-space bounds once per snapshot entry (instead of once per entry per target tile). */
+    private fun buildFallbackEntries(snapshot: Map<TileKey, Bitmap>): List<FallbackEntry> {
+        if (snapshot.isEmpty()) return emptyList()
+        val out = ArrayList<FallbackEntry>(snapshot.size)
+        for ((k, bmp) in snapshot) {
+            val worldSize = TILE_SIZE.toDouble() / 2.0.pow(k.scaleBucket / 2.0)
+            if (!worldSize.isFinite() || worldSize <= 0.0) continue
+            out.add(
+                FallbackEntry(
+                    k, bmp,
+                    k.tileX * worldSize, (k.tileX + 1) * worldSize,
+                    k.tileY * worldSize, (k.tileY + 1) * worldSize,
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun collectBest(
+        entries: List<FallbackEntry>,
+        target: TileKey,
+        allowSameBucket: Boolean,
+    ): List<FallbackPatch> {
         val targetWorldSize = TILE_SIZE.toDouble() / 2.0.pow(target.scaleBucket / 2.0)
         if (!targetWorldSize.isFinite() || targetWorldSize <= 0.0) return emptyList()
         val tMinX = target.tileX * targetWorldSize
         val tMaxX = (target.tileX + 1) * targetWorldSize
         val tMinY = target.tileY * targetWorldSize
         val tMaxY = (target.tileY + 1) * targetWorldSize
-
-        fun collectBest(snapshot: Map<TileKey, Bitmap>, allowSameBucket: Boolean): List<FallbackPatch> {
-            val byBucket = HashMap<Int, ArrayList<FallbackPatch>>()
-            for ((k, bmp) in snapshot) {
-                if (k.levelId != target.levelId) continue
-                if (!allowSameBucket && k.scaleBucket == target.scaleBucket) continue
-                val dist = abs(k.scaleBucket - target.scaleBucket)
-                if (dist > MAX_FALLBACK_BUCKET_DISTANCE) continue
-                val cWorldSize = TILE_SIZE.toDouble() / 2.0.pow(k.scaleBucket / 2.0)
-                if (!cWorldSize.isFinite() || cWorldSize <= 0.0) continue
-                val cMinX = k.tileX * cWorldSize
-                val cMaxX = (k.tileX + 1) * cWorldSize
-                val cMinY = k.tileY * cWorldSize
-                val cMaxY = (k.tileY + 1) * cWorldSize
-                if (cMaxX > tMinX && cMinX < tMaxX && cMaxY > tMinY && cMinY < tMaxY) {
-                    byBucket.getOrPut(k.scaleBucket) { ArrayList() }.add(FallbackPatch(k, bmp))
-                }
-            }
-            if (byBucket.isEmpty()) return emptyList()
-            val bestBucket = byBucket.keys.minWith { a, b ->
-                val da = abs(a - target.scaleBucket)
-                val db = abs(b - target.scaleBucket)
-                if (da != db) da.compareTo(db) else a.compareTo(b)
-            }
-            return byBucket[bestBucket].orEmpty()
+        fun matches(e: FallbackEntry): Boolean {
+            val k = e.key
+            if (k.levelId != target.levelId) return false
+            if (!allowSameBucket && k.scaleBucket == target.scaleBucket) return false
+            if (abs(k.scaleBucket - target.scaleBucket) > MAX_FALLBACK_BUCKET_DISTANCE) return false
+            return e.maxX > tMinX && e.minX < tMaxX && e.maxY > tMinY && e.minY < tMaxY
         }
+        // Prefer the nearest bucket; ties go to the lower bucket index.
+        var found = false
+        var bestBucket = 0
+        var bestDist = Int.MAX_VALUE
+        for (e in entries) {
+            if (!matches(e)) continue
+            val b = e.key.scaleBucket
+            val d = abs(b - target.scaleBucket)
+            if (!found || d < bestDist || (d == bestDist && b < bestBucket)) {
+                found = true
+                bestBucket = b
+                bestDist = d
+            }
+        }
+        if (!found) return emptyList()
+        val out = ArrayList<FallbackPatch>(4)
+        for (e in entries) {
+            if (e.key.scaleBucket == bestBucket && matches(e)) out.add(FallbackPatch(e.key, e.bitmap))
+        }
+        return out
+    }
 
+    /**
+     * Resolves fallback patches for every visible-but-missing tile with ONE lock acquisition and ONE
+     * cache snapshot per frame. Searches existing cached buckets (then previous-digest fallback tiles)
+     * for overlapping tiles in the same level to composite immediately across zoom transitions.
+     * The result list is index-aligned with [targets].
+     */
+    fun findFallbackPatchesFor(targets: List<TileKey>): List<List<FallbackPatch>> {
+        if (targets.isEmpty()) return emptyList()
         synchronized(lock) {
-            val fromLive = collectBest(cache.snapshot(), allowSameBucket = false)
-            val result = if (fromLive.isNotEmpty()) {
-                fromLive
-            } else {
-                collectBest(previousDigestFallback.snapshot(), allowSameBucket = true)
+            val live = buildFallbackEntries(cache.snapshot())
+            var previous: List<FallbackEntry>? = null
+            val results = ArrayList<List<FallbackPatch>>(targets.size)
+            for (target in targets) {
+                val fromLive = collectBest(live, target, allowSameBucket = false)
+                val result = if (fromLive.isNotEmpty()) {
+                    fromLive
+                } else {
+                    val prev = previous ?: buildFallbackEntries(previousDigestFallback.snapshot()).also { previous = it }
+                    collectBest(prev, target, allowSameBucket = true)
+                }
+                if (result.isNotEmpty()) fallbackHits++
+                results.add(result)
             }
-            if (result.isNotEmpty()) {
-                fallbackHits++
-            }
-            return result
+            return results
         }
     }
 
@@ -309,11 +362,25 @@ class RetainedTileCache(
             if (cache.get(key) != null) return false
             jobEpoch = digestEpoch.get()
             flightKey = InFlightKey(key, jobEpoch)
-            val existing = inFlight[flightKey]
+            var existing = inFlight[flightKey]
+            if (existing != null && existing.cancelled) {
+                // A job that already latched cancellation publishes nothing; never let it absorb a fresh
+                // request (bucket A -> B -> A would otherwise leave the tile blank until another repaint).
+                inFlight.remove(flightKey, existing)
+                existing = null
+            }
             if (existing != null) {
                 val upgraded = priority < existing.priority
                 if (upgraded) {
                     existing.priority = priority
+                    // PriorityBlockingQueue does not re-sift mutated elements: remove, update, re-insert.
+                    val queued = existing.task
+                    if (queued != null && workQueue.remove(queued)) {
+                        queued.priority = priority
+                        queued.distanceScore = minOf(queued.distanceScore, distanceScore)
+                        workQueue.offer(queued)
+                        workerExecutor?.takeIf { !it.isShutdown }?.prestartCoreThread()
+                    }
                 }
                 if (onReady != null && (upgraded || existing.callbacks.isEmpty())) {
                     existing.callbacks.add(onReady)
@@ -353,6 +420,7 @@ class RetainedTileCache(
                     if (observedCancel) return true
                     if (!isBucketAndEpochValid()) {
                         observedCancel = true
+                        entry.cancelled = true
                         return true
                     }
                     return false
@@ -364,7 +432,7 @@ class RetainedTileCache(
                     if (isCancelledNow()) {
                         synchronized(lock) {
                             cancelledJobs++
-                            inFlight.remove(flightKey)
+                            inFlight.remove(flightKey, entry)
                         }
                         return@TileTask
                     }
@@ -373,7 +441,7 @@ class RetainedTileCache(
                     tileCanvas.drawColor(Color.WHITE)
                     render(tileCanvas) { isCancelledNow() }
                     synchronized(lock) {
-                        inFlight.remove(flightKey)
+                        inFlight.remove(flightKey, entry)
                         if (isCancelledNow()) {
                             cancelledJobs++
                             bmpToRecycle = bmp
@@ -391,10 +459,10 @@ class RetainedTileCache(
                 } catch (_: Throwable) {
                     synchronized(lock) {
                         cancelledJobs++
-                        inFlight.remove(flightKey)
+                        inFlight.remove(flightKey, entry)
                     }
                 } finally {
-                    synchronized(lock) { inFlight.remove(flightKey) }
+                    synchronized(lock) { inFlight.remove(flightKey, entry) }
                     bmpToRecycle?.recycle()
                     try {
                         for (cb in callbacksToRun) cb()
@@ -407,11 +475,12 @@ class RetainedTileCache(
                     }
                 }
             }
+            entry.task = task
             pendingJobs.incrementAndGet()
             try {
                 getOrCreateExecutorLocked().execute(task)
             } catch (_: RejectedExecutionException) {
-                inFlight.remove(flightKey)
+                inFlight.remove(flightKey, entry)
                 cancelledJobs++
                 if (pendingJobs.decrementAndGet() <= 0) {
                     synchronized(idleMonitor) {
@@ -449,9 +518,10 @@ class RetainedTileCache(
             }
         }
         if (drained.isNotEmpty()) {
+            // Never clamp with set(0): a concurrent enqueue may have incremented the counter and
+            // overwriting it would report idle while that job is still queued.
             val remaining = pendingJobs.addAndGet(-drained.size)
             if (remaining <= 0) {
-                pendingJobs.set(0)
                 synchronized(idleMonitor) {
                     idleMonitor.notifyAll()
                 }

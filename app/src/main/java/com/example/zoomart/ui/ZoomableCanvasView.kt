@@ -389,6 +389,14 @@ class ZoomableCanvasView @JvmOverloads constructor(
     internal var tileGridEngagedFrames: Long = 0L
         private set
 
+    /** Cumulative UI-thread nanoseconds inside the engaged tile compositor (blit + fallback + enqueue). */
+    internal var tileOverlayNanos: Long = 0L
+        private set
+
+    /** Cumulative UI-thread nanoseconds spent resolving stale/adjacent-bucket fallback patches. */
+    internal var tileFallbackLookupNanos: Long = 0L
+        private set
+
     /** Maps all 11 LayerBlend modes onto API 29+ BlendMode or API 26-28 PorterDuff fallback. */
     private fun applyBlendTo(paint: Paint, blend: LayerBlend) {
         if (Build.VERSION.SDK_INT >= 29) {
@@ -1781,6 +1789,19 @@ class ZoomableCanvasView @JvmOverloads constructor(
         clip: android.graphics.Rect,
         allowAsyncTiles: Boolean,
     ): Boolean {
+        val t0 = System.nanoTime()
+        val engaged = drawTileGridOverlayImpl(canvas, camera, doc, clip, allowAsyncTiles)
+        if (engaged) tileOverlayNanos += System.nanoTime() - t0
+        return engaged
+    }
+
+    private fun drawTileGridOverlayImpl(
+        canvas: Canvas,
+        camera: Camera,
+        doc: com.example.zoomart.model.DrawingDocument,
+        clip: android.graphics.Rect,
+        allowAsyncTiles: Boolean,
+    ): Boolean {
         val scaleBucket = round(ln(camera.scale.toDouble()) / ln(2.0) * 2.0).toInt()
         val tileScale = 2.0.pow(scaleBucket / 2.0).toFloat()
         if (!tileScale.isFinite() || tileScale <= 0f) return false
@@ -1856,20 +1877,42 @@ class ZoomableCanvasView @JvmOverloads constructor(
         orderedTiles.sortBy { it.third }
 
         var hadMiss = false
-        for ((tx, ty, distScore) in orderedTiles) {
+        // Pass 1: blit every cached tile; collect misses so fallback lookup happens ONCE per frame
+        // (one lock acquisition + one cache snapshot) instead of once per missing tile.
+        val missing = ArrayList<Triple<Int, Int, Int>>(orderedTiles.size)
+        for (entry in orderedTiles) {
+            val (tx, ty, _) = entry
             val key = RetainedTileCache.TileKey(camera.level.id, scaleBucket, tx, ty)
-            val dstLeft = tx * tileWorldSize * camera.scale + camera.transX
-            val dstTop = ty * tileWorldSize * camera.scale + camera.transY
-            val dstRight = (tx + 1) * tileWorldSize * camera.scale + camera.transX
-            val dstBottom = (ty + 1) * tileWorldSize * camera.scale + camera.transY
             val cached = tileCache.getCached(key)
             if (cached != null) {
+                val dstLeft = tx * tileWorldSize * camera.scale + camera.transX
+                val dstTop = ty * tileWorldSize * camera.scale + camera.transY
+                val dstRight = (tx + 1) * tileWorldSize * camera.scale + camera.transX
+                val dstBottom = (ty + 1) * tileWorldSize * camera.scale + camera.transY
                 tileBlitRect.set(dstLeft, dstTop, dstRight, dstBottom)
                 canvas.drawBitmap(cached, null, tileBlitRect, tileBlitPaint)
             } else {
                 hadMiss = true
-                val fallbacks = tileCache.findFallbackPatches(key)
+                missing.add(entry)
+            }
+        }
+        if (missing.isNotEmpty()) {
+            val missingKeys = ArrayList<RetainedTileCache.TileKey>(missing.size)
+            for ((tx, ty, _) in missing) {
+                missingKeys.add(RetainedTileCache.TileKey(camera.level.id, scaleBucket, tx, ty))
+            }
+            val fbStart = System.nanoTime()
+            val allFallbacks = tileCache.findFallbackPatchesFor(missingKeys)
+            tileFallbackLookupNanos += System.nanoTime() - fbStart
+            for (i in missing.indices) {
+                val (tx, ty, distScore) = missing[i]
+                val key = missingKeys[i]
+                val fallbacks = allFallbacks[i]
                 if (fallbacks.isNotEmpty()) {
+                    val dstLeft = tx * tileWorldSize * camera.scale + camera.transX
+                    val dstTop = ty * tileWorldSize * camera.scale + camera.transY
+                    val dstRight = (tx + 1) * tileWorldSize * camera.scale + camera.transX
+                    val dstBottom = (ty + 1) * tileWorldSize * camera.scale + camera.transY
                     canvas.save()
                     canvas.clipRect(dstLeft, dstTop, dstRight, dstBottom)
                     for (patch in fallbacks) {
@@ -1933,7 +1976,9 @@ class ZoomableCanvasView @JvmOverloads constructor(
                             -wTy * RetainedTileCache.TILE_SIZE.toFloat(),
                             camera.level,
                         )
-                        if (tileCache.enqueueRender(
+                        // A warmup tile that is already cached or in flight still occupies one of the spare slots,
+                        // so it counts against the allowance (otherwise a second neighbor evicts visible tiles).
+                        tileCache.enqueueRender(
                                 key = wKey,
                                 priority = RetainedTileCache.PRIORITY_WARMUP,
                                 distanceScore = 100,
@@ -1950,9 +1995,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
                                     )
                                 }
                             }
-                        ) {
-                            warmed++
-                        }
+                        warmed++
                     }
                 }
             }
@@ -2006,14 +2049,19 @@ class ZoomableCanvasView @JvmOverloads constructor(
             camera.transY.isFinite()
         ) {
             var visibleCommittedStrokes = 0
-            var visibleStudioStrokes = 0
             for (i in 0 until doc.layers.size) {
                 val layer = doc.layers[i]
-                if (layer.isVisible && layer.opacity > 0f) {
-                    visibleCommittedStrokes += layer.strokes.size
-                    for (j in 0 until layer.strokes.size) {
-                        if (layer.strokes[j].brush.usesStudioStampPipeline()) {
-                            visibleStudioStrokes++
+                if (layer.isVisible && layer.opacity > 0f) visibleCommittedStrokes += layer.strokes.size
+            }
+            // Per-stroke studio classification is only needed below the plain threshold, so heavy scenes
+            // (10k+ strokes) skip an O(strokes) scan on every frame.
+            var visibleStudioStrokes = 0
+            if (visibleCommittedStrokes < tileCacheStrokeThreshold) {
+                for (i in 0 until doc.layers.size) {
+                    val layer = doc.layers[i]
+                    if (layer.isVisible && layer.opacity > 0f) {
+                        for (j in 0 until layer.strokes.size) {
+                            if (layer.strokes[j].brush.usesStudioStampPipeline()) visibleStudioStrokes++
                         }
                     }
                 }

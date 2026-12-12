@@ -39,6 +39,8 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var presetLabel: TextView
     private lateinit var autosaveLabel: TextView
+    private lateinit var autoHideValueLabel: TextView
+    private lateinit var dockOrientValueLabel: TextView
 
     private var brushIndex = 0
     private var autosaveMs = 15_000L
@@ -120,10 +122,12 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(spacer())
 
         // ----- auto-hide toggle -----
-        col.addView(sectionRow(
+        val autoHideHeader = sectionRow(
             getString(R.string.auto_hide_panels),
             getString(if (AppSettings.getAutoHide(this)) R.string.on_label else R.string.off_label),
-        ))
+        )
+        autoHideValueLabel = autoHideHeader.getChildAt(1) as TextView
+        col.addView(autoHideHeader)
         val autoHideRow = toggleRow(getString(R.string.auto_hide_short), AppSettings.getAutoHide(this)) { checked ->
             AppSettings.putAutoHide(this, checked)
             refreshAutohideLabel(checked)
@@ -171,10 +175,12 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(spacer(heightDp = 24f))
 
         // ----- dock orientation -----
-        col.addView(sectionRow(
+        val dockHeader = sectionRow(
             getString(R.string.dock_orientation),
             getString(if (AppSettings.getDockOrientation(this) == 0) R.string.orientation_horizontal else R.string.orientation_vertical),
-        ))
+        )
+        dockOrientValueLabel = dockHeader.getChildAt(1) as TextView
+        col.addView(dockHeader)
         val dockOrientRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setGravity(Gravity.CENTER) }
         val dockLabel = TextView(this).apply {
             text = getString(if (AppSettings.getDockOrientation(this@SettingsActivity) == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
@@ -185,13 +191,17 @@ class SettingsActivity : AppCompatActivity() {
             val cur = AppSettings.getDockOrientation(this)
             val nxt = if (cur == 0) 1 else 0
             AppSettings.putDockOrientation(this, nxt)
-            dockLabel.text = getString(if (nxt == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
+            val labelText = getString(if (nxt == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
+            dockLabel.text = labelText
+            dockOrientValueLabel.text = labelText
         }
         val dockNext = smallButton("›", getString(R.string.next_option)) {
             val cur = AppSettings.getDockOrientation(this)
             val nxt = if (cur == 0) 1 else 0
             AppSettings.putDockOrientation(this, nxt)
-            dockLabel.text = getString(if (nxt == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
+            val labelText = getString(if (nxt == 0) R.string.orientation_horizontal else R.string.orientation_vertical)
+            dockLabel.text = labelText
+            dockOrientValueLabel.text = labelText
         }
         dockOrientRow.addView(dockPrev)
         dockOrientRow.addView(dockLabel)
@@ -206,6 +216,13 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(toggleRow(getString(R.string.show_brush_puck), AppSettings.getShowBrushPuck(this)) {
             AppSettings.putShowBrushPuck(this, it)
         })
+        col.addView(spacer())
+
+        // ----- customize toolbars & HUD -----
+        val customizeHudBtn = glassButton(getString(R.string.customize_hud_btn)) {
+            com.example.zoomart.ui.HudCustomizeModal.showDialog(this)
+        }
+        col.addView(customizeHudBtn)
         col.addView(spacer())
 
         // ----- done button -----
@@ -239,7 +256,9 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun refreshAutohideLabel(checked: Boolean) {
-        // find the section row text and update it
+        if (::autoHideValueLabel.isInitialized) {
+            autoHideValueLabel.text = getString(if (checked) R.string.on_label else R.string.off_label)
+        }
     }
 
     private fun sectionRow(label: String, value: String): LinearLayout {

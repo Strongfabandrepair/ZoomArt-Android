@@ -7,10 +7,10 @@ import kotlin.math.sin
 object StrokeTransforms {
 
     fun translate(pts: List<StrokePoint>, dx: Float, dy: Float): List<StrokePoint> =
-        pts.map { StrokePoint(it.x + dx, it.y + dy, it.pressure01) }
+        pts.map { it.copy(x = it.x + dx, y = it.y + dy) }
 
     fun scaleAbout(pts: List<StrokePoint>, px: Float, py: Float, sx: Float, sy: Float): List<StrokePoint> =
-        pts.map { StrokePoint((it.x - px) * sx + px, (it.y - py) * sy + py, it.pressure01) }
+        pts.map { it.copy(x = (it.x - px) * sx + px, y = (it.y - py) * sy + py) }
 
     fun rotateAbout(pts: List<StrokePoint>, px: Float, py: Float, deg: Float): List<StrokePoint> {
         val a = Math.toRadians(deg.toDouble())
@@ -19,7 +19,7 @@ object StrokeTransforms {
         return pts.map {
             val dx = it.x - px
             val dy = it.y - py
-            StrokePoint(px + dx * c - dy * s, py + dx * s + dy * c, it.pressure01)
+            it.copy(x = px + dx * c - dy * s, y = py + dx * s + dy * c)
         }
     }
 }
@@ -198,25 +198,25 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
         }
         for (s in selected) {
             val lvl = cam.level.tree.byId(s.levelId) ?: continue
-            val p = projectBox(cam, lvl, s.minX, s.minY, s.maxX, s.maxY)
+            val p = projectBox(cam, lvl, s.minX, s.minY, s.maxX, s.maxY) ?: continue
             minX = minOf(minX, p[0]); minY = minOf(minY, p[1])
             maxX = maxOf(maxX, p[2]); maxY = maxOf(maxY, p[3])
         }
         for (sh in selectedShapes) {
             val lvl = cam.level.tree.byId(sh.levelId) ?: continue
             val b = sh.bbox()
-            val p = projectBox(cam, lvl, b[0], b[1], b[2], b[3])
+            val p = projectBox(cam, lvl, b[0], b[1], b[2], b[3]) ?: continue
             minX = minOf(minX, p[0]); minY = minOf(minY, p[1])
             maxX = maxOf(maxX, p[2]); maxY = maxOf(maxY, p[3])
         }
         for (img in selectedImages) {
             val lvl = cam.level.tree.byId(img.levelId) ?: continue
             val b = img.bbox()
-            val p = projectBox(cam, lvl, b[0], b[1], b[2], b[3])
+            val p = projectBox(cam, lvl, b[0], b[1], b[2], b[3]) ?: continue
             minX = minOf(minX, p[0]); minY = minOf(minY, p[1])
             maxX = maxOf(maxX, p[2]); maxY = maxOf(maxY, p[3])
         }
-        return floatArrayOf(minX, minY, maxX, maxY)
+        return if (minX > maxX || minY > maxY) null else floatArrayOf(minX, minY, maxX, maxY)
     }
 
     /**
@@ -243,7 +243,7 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
         for (s in doc().activeLayer.strokes) {
             val lvl = camera.level.tree.byId(s.levelId) ?: continue
             if (lvl !in levels) continue
-            val p = projectBox(camera, lvl, s.minX, s.minY, s.maxX, s.maxY)
+            val p = projectBox(camera, lvl, s.minX, s.minY, s.maxX, s.maxY) ?: continue
             if (p[2] >= minX && p[0] <= maxX && p[3] >= minY && p[1] <= maxY) {
                 selected.add(s)
             }
@@ -252,7 +252,7 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
             val lvl = camera.level.tree.byId(sh.levelId) ?: continue
             if (lvl !in levels) continue
             val b = sh.bbox()
-            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3])
+            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3]) ?: continue
             if (p[2] >= minX && p[0] <= maxX && p[3] >= minY && p[1] <= maxY) {
                 selectedShapes.add(sh)
             }
@@ -263,7 +263,7 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
             val lvl = camera.level.tree.byId(img.levelId) ?: continue
             if (lvl !in levels) continue
             val b = img.bbox()
-            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3])
+            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3]) ?: continue
             if (p[2] >= minX && p[0] <= maxX && p[3] >= minY && p[1] <= maxY) {
                 selectedImages.add(img)
             }
@@ -293,7 +293,7 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
             val lvl = camera.level.tree.byId(sh.levelId) ?: continue
             if (lvl !in levels) continue
             val b = sh.bbox()
-            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3])
+            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3]) ?: continue
             if (camX >= p[0] - tol && camX <= p[2] + tol &&
                 camY >= p[1] - tol && camY <= p[3] + tol
             ) {
@@ -327,7 +327,7 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
             val lvl = camera.level.tree.byId(img.levelId) ?: continue
             if (lvl !in levels) continue
             val b = img.bbox()
-            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3])
+            val p = projectBox(camera, lvl, b[0], b[1], b[2], b[3]) ?: continue
             if (camX >= p[0] - tol && camX <= p[2] + tol &&
                 camY >= p[1] - tol && camY <= p[3] + tol
             ) {
@@ -346,15 +346,19 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
         minY: Float,
         maxX: Float,
         maxY: Float,
-    ): FloatArray {
+    ): FloatArray? {
+        if (!cam.scale.isFinite() || cam.scale <= 0f || !cam.transX.isFinite() || !cam.transY.isFinite()) return null
         val t = cam.transformTo(lvl) // lvl-local -> screen: [k, tx, ty]
+        if (!t[0].isFinite() || !t[1].isFinite() || !t[2].isFinite()) return null
         val k = t[0] / cam.scale
         val ox = (t[1] - cam.transX) / cam.scale
         val oy = (t[2] - cam.transY) / cam.scale
-        return floatArrayOf(
-            minX * k + ox, minY * k + oy,
-            maxX * k + ox, maxY * k + oy,
-        )
+        val pMinX = minX * k + ox
+        val pMinY = minY * k + oy
+        val pMaxX = maxX * k + ox
+        val pMaxY = maxY * k + oy
+        if (!pMinX.isFinite() || !pMinY.isFinite() || !pMaxX.isFinite() || !pMaxY.isFinite()) return null
+        return floatArrayOf(pMinX, pMinY, pMaxX, pMaxY)
     }
 
     fun beginTransform() {
@@ -484,14 +488,14 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
         val cam = camera ?: return
         for (snap in pending ?: return) {
             val lvl = cam.level.tree.byId(snap.stroke.levelId) ?: continue
-            val (px, py) = camPointToLevel(cam, lvl, pivotCamX, pivotCamY)
+            val (px, py) = camPointToLevel(cam, lvl, pivotCamX, pivotCamY) ?: continue
             snap.stroke.setPoints(
                 StrokeTransforms.scaleAbout(snap.stroke.points, px, py, factor, factor)
             )
         }
         for (snap in pendingShapes ?: return) {
             val lvl = cam.level.tree.byId(snap.shape.levelId) ?: continue
-            val (px, py) = camPointToLevel(cam, lvl, pivotCamX, pivotCamY)
+            val (px, py) = camPointToLevel(cam, lvl, pivotCamX, pivotCamY) ?: continue
             val a = StrokeTransforms.scaleAbout(
                 listOf(
                     StrokePoint(snap.shape.x0, snap.shape.y0, 0f),
@@ -506,7 +510,7 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
         // rotation angle is preserved (uniform scale never distorts it).
         for (snap in pendingImages ?: return) {
             val lvl = cam.level.tree.byId(snap.image.levelId) ?: continue
-            val (px, py) = camPointToLevel(cam, lvl, pivotCamX, pivotCamY)
+            val (px, py) = camPointToLevel(cam, lvl, pivotCamX, pivotCamY) ?: continue
             snap.image.x = px + (snap.image.x - px) * factor
             snap.image.y = py + (snap.image.y - py) * factor
             snap.image.w *= factor
@@ -515,13 +519,17 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
     }
 
     /** Camera-frame point -> [lvl]'s local frame (inverse of projectBox). */
-    private fun camPointToLevel(cam: Camera, lvl: ZoomLevel, x: Float, y: Float): Pair<Float, Float> {
+    private fun camPointToLevel(cam: Camera, lvl: ZoomLevel, x: Float, y: Float): Pair<Float, Float>? {
         if (lvl === cam.level) return x to y
         val t = cam.transformTo(lvl)
         val k = t[0] / cam.scale
         val ox = (t[1] - cam.transX) / cam.scale
         val oy = (t[2] - cam.transY) / cam.scale
-        return ((x - ox) / k) to ((y - oy) / k)
+        // Deep-zoom overflow can make the projection non-invertible; skip the object instead of writing NaN geometry.
+        if (!k.isFinite() || k <= 0f || !ox.isFinite() || !oy.isFinite()) return null
+        val px = (x - ox) / k
+        val py = (y - oy) / k
+        return if (px.isFinite() && py.isFinite()) px to py else null
     }
 
     /**

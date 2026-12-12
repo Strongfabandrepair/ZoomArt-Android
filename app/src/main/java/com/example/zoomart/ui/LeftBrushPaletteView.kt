@@ -34,6 +34,11 @@ class LeftBrushPaletteView(
 ) : LinearLayout(context) {
 
     private val d = resources.displayMetrics.density
+    private val stripScroll: ScrollView
+    private val strip: LinearLayout
+    private var stripAllowedVisible: Boolean = true
+    private val dividerView: View
+    private val swatchFrame: FrameLayout
     private val slotViews = LinkedHashMap<BrushCategory, LinearLayout>()
     private val drawerContainer: LinearLayout
     private val drawerScroll: ScrollView
@@ -41,6 +46,8 @@ class LeftBrushPaletteView(
     private val drawerTitle: TextView
     private val colorDot: View
     private val blenderChip: TextView
+
+    var onLongPressCustomize: (() -> Unit)? = null
 
     var customPresets: List<BrushPreset> = emptyList()
         set(value) {
@@ -74,10 +81,10 @@ class LeftBrushPaletteView(
         clipChildren = false
 
         // ----- Left vertical strip inside ScrollView so split-screen / short heights remain reachable -----
-        val stripScroll = ScrollView(context).apply {
+        stripScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
         }
-        val strip = LinearLayout(context).apply {
+        strip = LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = StudioOverlayTokens.verticalStripBackground(d)
@@ -113,6 +120,10 @@ class LeftBrushPaletteView(
                         setDrawerOpen(true)
                     }
                 }
+                setOnLongClickListener {
+                    onLongPressCustomize?.invoke()
+                    onLongPressCustomize != null
+                }
             }
             slot.addView(TextView(context).apply {
                 text = glyph
@@ -133,15 +144,16 @@ class LeftBrushPaletteView(
         }
 
         // Subtle divider before pinned color swatch
-        strip.addView(View(context).apply {
+        dividerView = View(context).apply {
             setBackgroundColor(StudioOverlayTokens.PANEL_BORDER)
-        }, LayoutParams((36 * d).toInt(), maxOf(1, d.toInt())).apply {
+        }
+        strip.addView(dividerView, LayoutParams((36 * d).toInt(), maxOf(1, d.toInt())).apply {
             topMargin = (2 * d).toInt()
             bottomMargin = (6 * d).toInt()
         })
 
         // Pinned Quick-Color Swatch (48dp target)
-        val swatchFrame = FrameLayout(context).apply {
+        swatchFrame = FrameLayout(context).apply {
             contentDescription = context.getString(R.string.quick_color_swatch)
             minimumWidth = (48 * d).toInt()
             minimumHeight = (48 * d).toInt()
@@ -149,6 +161,10 @@ class LeftBrushPaletteView(
             setOnClickListener {
                 GlassStyle.selectionTap(context)
                 onOpenColorPicker()
+            }
+            setOnLongClickListener {
+                onLongPressCustomize?.invoke()
+                onLongPressCustomize != null
             }
         }
         colorDot = View(context).apply {
@@ -172,6 +188,10 @@ class LeftBrushPaletteView(
                 GlassStyle.selectionTap(context)
                 colorlessBlenderActive = !colorlessBlenderActive
                 onToggleColorlessBlender(colorlessBlenderActive)
+            }
+            setOnLongClickListener {
+                onLongPressCustomize?.invoke()
+                onLongPressCustomize != null
             }
         }
         strip.addView(blenderChip, LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
@@ -279,6 +299,20 @@ class LeftBrushPaletteView(
         colorDot.background = StudioOverlayTokens.swatchCircleBackground(color, d)
     }
 
+    fun desiredVisibility(): Int = if (stripAllowedVisible || drawerOpen) VISIBLE else GONE
+
+    /**
+     * Routes visibility changes through the owning overlay (`OverlayLayer.setHudWidgetVisibility`) so closing the
+     * drawer or re-applying customization cannot resurrect the strip while Hide UI / fullscreen is active.
+     */
+    var visibilityApplier: ((Int) -> Unit)? = null
+
+    private fun applyDesiredVisibility() {
+        val target = desiredVisibility()
+        val applier = visibilityApplier
+        if (applier != null) applier(target) else visibility = target
+    }
+
     fun toggleDrawer(category: BrushCategory? = null) {
         if (category != null) activeCategory = category
         setDrawerOpen(!drawerOpen || category != null)
@@ -287,7 +321,63 @@ class LeftBrushPaletteView(
     fun setDrawerOpen(open: Boolean) {
         drawerOpen = open
         drawerContainer.visibility = if (open) VISIBLE else GONE
+        stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
+        applyDesiredVisibility()
         if (open) rebuildDrawer()
+        refreshSlotHighlight()
+    }
+
+    fun applyCustomization(config: com.example.zoomart.model.HudConfig) {
+        strip.removeAllViews()
+        var addedCategorySlot = false
+        var addedUtilitySlot = false
+        val lpSlot = { LayoutParams((52 * d).toInt(), (48 * d).toInt()).apply { bottomMargin = (4 * d).toInt() } }
+        val lpUtil = { LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply { topMargin = (4 * d).toInt() } }
+
+        for (item in config.leftPalette) {
+            if (item.placement != com.example.zoomart.model.HudPlacement.HUD) continue
+            when (com.example.zoomart.model.LeftPaletteItemId.fromId(item.id)) {
+                com.example.zoomart.model.LeftPaletteItemId.PENCILS -> {
+                    slotViews[BrushCategory.PENCILS]?.let { strip.addView(it, lpSlot()); addedCategorySlot = true }
+                }
+                com.example.zoomart.model.LeftPaletteItemId.MARKERS -> {
+                    slotViews[BrushCategory.MARKERS]?.let { strip.addView(it, lpSlot()); addedCategorySlot = true }
+                }
+                com.example.zoomart.model.LeftPaletteItemId.AIRBRUSH_PAINT -> {
+                    slotViews[BrushCategory.AIRBRUSH_PAINT]?.let { strip.addView(it, lpSlot()); addedCategorySlot = true }
+                }
+                com.example.zoomart.model.LeftPaletteItemId.SMUDGE_ERASE -> {
+                    slotViews[BrushCategory.SMUDGE_ERASE]?.let { strip.addView(it, lpSlot()); addedCategorySlot = true }
+                }
+                com.example.zoomart.model.LeftPaletteItemId.CUSTOM -> {
+                    slotViews[BrushCategory.CUSTOM]?.let { strip.addView(it, lpSlot()); addedCategorySlot = true }
+                }
+                com.example.zoomart.model.LeftPaletteItemId.COLOR_SWATCH -> {
+                    if (addedCategorySlot && !addedUtilitySlot) {
+                        strip.addView(dividerView, LayoutParams((36 * d).toInt(), maxOf(1, d.toInt())).apply {
+                            topMargin = (2 * d).toInt()
+                            bottomMargin = (6 * d).toInt()
+                        })
+                    }
+                    strip.addView(swatchFrame, LayoutParams((48 * d).toInt(), (48 * d).toInt()))
+                    addedUtilitySlot = true
+                }
+                com.example.zoomart.model.LeftPaletteItemId.COLORLESS_BLENDER -> {
+                    if (addedCategorySlot && !addedUtilitySlot) {
+                        strip.addView(dividerView, LayoutParams((36 * d).toInt(), maxOf(1, d.toInt())).apply {
+                            topMargin = (2 * d).toInt()
+                            bottomMargin = (6 * d).toInt()
+                        })
+                    }
+                    strip.addView(blenderChip, lpUtil())
+                    addedUtilitySlot = true
+                }
+                null -> Unit
+            }
+        }
+        stripAllowedVisible = strip.childCount > 0 && config.leftPaletteVisible
+        stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
+        applyDesiredVisibility()
         refreshSlotHighlight()
     }
 

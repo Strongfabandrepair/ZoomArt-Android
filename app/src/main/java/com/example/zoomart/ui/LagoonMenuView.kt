@@ -49,6 +49,17 @@ class LagoonMenuView(
         UI_TOGGLE("UI", "◉", "Toggle UI");
     }
 
+    var visibleWedges: List<Wedge> = Wedge.entries.toList()
+        set(value) {
+            val sanitized = value.distinct().ifEmpty { listOf(Wedge.UI_TOGGLE) }
+            if (field != sanitized) {
+                field = sanitized
+                activeWedge = null
+                accessHelper.invalidateRoot()
+                invalidate()
+            }
+        }
+
     var mirrored: Boolean = false
         set(value) {
             if (field != value) {
@@ -169,8 +180,10 @@ class LagoonMenuView(
     private fun originX(): Float = if (mirrored) width.toFloat() else 0f
     private fun originY(): Float = height.toFloat()
 
-    /** Maps a local touch point (x, y) to one of the 6 wedges, or null if outside the quarter-circle. */
+    /** Maps a local touch point (x, y) to one of the active wedges, or null if outside the quarter-circle. */
     fun wedgeForPoint(x: Float, y: Float, allowOutsideRadius: Boolean = false): Wedge? {
+        val wedges = visibleWedges
+        if (wedges.isEmpty()) return null
         val ox = originX()
         val oy = originY()
         val dx = x - ox
@@ -183,8 +196,9 @@ class LagoonMenuView(
         // Angle in [0..90] degrees where 0° = right/inward along bottom edge, 90° = straight up
         val angleDeg = Math.toDegrees(atan2(dy.toDouble(), horiz.coerceAtLeast(0f).toDouble())).toFloat()
             .coerceIn(0f, 89.99f)
-        val idx = ((90f - angleDeg) / 15f).toInt().coerceIn(0, Wedge.entries.lastIndex)
-        return Wedge.entries[idx]
+        val wedgeSweep = 90f / wedges.size
+        val idx = ((90f - angleDeg) / wedgeSweep).toInt().coerceIn(0, wedges.lastIndex)
+        return wedges[idx]
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -193,11 +207,12 @@ class LagoonMenuView(
         outerArcRect.set(ox - outerRadiusPx, oy - outerRadiusPx, ox + outerRadiusPx, oy + outerRadiusPx)
         innerArcRect.set(ox - innerRadiusPx, oy - innerRadiusPx, ox + innerRadiusPx, oy + innerRadiusPx)
 
+        val wedges = visibleWedges
         val baseStart = if (mirrored) 180f else 270f
-        val wedgeSweep = 90f / Wedge.entries.size
+        val wedgeSweep = 90f / wedges.size.coerceAtLeast(1)
 
-        // Draw each of the 6 wedges
-        Wedge.entries.forEachIndexed { idx, wedge ->
+        // Draw each visible wedge
+        wedges.forEachIndexed { idx, wedge ->
             val startDeg = if (mirrored) {
                 270f - (idx + 1) * wedgeSweep
             } else {
@@ -318,8 +333,11 @@ class LagoonMenuView(
         }
 
         override fun getVisibleVirtualViews(virtualViewIds: MutableList<Int>) {
-            for (i in Wedge.entries.indices) {
-                virtualViewIds.add(i)
+            for (wedge in visibleWedges) {
+                virtualViewIds.add(wedge.ordinal)
+            }
+            if (Wedge.UI_TOGGLE !in visibleWedges) {
+                virtualViewIds.add(Wedge.UI_TOGGLE.ordinal)
             }
         }
 
@@ -328,6 +346,10 @@ class LagoonMenuView(
             node: AccessibilityNodeInfoCompat,
         ) {
             val wedge = Wedge.entries.getOrNull(virtualViewId) ?: return
+            val wedges = visibleWedges
+            val visualIdx = wedges.indexOf(wedge)
+            if (visualIdx < 0 && wedge != Wedge.UI_TOGGLE) return
+
             node.contentDescription = context.getString(
                 R.string.lagoon_wedge_a11y,
                 wedgeLabel(wedge),
@@ -343,13 +365,25 @@ class LagoonMenuView(
             val h = height.takeIf { it > 0 } ?: viewSizePx
             val ox = if (mirrored) w.toFloat() else 0f
             val oy = h.toFloat()
-            val wedgeSweep = 90f / Wedge.entries.size
-            val startDeg = if (mirrored) 270f - (virtualViewId + 1) * wedgeSweep else 270f + virtualViewId * wedgeSweep
-            val midRad = Math.toRadians((startDeg + wedgeSweep * 0.5f).toDouble())
-            val midR = (innerRadiusPx + outerRadiusPx) * 0.58f
-            val cx = (ox + cos(midRad).toFloat() * midR).toInt()
-            val cy = (oy + sin(midRad).toFloat() * midR).toInt()
-            val half = (16 * d).toInt().coerceAtLeast(8)
+            val cx: Int
+            val cy: Int
+            val half: Int
+            if (visualIdx >= 0) {
+                val wedgeSweep = 90f / wedges.size.coerceAtLeast(1)
+                val startDeg = if (mirrored) 270f - (visualIdx + 1) * wedgeSweep else 270f + visualIdx * wedgeSweep
+                val midRad = Math.toRadians((startDeg + wedgeSweep * 0.5f).toDouble())
+                val midR = (innerRadiusPx + outerRadiusPx) * 0.58f
+                cx = (ox + cos(midRad).toFloat() * midR).toInt()
+                cy = (oy + sin(midRad).toFloat() * midR).toInt()
+                half = (16 * d).toInt().coerceAtLeast(8)
+            } else {
+                // Separate center-hub path when UI_TOGGLE is configured as MODAL and omitted from outer wedges.
+                val hubAngle = Math.toRadians(if (mirrored) 225.0 else 315.0)
+                val hubR = innerRadiusPx * 0.52f
+                cx = (ox + cos(hubAngle).toFloat() * hubR).toInt()
+                cy = (oy + sin(hubAngle).toFloat() * hubR).toInt()
+                half = (innerRadiusPx * 0.45f).toInt().coerceAtLeast(8)
+            }
             val bounds = Rect(
                 (cx - half).coerceIn(0, (w - 2).coerceAtLeast(0)),
                 (cy - half).coerceIn(0, (h - 2).coerceAtLeast(0)),

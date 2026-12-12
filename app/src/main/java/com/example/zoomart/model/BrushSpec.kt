@@ -228,6 +228,12 @@ class StrokeData(
         }
     }
 
+    /** O(1) copy-on-write snapshot returning an immutable view of the current point buffer. */
+    fun snapshotPoints(): List<StrokePoint> {
+        sharedPoints = true
+        return _points
+    }
+
     /** O(1) copy-on-write snapshot sharing the immutable point buffer until either copy is mutated. */
     fun cowCopy(): StrokeData {
         sharedPoints = true

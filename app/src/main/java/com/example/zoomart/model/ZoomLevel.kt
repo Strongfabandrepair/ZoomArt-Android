@@ -21,9 +21,21 @@ class ZoomLevel(
 ) {
     var parent: ZoomLevel? = null
     val children = mutableListOf<ZoomLevel>()
+    internal var cachedDepth: Int = 0
 
     val isRoot: Boolean get() = parent == null
-    val depth: Int get() = if (parent == null) 0 else parent!!.depth + 1
+    val depth: Int
+        get() {
+            if (parent == null) return 0
+            if (cachedDepth > 0) return cachedDepth
+            var d = 0
+            var cur: ZoomLevel? = this
+            while (cur?.parent != null) {
+                d++
+                cur = cur.parent
+            }
+            return d
+        }
 
     /** Child-local x -> parent-local x. */
     fun toParentX(x: Float): Float = originX + x / scaleToParent
@@ -42,6 +54,20 @@ class ZoomLevel(
             l = l.parent
         }
         return p
+    }
+
+    /** Base-10 logarithm of cumulative ancestor magnification (never overflows Double at deep depth). */
+    fun log10Magnification(): Double {
+        var sum = 0.0
+        var l: ZoomLevel? = this
+        while (l != null) {
+            val s = l.scaleToParent.toDouble()
+            if (s > 0.0 && s.isFinite()) {
+                sum += kotlin.math.log10(s)
+            }
+            l = l.parent
+        }
+        return sum
     }
 
     override fun toString(): String = "ZoomLevel#$id(d$depth)"
@@ -81,6 +107,19 @@ class LevelTree {
     @Synchronized
     fun levelCount(): Int = ordered.size
 
+    @Synchronized
+    fun existingChildAt(
+        parent: ZoomLevel,
+        x: Float,
+        y: Float,
+        tolerance: Float = ZoomLevels.CHILD_ORIGIN_TOLERANCE,
+    ): ZoomLevel? {
+        for (c in parent.children) {
+            if (abs(c.originX - x) <= tolerance && abs(c.originY - y) <= tolerance) return c
+        }
+        return null
+    }
+
     /**
      * Finds an existing child of [parent] whose origin is within [tolerance]
      * parent units of (x, y), else creates one at that origin. Repeated
@@ -94,9 +133,7 @@ class LevelTree {
         y: Float,
         tolerance: Float = ZoomLevels.CHILD_ORIGIN_TOLERANCE,
     ): ZoomLevel {
-        for (c in parent.children) {
-            if (abs(c.originX - x) <= tolerance && abs(c.originY - y) <= tolerance) return c
-        }
+        existingChildAt(parent, x, y, tolerance)?.let { return it }
         val child = ZoomLevel(newIdLocked(), x, y, ZoomLevels.THRESHOLD, this)
         attachLocked(child, parent)
         return child
@@ -131,6 +168,7 @@ class LevelTree {
 
     private fun attachLocked(level: ZoomLevel, parent: ZoomLevel) {
         level.parent = parent
+        level.cachedDepth = parent.depth + 1
         parent.children.add(level)
         byIdMap[level.id] = level
         ordered.add(level)

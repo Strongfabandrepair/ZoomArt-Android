@@ -45,7 +45,7 @@ class MultiWindowPhoneMatrixTest {
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
             )
             root.layout(0, 0, w, h)
-            assertEquals(11, main.overlay.childCount)
+            assertEquals(13, main.overlay.childCount)
             assertTrue(main.canvasView.width == w && main.canvasView.height == h)
             if (expectRtl) {
                 assertEquals(View.LAYOUT_DIRECTION_RTL, root.layoutDirection)
@@ -141,7 +141,7 @@ class MultiWindowPhoneMatrixTest {
         val c2 = Robolectric.buildActivity(MainActivity::class.java, Intent()).create(saved).start().resume().visible()
         try {
             val m2 = c2.get()
-            assertEquals(11, m2.overlay.childCount)
+            assertEquals(13, m2.overlay.childCount)
             assertEquals(ZoomableCanvasView.Tool.SHAPE, m2.canvasView.tool)
             assertEquals(25f, m2.canvasView.canvasRotationDegrees, 0.01f)
             assertEquals(48f, m2.canvasView.viewModel.currentBrush.baseWidthWorld, 0.01f)
@@ -195,7 +195,7 @@ class MultiWindowPhoneMatrixTest {
             main.onMultiWindowModeChanged(true, Configuration(main.resources.configuration))
 
             assertNull(main.canvasView.viewModel.inProgress)
-            assertEquals(11, main.overlay.childCount)
+            assertEquals(13, main.overlay.childCount)
             assertTrue(main.brushPuck.left + main.brushPuck.translationX + main.brushPuck.width <= 321f)
             assertTrue(main.brushPuck.top + main.brushPuck.translationY + main.brushPuck.height <= 481f)
         } finally {

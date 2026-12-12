@@ -114,9 +114,11 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
-// Package the maintained guide directly, so the offline reader cannot drift from docs.
+// Package the maintained guides (all locales) directly, so the offline reader cannot drift from docs.
 val prepareUserGuide = tasks.register<Sync>("prepareUserGuide") {
-    from(rootProject.file("docs/USER_GUIDE.md"))
+    from(rootProject.file("docs")) {
+        include("USER_GUIDE*.md")
+    }
     into(layout.buildDirectory.dir("generated/userGuideAssets"))
 }
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/userGuideAssets"))

@@ -508,4 +508,76 @@
     <string name="nothing_selected_toast">لم يتم تحديد شيء — استخدم التحديد أولاً</string>
     <string name="color_title">اللون</string>
     <string name="importing_image_toast">جارٍ استيراد الصورة…</string>
+
+    <!-- Quick Tools & Favorites Popover -->
+    <string name="dock_quick_tools">الأدوات</string>
+    <string name="dock_customize">تخصيص</string>
+    <string name="dock_settings">الإعدادات</string>
+    <string name="dock_studio">استوديو الفرش</string>
+    <string name="dock_aids">مساعدات</string>
+    <string name="quick_tools_title">الأدوات السريعة والمفضلة</string>
+    <string name="quick_tools_edit_studio">تعديل / استوديو الفرش</string>
+    <string name="quick_tools_pinned_header">المفضلة المثبتة</string>
+    <string name="quick_tools_recent_header">الأخيرة والمتكررة</string>
+    <string name="quick_tools_recent_count_fmt">%1$d</string>
+    <string name="quick_tools_recent_dec_a11y">عرض أدوات حديثة أقل</string>
+    <string name="quick_tools_recent_inc_a11y">عرض أدوات حديثة أكثر</string>
+    <string name="quick_tools_pin_a11y">تثبيت %1$s في المفضلة</string>
+    <string name="quick_tools_unpin_a11y">إزالة تثبيت %1$s من المفضلة</string>
+    <string name="quick_tools_no_pins">انقر على ☆ في أي أداة أدناه لتثبيتها هنا.</string>
+    <string name="quick_tools_customize_a11y">تخصيص الأشرطة والواجهة</string>
+    <string name="quick_tools_close_a11y">إغلاق الأدوات السريعة</string>
+    <string name="quick_tools_select_a11y">تفعيل %1$s</string>
+    <string name="quick_tools_move_up_a11y">تحريك %1$s للأعلى</string>
+    <string name="quick_tools_move_down_a11y">تحريك %1$s للأسفل</string>
+
+    <!-- Full Toolbar & HUD Customization -->
+    <string name="hud_customize_title">تخصيص الأشرطة والواجهة</string>
+    <string name="hud_customize_close_a11y">إغلاق تخصيص الواجهة</string>
+    <string name="hud_surface_top_pill">الشريط العلوي</string>
+    <string name="hud_surface_left_palette">اللوحة الجانبية</string>
+    <string name="hud_surface_lagoon">الزاوية</string>
+    <string name="hud_surface_brush_puck">قرص الفرشاة</string>
+    <string name="hud_placement_hud">الواجهة</string>
+    <string name="hud_placement_modal">القائمة</string>
+    <string name="hud_placement_hidden">مخفي</string>
+    <string name="hud_placement_locked">إلزامي</string>
+    <string name="hud_placement_cycle_a11y">تغيير موضع %1$s، حالياً %2$s</string>
+    <string name="hud_drag_reorder_a11y">اسحب لإعادة ترتيب %1$s</string>
+    <string name="hud_reset_surface">إعادة التبويب</string>
+    <string name="hud_reset_all">إعادة الكل</string>
+    <string name="hud_left_palette_visible">إظهار لوحة الفرش الجانبية</string>
+    <string name="hud_puck_center_action">إجراء النقر بالمنتصف</string>
+    <string name="hud_puck_action_eraser">تبديل الممحاة</string>
+    <string name="hud_puck_action_undo">تراجع</string>
+    <string name="hud_puck_action_redo">إعادة</string>
+    <string name="hud_puck_action_quick_tools">الأدوات السريعة</string>
+    <string name="hud_puck_action_color">منتقي الألوان</string>
+    <string name="hud_puck_action_blender">مازج شفاف</string>
+    <string name="hud_puck_item_mode">شارة وضع اللون/الفرشاة</string>
+    <string name="hud_puck_item_move">مقبض التحريك</string>
+    <string name="hud_puck_item_quick">شارة الأدوات السريعة</string>
+    <string name="hud_puck_quick_a11y">فتح الأدوات السريعة</string>
+    <string name="hud_puck_state_center_action">قرص الفرشاة، النقر بالمنتصف يشغل %1$s</string>
+    <string name="hud_item_brush_panel">لوحة مشغل الفرش</string>
+    <string name="hud_item_brush_studio">استوديو الفرش المخصص</string>
+    <string name="hud_item_customize">تخصيص الأشرطة</string>
+    <string name="hud_item_settings">الإعدادات</string>
+    <string name="hud_left_color_swatch">عينة اللون السريعة</string>
+    <string name="hud_left_blender">مازج شفاف</string>
+    <string name="hud_reset_surface_toast">تمت إعادة تعيين تخطيط الشريط</string>
+    <string name="hud_reset_all_toast">تمت إعادة تعيين جميع تخطيطات الواجهة</string>
+    <string name="hud_cannot_hide_toast">يبقى عنصر التحكم الإلزامي متاحاً لمنع تعطل الواجهة</string>
+    <string name="customize_hud_btn">تخصيص الأشرطة والواجهة</string>
+
+    <!-- Deep-Zoom Readout & Document Safety Limits -->
+    <string name="canvas_zoom_readout_sci">%1$s · مستوى %2$d</string>
+    <string name="limit_depth_warning">الاقتراب من حد التكبير العميق (%1$d من %2$d مستوى)</string>
+    <string name="limit_depth_reached">تم الوصول إلى الحد الأقصى لعمق التكبير (%1$d مستوى)</string>
+    <string name="limit_levels_warning">الاقتراب من حد مستويات المستند (%1$d من %2$d)</string>
+    <string name="limit_levels_reached">تم الوصول إلى الحد الأقصى لمستويات التكبير (%1$d)</string>
+    <string name="limit_objects_warning">الاقتراب من حد العناصر (%1$d من %2$d)</string>
+    <string name="limit_objects_reached">تم الوصول إلى حد أمان العناصر (%1$d)</string>
+    <string name="limit_points_warning">الاقتراب من حد النقاط (%1$d من %2$d)</string>
+    <string name="limit_points_reached">تم الوصول إلى حد أمان النقاط (%1$d)</string>
 </resources>

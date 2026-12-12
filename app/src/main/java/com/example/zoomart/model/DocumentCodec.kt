@@ -458,11 +458,18 @@ object DocumentCodec {
         return if (smudge.stamps.isNotEmpty()) smudge else null
     }
 
-    // ---------------- minimal recursive-descent JSON parser ----------------
+    // ---------------- iterative explicit-stack JSON parser ----------------
     private class Parser(private val s: String) {
         private var i = 0
-        private var depth = 0
         private var tokens = 0
+
+        private sealed interface Frame {
+            class ArrFrame(val list: MutableList<Any?> = mutableListOf()) : Frame
+            class ObjFrame(
+                val map: LinkedHashMap<String, Any?> = LinkedHashMap(),
+                var pendingKey: String? = null,
+            ) : Frame
+        }
 
         fun document(): Any? {
             val result = value()
@@ -472,18 +479,95 @@ object DocumentCodec {
         }
 
         fun value(): Any? {
-            ws()
-            if (i >= s.length) fail("unexpected end of input")
-            if (++tokens > 4000000 || ++depth > 64) fail("Document complexity limit")
-            return try { when (s[i]) {
-                '{' -> obj()
-                '[' -> arr()
-                '\"' -> str()
-                't' -> { expect("true"); true }
-                'f' -> { expect("false"); false }
-                'n' -> { expect("null"); null }
-                else -> num()
-            } } finally { depth-- }
+            val stack = ArrayDeque<Frame>()
+            while (true) {
+                ws()
+                if (i >= s.length) fail("unexpected end of input")
+                if (++tokens > 4000000 || stack.size + 1 > 64) fail("Document complexity limit")
+                val immediate: Any? = when (s[i]) {
+                    '{' -> {
+                        i++
+                        ws()
+                        if (i < s.length && s[i] == '}') {
+                            i++
+                            LinkedHashMap<String, Any?>()
+                        } else {
+                            val obj = Frame.ObjFrame()
+                            ws()
+                            val key = str()
+                            ws()
+                            if (i >= s.length || s[i] != ':') fail("expected ':'")
+                            i++
+                            if (obj.map.containsKey(key)) fail("Duplicate key")
+                            obj.pendingKey = key
+                            stack.addLast(obj)
+                            continue
+                        }
+                    }
+                    '[' -> {
+                        i++
+                        ws()
+                        if (i < s.length && s[i] == ']') {
+                            i++
+                            mutableListOf<Any?>()
+                        } else {
+                            stack.addLast(Frame.ArrFrame())
+                            continue
+                        }
+                    }
+                    '\"' -> str()
+                    't' -> { expect("true"); true }
+                    'f' -> { expect("false"); false }
+                    'n' -> { expect("null"); null }
+                    else -> num()
+                }
+
+                var completed = immediate
+                while (true) {
+                    if (stack.isEmpty()) return completed
+                    when (val top = stack.last()) {
+                        is Frame.ArrFrame -> {
+                            top.list.add(completed)
+                            ws()
+                            if (i < s.length && s[i] == ',') {
+                                i++
+                                break
+                            }
+                            if (i < s.length && s[i] == ']') {
+                                i++
+                                stack.removeLast()
+                                completed = top.list
+                                continue
+                            }
+                            fail("expected ',' or ']'")
+                        }
+                        is Frame.ObjFrame -> {
+                            val k = top.pendingKey ?: fail("expected key")
+                            top.pendingKey = null
+                            top.map[k] = completed
+                            ws()
+                            if (i < s.length && s[i] == ',') {
+                                i++
+                                ws()
+                                val nextKey = str()
+                                ws()
+                                if (i >= s.length || s[i] != ':') fail("expected ':'")
+                                i++
+                                if (top.map.containsKey(nextKey)) fail("Duplicate key")
+                                top.pendingKey = nextKey
+                                break
+                            }
+                            if (i < s.length && s[i] == '}') {
+                                i++
+                                stack.removeLast()
+                                completed = top.map
+                                continue
+                            }
+                            fail("expected ',' or '}'")
+                        }
+                    }
+                }
+            }
         }
 
         private fun ws() {
@@ -495,40 +579,6 @@ object DocumentCodec {
         private fun expect(word: String) {
             if (!s.startsWith(word, i)) fail("expected '" + word + "'")
             i += word.length
-        }
-
-        private fun obj(): LinkedHashMap<String, Any?> {
-            i++
-            val m = LinkedHashMap<String, Any?>()
-            ws()
-            if (i < s.length && s[i] == '}') { i++; return m }
-            while (true) {
-                ws()
-                val key = str()
-                ws()
-                if (i >= s.length || s[i] != ':') fail("expected ':'")
-                i++
-                if (m.containsKey(key)) fail("Duplicate key")
-                m[key] = value()
-                ws()
-                if (i < s.length && s[i] == ',') { i++; continue }
-                if (i < s.length && s[i] == '}') { i++; return m }
-                fail("expected ',' or '}'")
-            }
-        }
-
-        private fun arr(): MutableList<Any?> {
-            i++
-            val list = mutableListOf<Any?>()
-            ws()
-            if (i < s.length && s[i] == ']') { i++; return list }
-            while (true) {
-                list.add(value())
-                ws()
-                if (i < s.length && s[i] == ',') { i++; continue }
-                if (i < s.length && s[i] == ']') { i++; return list }
-                fail("expected ',' or ']'")
-            }
         }
 
         private fun str(): String {

@@ -8,24 +8,26 @@ ZoomArt pairs its nested local-frame infinite-zoom canvas with a **Sketchbook Ta
 
 ```
 Activity content FrameLayout (2 children — strict gesture isolation)
-├── ZoomableCanvasView                  Full-bleed infinite-zoom scene renderer + touch/stylus router
-│     └── onDraw: drawScene (512×512 RetainedTileCache + direct path, 11 blend modes, alpha lock, clipping mask)
-│               + drawSelectionOverlay (marquee / lasso / magic wand)
+├── ZoomableCanvasView                  Full-bleed infinite-zoom scene renderer + touch/stylus/hover router
+│     └── onDraw: drawScene (async 512×512 RetainedTileCache + fallback + direct path, 11 blend modes, alpha lock, clipping mask)
+│               + drawHoverReticle + drawSelectionOverlay (marquee / lasso / magic wand)
 │               + drawDrawingGuide (ruler / ellipse / French curve / perspective grid)
 │               + drawSymmetryAxes (mirror / 4-way / radial 2..16 axes)
 │               + drawLazyOverlay + drawPuckPreviewHud + drawZoomReadout
-└── OverlayLayer (FrameLayout)          Non-clickable sibling above canvas; passes unconsumed touches through + reclamps on resize
-      ├── FloatingPanel "ToolbarDock"   Top-center condensed minimalist pill toolbar (Kind.DOCK: Hide/Show, Brush, Layers, Delete, More)
+└── OverlayLayer (FrameLayout)          Non-clickable sibling above canvas; passes unconsumed touches through + reclamps on resize (13 children)
+      ├── FloatingPanel "ToolbarDock"   Top-center customizable pill toolbar (Kind.DOCK: Undo, Redo, Select, Quick Tools, Layers, Delete, More)
       ├── FloatingPanel x 6             Draggable frosted-glass tool shells (Brush, Layers, Pins, Shapes, Blend, Image)
-      ├── LeftBrushPaletteView          Left-edge vertical quick-slot strip + viewport-adaptive Brush Library Drawer
-      ├── BrushPuckView                 Draggable dual-ring Brush Puck / Color Puck overlay (auto-clamped on resize)
-      ├── LagoonMenuView                Bottom-left (or mirrored bottom-right) 6-wedge radial marking menu + ExploreByTouchHelper
-      └── BrushStudioModal              Centered tabbed Custom Brush Studio editor + live scratchpad (responsive sizing)
+      ├── LeftBrushPaletteView          Customizable left-edge vertical quick-slot strip + viewport-adaptive Brush Library Drawer
+      ├── BrushPuckView                 Draggable dual-ring Brush Puck / Color Puck overlay + customizable center action
+      ├── LagoonMenuView                Bottom-left (or mirrored bottom-right) customizable 6-wedge radial marking menu + ExploreByTouchHelper
+      ├── QuickToolsPopoverView         Anchored floating Recent/Frequent (`4..8`) & reorderable Pinned Favorites popover
+      ├── BrushStudioModal              Centered tabbed Custom Brush Studio editor + live scratchpad (responsive sizing)
+      └── HudCustomizeModal             Centered 4-surface HUD customization sheet (HUD/Modal/Hidden, reorder, Reset Tab / Reset All)
 ```
 
-- **Gesture isolation:** `OverlayLayer` never consumes touches itself. `LagoonMenuView` returns `false` for touches outside its quarter-circle arc; `BrushPuckView` returns `false` outside its outer ring and corner tabs; `BrushStudioModal` is `View.GONE` until opened. Stylus strokes and multi-touch pinch-zoom/pan gestures on the canvas never conflict with HUD controls.
+- **Gesture isolation:** `OverlayLayer` never consumes touches itself. `LagoonMenuView` returns `false` for touches outside its quarter-circle arc; `BrushPuckView` returns `false` outside its outer ring and corner tabs; `QuickToolsPopoverView`, `BrushStudioModal`, and `HudCustomizeModal` stay `View.GONE` until opened. Stylus strokes, hover reticle tracking, and multi-touch pinch-zoom/pan gestures on the canvas never conflict with HUD controls.
 - **Fullscreen UI toggle:** `OverlayLayer.setAllPalettesHidden(hidden)` hides the top toolbar, open shells, left palette, and Brush Puck while keeping `LagoonMenuView` (`keepVisibleOnUiHide = true`) accessible in the corner.
-- **Multi-window & recreation continuity:** `OverlayLayer.onSizeChanged()` / `reclampHudWidgets()` delegates to `FloatingPanel.reclampToParent()`, `BrushPuckView.clampToParent()`, and `LeftBrushPaletteView.adaptToViewport()` without mutating the 11-child hierarchy. `MainActivity.onSaveInstanceState` / `restoreUiState` preserves active tool, `BrushSpec`, eraser state, rotation, open panel, drawer category, Puck mode/offset, palette visibility, and open `BrushStudioModal` state across split-screen resizing and rotation; `onMultiWindowModeChanged` cancels live gestures and reclamps HUD overlays.
+- **Multi-window & recreation continuity:** `OverlayLayer.onSizeChanged()` / `reclampHudWidgets()` delegates to `FloatingPanel.reclampToParent()`, `BrushPuckView.clampToParent()`, `QuickToolsPopoverView`, and `LeftBrushPaletteView.adaptToViewport()` without mutating the 13-child hierarchy. `MainActivity.onSaveInstanceState` / `restoreUiState` (backed by `HudPreferencesStore`) preserves active tool, `BrushSpec`, eraser state, rotation, open panel, drawer category, Puck mode/offset, palette visibility, HUD customization, Quick Tools stats/favorites, and open modal state across split-screen resizing and rotation; `onMultiWindowModeChanged` cancels live gestures and reclamps HUD overlays.
 
 ---
 
@@ -60,13 +62,15 @@ Activity content FrameLayout (2 children — strict gesture isolation)
 ### Floating Dual-Ring Brush Puck (`BrushPuckView`)
 - **Horizontal drag / Outer ring:** Scrubs active brush size (`1..160 px`) and drives `ZoomableCanvasView.setPuckPreview(...)` to render a live concentric diameter preview circle at the center of the viewport.
 - **Vertical drag / Inner ring:** Scrubs active brush opacity/flow (`5%..100%`) with a live percentage HUD readout.
-- **Center tap:** Toggles between the active brush and its corresponding eraser (`BrushLibraryCatalog.correspondingEraserFor`), restoring the previous brush on the next tap.
+- **Center tap:** Customizable quick action via `HudCustomizeModal` / `HudPreferencesStore` (defaults to toggling between the active brush and its corresponding eraser via `BrushLibraryCatalog.correspondingEraserFor`, restoring the previous brush on the next tap).
 - **Color Puck mode (top-left mode badge):** Exposes an outer Hue sweep ring and inner Saturation (horizontal) / Luminance (vertical) scrubbing.
 - **Accessibility & repositioning (top-right handle):** Exposes `AccessibilityDelegateCompat` click and forward/backward scroll actions with dynamic state descriptions, drags anywhere on screen with `(puck_x, puck_y)` persistence in `SharedPreferences("zoomart_panels")`, and clamps within viewport bounds on split-screen or rotation (`clampToParent()` / `restorePuckState()`).
 
-### Left Floating Brush Palette (`LeftBrushPaletteView`)
-- Scrollable vertical quick-slot strip (*Pencil*, *Copic*, *Paint*, *Smudge*, *Studio*) + viewport-adaptive categorized **Brush Library Drawer** showing preset descriptions, glaze badges, and a direct `⚙` launch into **Custom Brush Studio** (all interactive controls enforce >= 48dp touch height).
+### Left Floating Brush Palette (`LeftBrushPaletteView`), Quick Tools & HUD Customization (`QuickToolsPopoverView`, `HudCustomizeModal`)
+- Scrollable, customizable vertical quick-slot strip + viewport-adaptive categorized **Brush Library Drawer** showing preset descriptions, glaze badges, and a direct `⚙` launch into **Custom Brush Studio** (all interactive controls enforce >= 48dp touch height). Can be shown/hidden or reordered via `HudCustomizeModal`.
 - Bottom pinned live **Quick-Color Swatch** and **Colorless Blender** (`∅`) toggle.
+- Anchored **`QuickToolsPopoverView`** (launched from Top Pill **Quick Tools**) presents a dynamic `4..8` **Recent / Frequent** section with 24h decay alongside a reorderable **Pinned Favorites** shelf plus secondary **Edit / Brush Studio** and **Customize HUD** actions.
+- **`HudCustomizeModal`** provides 4-surface customization (**Top Pill**, **Left Palette**, **Lagoon**, **Brush Puck**) with `HUD` / `Modal` / `Hidden` placement (and anti-lockout guards), drag + TalkBack Up/Down reordering, and **Reset Tab / Reset All** backed by `HudPreferencesStore`.
 
 ### Right Floating Layer Stack (`LayersPanel` + `LayerData`)
 - Preserves all per-row controls while adding live miniature `LayerThumbView` previews, a header 11-mode `Blend: <Mode> ▾` dialog picker, a custom Switch Access/TalkBack-accessible dark-glass `ActiveOpacityTrackView` header scrubber, and undoable **Alpha Lock** (`α Lock`) and **Clipping Mask** (`Clip`) toggles.
@@ -77,10 +81,10 @@ Activity content FrameLayout (2 children — strict gesture isolation)
 ## 4. Custom Brush Engine & Studio (`BrushPreset`, `BrushTextureCache`, `RetainedTileCache`, `BrushStudioModal`)
 
 - **Schema (`BrushPreset` / `BrushSpec`):** All new studio parameters on `BrushSpec` are additive and defaulted so legacy strokes remain fast-path compatible and compact in `DocumentCodec`. When `BrushSpec.usesStudioStampPipeline()` is true, `ZoomableCanvasView.drawStudioStampStroke` evaluates:
-  - Per-point **Stylus Dynamics** (`widthForDynamics`, `alphaForDynamics`) using cubic Bezier `DynamicsCurve` plus `MotionEvent` `AXIS_TILT`, `AXIS_ORIENTATION`, and stroke velocity.
+  - Per-point **Stylus Dynamics** (`widthForDynamics`, `alphaForDynamics`) using cubic Bezier `DynamicsCurve` plus `MotionEvent` `AXIS_TILT`, `AXIS_ORIENTATION`, and stroke velocity (also preserved across `StrokeTransforms` alongside S Pen hover reticle previews via `onHoverEvent`).
   - **Start/End Taper** and `tipSharpness`.
   - **Dual-Texture Grain (`BrushTextureCache`):** seamless 128×128 procedural grain tiles (`CANVAS`, `COLD_PRESS_WATERCOLOR`, `ROUGH_TOOTH`, `MARKER_BLEED`, `HALFTONE`) with synchronized bounded LRU caches for tinted grain `BitmapShader`s (`48`) and soft-dab `RadialGradient`s (`128`), applied in world-space (scales with zoom) or screen-space (constant paper scale).
-  - **Dense Rendering (`RetainedTileCache` & `StrokeIndex`):** Scenes with > `400` root strokes use allocation-free `StrokeIndex.queryVisibleLevelSet` spatial queries paired with a memory-bounded `512×512` tile cache (`8–24 MiB`) that bypasses automatically when glaze, non-normal layer blends, clipping masks, or alpha locks require exact per-pass compositing.
+  - **Dense Rendering (`RetainedTileCache` & `StrokeIndex`):** Scenes with `>= 250` visible committed strokes (or `>= 120` studio-pipeline strokes) use allocation-free `StrokeIndex.queryVisibleLevelSet` spatial queries paired with a memory-bounded `512×512` tile cache (`8–24 MiB`, capped at `14 MiB` on tighter heaps, evicting/trimming cleanly via `trimMemory`) that runs prioritized off-thread `ZoomArt-TileWorker` rasterization with epoch/bucket cancellation, immediate stale/adjacent-bucket/prior-digest fallback compositing, idle adjacent-bucket warmup, and automatic bypass when live glaze, non-normal layer blends, clipping masks, or alpha locks require exact per-pass compositing.
   - **Rotation jitter / follow-stroke tangent**, **scatter**, **HSB per-dab color jitter**, **wet mix / dilution / paint load**, and **Copic-style alpha-accumulation glaze mode**.
 - **Built-in Catalog (`BrushLibraryCatalog`):** 25 Sketchbook-inspired presets across 4 categories plus persisted user `CUSTOM` presets stored as JSON via `AppSettings.getCustomBrushPresetsJson`.
 - **Brush Studio Modal (`BrushStudioModal`):** 4 tabs (`Properties`, `Texture`, `Dynamics` with touch & click-accessible `DynamicsCurveView`, `Wet Mix`), an interactive `StudioScratchpadView` reusing `BrushTextureCache` gradients, responsive viewport resizing (`onSizeChanged`), `restoreState`, and JSON Import/Export.

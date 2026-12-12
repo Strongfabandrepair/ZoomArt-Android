@@ -28,6 +28,14 @@ class Camera(
         get() = scale
         set(value) { scale = value }
 
+    /** Non-null if the most recent [applyLevelTransitions] stopped due to a document safety limit. */
+    var lastLimitHit: DocumentLimits.LimitKind? = null
+        private set
+
+    fun clearLimitHit() {
+        lastLimitHit = null
+    }
+
     // ----- screen <-> current-level local -----
 
     fun localToScreenX(localX: Float): Float = localX * scale + transX
@@ -57,11 +65,25 @@ class Camera(
     /**
      * Promotes/demotes after a zoom so localScale stays within [1, 100].
      * Call with the last screen focus (pinch midpoint / zoom-button center).
-     * Returns true when the level changed.
+     * Returns true when the level changed. Respects [DocumentLimits] ceilings.
      */
     fun applyLevelTransitions(focusScreenX: Float, focusScreenY: Float): Boolean {
+        lastLimitHit = null
         var changed = false
         while (scale >= ZoomLevels.THRESHOLD) {
+            if (level.depth >= DocumentLimits.MAX_DEPTH) {
+                lastLimitHit = DocumentLimits.LimitKind.DEPTH
+                zoomAt(focusScreenX, focusScreenY, scale.coerceAtMost(ZoomLevels.THRESHOLD * 0.999f))
+                break
+            }
+            val lx = screenToLocalX(focusScreenX)
+            val ly = screenToLocalY(focusScreenY)
+            val existing = level.tree.existingChildAt(level, lx, ly)
+            if (existing == null && level.tree.levelCount() >= DocumentLimits.MAX_LEVELS) {
+                lastLimitHit = DocumentLimits.LimitKind.LEVELS
+                zoomAt(focusScreenX, focusScreenY, scale.coerceAtMost(ZoomLevels.THRESHOLD * 0.999f))
+                break
+            }
             promote(focusScreenX, focusScreenY)
             changed = true
         }
@@ -194,6 +216,10 @@ class Camera(
      */
     fun rootMagnification(): Double = scale.toDouble() * level.chainScaleProduct()
 
+    /** Base-10 log of total magnification (finite even above depth 155+). */
+    fun totalLog10Magnification(): Double =
+        kotlin.math.log10(scale.toDouble().coerceAtLeast(1e-30)) + level.log10Magnification()
+
     /**
      * [k, tx, ty] mapping [target]'s local coordinates straight to screen:
      * screenX = localX * k + tx, screenY = localY * k + ty. Ancestors walk
@@ -214,34 +240,106 @@ class Camera(
         var node = level
         while (node !== common) {
             k *= node.scaleToParent
+            if (!k.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
             x -= node.originX * k; y -= node.originY * k
+            if (!x.isFinite() || !y.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
             node = checkNotNull(node.parent)
         }
         for (child in targetPath.asReversed()) {
             x += child.originX * k; y += child.originY * k
+            if (!x.isFinite() || !y.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
             k /= child.scaleToParent
+            if (!k.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
+            if (k <= 0.0) return floatArrayOf(0f, x.toFloat(), y.toFloat())
         }
-        return floatArrayOf(k.toFloat(), x.toFloat(), y.toFloat())
+        val kf = k.toFloat()
+        val xf = x.toFloat()
+        val yf = y.toFloat()
+        if (!kf.isFinite() || !xf.isFinite() || !yf.isFinite()) {
+            return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
+        }
+        return floatArrayOf(kf, xf, yf)
     }
 
     /**
      * Rebases the camera onto [target] (any level of the same tree), keeping
      * the ROOT point currently under screen (sx, sy) fixed on screen and
-     * preserving the effective magnification. Used by pin flights and the
-     * video exporter to hop levels without visible jumps.
+     * preserving the effective magnification. Uses relative-ancestor math
+     * instead of root-space 100^depth so depth 200+ stays exact and finite.
      */
     fun snapToLevel(target: ZoomLevel, sx: Float, sy: Float) {
-        if (target === level) return
-        val rootX = localToRootX(level, screenToLocalX(sx))
-        val rootY = localToRootY(level, screenToLocalY(sy))
-        val effective = effectiveScaleToRoot()
-        val newScale = (effective * target.chainScaleProduct()).toFloat()
-        val lx = rootToLocalX(target, rootX)
-        val ly = rootToLocalY(target, rootY)
+        if (target === level || target.tree !== level.tree) return
+        val ancestors = HashSet<ZoomLevel>()
+        var a: ZoomLevel? = level
+        while (a != null) {
+            ancestors.add(a)
+            a = a.parent
+        }
+        var common: ZoomLevel? = target
+        var downHops = 0
+        while (common != null && common !in ancestors) {
+            downHops++
+            common = common.parent
+        }
+        common ?: return
+        val upHops = level.depth - common.depth
+        if (upHops + downHops <= 30) {
+            val t = transformTo(target)
+            if (t[0].isFinite() && t[0] > 0f && t[1].isFinite() && t[2].isFinite()) {
+                level = target
+                scale = t[0]
+                transX = t[1]
+                transY = t[2]
+                return
+            }
+        }
+        var logScale = kotlin.math.ln(scale.toDouble().coerceAtLeast(1e-30))
+        var n = level
+        while (n !== common) {
+            logScale += kotlin.math.ln(n.scaleToParent.toDouble())
+            n = n.parent!!
+        }
+        val downNodes = ArrayList<ZoomLevel>()
+        var d = target
+        while (d !== common) {
+            downNodes.add(d)
+            logScale -= kotlin.math.ln(d.scaleToParent.toDouble())
+            d = d.parent!!
+        }
+        if (!logScale.isFinite()) return
+        val newScale = kotlin.math.exp(logScale).toFloat()
+        if (!newScale.isFinite() || newScale <= 0f) return
+        val precision = java.math.MathContext(4096, java.math.RoundingMode.HALF_EVEN)
+        fun dec(v: Double) = java.math.BigDecimal.valueOf(v)
+        fun toCommonCoord(screenVal: Float, trans: Float, isX: Boolean): java.math.BigDecimal {
+            var v = dec((screenVal - trans).toDouble()).divide(dec(scale.toDouble()), precision)
+            var node = level
+            while (node !== common) {
+                v = v.divide(dec(node.scaleToParent.toDouble()), precision)
+                    .add(dec((if (isX) node.originX else node.originY).toDouble()), precision)
+                node = node.parent!!
+            }
+            return v
+        }
+        fun fromCommonCoord(commonVal: java.math.BigDecimal, isX: Boolean): Float {
+            var v = commonVal
+            for (idx in downNodes.indices.reversed()) {
+                val node = downNodes[idx]
+                v = v.subtract(dec((if (isX) node.originX else node.originY).toDouble()), precision)
+                    .multiply(dec(node.scaleToParent.toDouble()), precision)
+            }
+            return v.toFloat()
+        }
+        val lx = fromCommonCoord(toCommonCoord(sx, transX, true), true)
+        val ly = fromCommonCoord(toCommonCoord(sy, transY, false), false)
+        if (!lx.isFinite() || !ly.isFinite()) return
+        val newTransX = sx - lx * newScale
+        val newTransY = sy - ly * newScale
+        if (!newTransX.isFinite() || !newTransY.isFinite()) return
         level = target
         scale = newScale
-        transX = sx - lx * newScale
-        transY = sy - ly * newScale
+        transX = newTransX
+        transY = newTransY
     }
 
     /** Copies another camera's state into this instance (keeps references alive). */

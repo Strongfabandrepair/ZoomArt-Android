@@ -1,24 +1,32 @@
 # ZoomArt user guide
 
-For the current **0.7.0 development build**. Requires Android 8.0 or later. A pressure-sensitive stylus such as an S Pen is recommended; finger drawing can be enabled in Settings.
+For the current **0.7.0 development build**. Requires Android 8.0 or later. A pressure-sensitive stylus such as an S Pen is recommended; finger drawing can be enabled in Settings. Hovering an S Pen shows a live brush-size cursor reticle above the canvas.
 
-Open **User Guide** on the title screen to read these instructions offline. Use **Topics** to jump to a section and **Back** to return to the welcome screen.
+Open **User Guide** on the title screen to read these instructions offline in **English**, **Spanish**, **French**, or **Arabic**. Use **Topics** to jump to a section and **Back** to return to the welcome screen.
 
 ## Your first drawing
 
 1. Open **ZoomArt**. Choose **Start New** on the welcome screen. If a session already exists, confirm only after reading the backup message.
-2. Tap a brush category on the **Left Brush Palette** (Pencil, Copic, Paint, Smudge, or Studio) to pick from 25 Sketchbook-style presets, or tap **Studio** to open **Custom Brush Studio** and test strokes on its live scratchpad.
+2. Tap **Quick Tools** on the top pill to pick from dynamically ranked **Recent & Frequent** brushes or your **Pinned Favorites**, or use categories on the **Left Brush Palette** (**Pencil**, **Copic**, **Paint**, **Smudge**, **Studio**) to explore all 25 presets.
 3. Draw with your stylus. Use one finger to pan and two fingers to pinch/zoom (or two fingers to navigate if finger drawing is enabled).
-4. Drag the floating **Brush Puck** horizontally to scrub brush size or vertically to scrub opacity, or tap its center to toggle between your brush and its matching eraser.
+4. Drag the floating **Brush Puck** horizontally to scrub brush size or vertically to scrub opacity, or tap its center core to run its configurable quick action (Eraser toggle by default).
 5. Open **Studio → Save copy** (or flick the **File** wedge on the corner **Lagoon**) to save a named checkpoint. For a backup outside the app, export that checkpoint as a portable `.zoomart` archive.
 
-**Resume Project** opens the working session. **Your studio** opens saved checkpoints. **Settings** controls drawing, Lagoon orientation, Brush Puck visibility, and navigation preferences. The animated orbital background is decorative; it is not added to your drawing or exports.
+**Resume Project** opens the working session. **Your studio** opens saved checkpoints. **Settings** controls drawing, Lagoon orientation, Brush Puck visibility, navigation, and **Customize Toolbars & HUD**. The animated orbital background is decorative; it is not added to your drawing or exports.
 
-## Hybrid workspace: Lagoon, Brush Puck and top toolbar
+## Hybrid workspace: Top Pill, Quick Tools and HUD customization
 
 ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop tactile controls on top of its orbital dark-glass theme:
 
-- **Top floating pill toolbar:** Centered at the top of the canvas with **Hide/Show tools**, **Brush**, **Layers**, contextual **Delete** when a selection is active, and **More** (**Drawing aids**, **Pick**, **Shapes**, **Blend**, **Lazy**, **Image**, **Pins**, **Import**, **Text**, **Clear**, **Zoom out/in**, **PNG**, **Video**, **Demo**). **Undo/Redo**, **Selection**, **Transform**, **Fill**, **Guides**, **Symmetry**, **Predictive Stroke (Levels 1–5)**, and **Custom Brush Studio** remain one tap away on the **Lagoon** and **Left Brush Palette** so the top bar stays compact.
+- **Top floating pill toolbar (customizable):** Centered at the top of the canvas with **Hide/Show tools**, **Quick Tools**, **Undo**, **Redo**, **Select**, **Layers**, contextual **Delete** (visible in Selection mode), and **More** (**Drawing aids**, **Pick**, **Shapes**, **Blend**, **Lazy**, **Image**, **Pins**, **Import**, **Text**, **Clear**, **Zoom out/in**, **PNG**, **Video**, **Demo**, **Customize**, **Settings**). On compact phone or split-screen widths, the pill scrolls smoothly horizontally within the viewport bounds without clipping buttons.
+- **Quick Tools & Favorites Popover:** Tap **Quick Tools** on the top pill (or the Brush Puck's quick badge) to open the floating Quick Tools card:
+  - **Pinned Favorites:** Star (`☆` / `★`) any brush to pin it to the top shelf, long-press `≡` to drag-reorder or use the accessible `↑` / `↓` buttons, and tap any favorite to activate it immediately.
+  - **Recent & Frequent:** Ranks brushes dynamically using persisted usage frequency with recency decay, with a `−` / `+` stepper letting you display **4 to 8** recent tools.
+  - **Edit / Brush Studio & HUD Customize:** Use the card footer **Edit / Brush Studio** button to open the full Custom Brush Studio on demand, or tap the gear button in the header to customize toolbars.
+- **Full Toolbar & HUD Customization Sheet:** Open **Settings → Customize Toolbars & HUD**, **More → Customize**, the Quick Tools gear button, or long-press the top pill toggle or left palette:
+  - Customize **Top Pill**, **Left Palette**, **Lagoon**, and **Brush Puck** independently.
+  - Place any control in the **HUD** surface, tuck it into the **Modal** overflow (`More` menu), or set it to **Hidden** (anti-lockout rules always keep `More` and HUD recovery accessible).
+  - Reorder items via drag-and-drop (`≡`) or accessible `↑` / `↓` buttons, choose the **Center Tap Action** on the Brush Puck (*Eraser Toggle*, *Undo*, *Redo*, *Quick Tools*, *Color Picker*, *Colorless Blender*), toggle Left Palette visibility, and use **Reset Tab** or **Reset All** anytime.
 - **Corner Lagoon (bottom-left by default):** A quarter-circle 6-wedge radial marking menu supporting both tap-to-open submenus and press-drag-release outward flick gestures:
   1. **File:** Tap for New, Save copy, Export PNG/Video, Share; flick to save/export.
   2. **Edit:** Tap for Undo, Redo, Transform/Select, Clear layer; flick to Undo.
@@ -30,10 +38,10 @@ ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop
 - **Floating Dual-Ring Brush Puck & Color Puck:**
   - Drag horizontally (or scrub the outer ring) to adjust **Brush Size** with a live concentric preview circle at the center of the canvas.
   - Drag vertically (or scrub the inner ring) to adjust **Opacity / Flow** with a live percentage HUD readout.
-  - Tap the center core to toggle between your active brush and its corresponding **Eraser**.
+  - Tap the center core to trigger your chosen **Center Tap Action** (Brush ↔ Eraser toggle by default).
   - Tap the top-left badge on the Puck to switch into **Color Puck** mode: scrub the outer ring for **Hue**, and drag horizontally/vertically inside for **Saturation** and **Luminance**.
   - Drag the top-right handle on the Puck to reposition it anywhere on screen; its position is remembered across sessions. You can also hide or show the Brush Puck in **Settings**.
-- **Left Floating Brush Palette:** Vertical strip on the left edge with quick category slots (**Pencil, Copic, Paint, Smudge, Studio**), an expandable categorized **Brush Library Drawer**, a direct gear button to edit any preset in **Custom Brush Studio**, and a bottom-pinned live **Color Swatch** plus **Colorless Blender** toggle.
+- **Left Floating Brush Palette:** Vertical strip on the left edge with customizable quick slots (**Pencil, Copic, Paint, Smudge, Studio**), an expandable categorized **Brush Library Drawer**, a direct gear button to edit any preset in **Custom Brush Studio**, and a bottom-pinned live **Color Swatch** plus **Colorless Blender** toggle.
 
 By default, floating panels close immediately on stylus contact and stay closed until reopened, while the dock and HUD widgets auto-hide during active strokes and restore when you pause. Automatic hiding can be toggled in **Settings**.
 
@@ -42,17 +50,18 @@ By default, floating panels close immediately on stylus contact and stay closed 
 | Input | Default behavior |
 |---|---|
 | Stylus drag | Use the active drawing/editing tool; pressure, tilt, azimuth and velocity drive brush dynamics. |
+| Stylus hover | Shows a size-accurate brush or eraser reticle ring over the canvas (supported hardware such as S Pen). |
 | Eraser-type stylus input | Erase, if the hardware supplies that input type. |
 | One finger | Pan the canvas. |
 | Two fingers | Navigate with pinch/zoom and canvas rotation; selection transforms use pinch/rotate when a selection is active. |
-| Stylus double-tap | Add a bookmark pin. |
+| Stylus long-press hold | Drop a bookmark pin at the current location and zoom depth. |
 | Finger drawing enabled | A single finger draws; two fingers navigate. |
 
-ZoomArt stores drawn geometry in nested local coordinate frames (`LevelTree` / `Camera`). Zooming promotes smoothly into deeper levels, and the bottom-right zoom readout displays current magnification and depth. Use the Lagoon **View** wedge or toolbar to **Reset Infinite Zoom** or **Fit to Screen**. Deep zoom has resource and precision limits, and imported photographs retain their original pixel resolution.
+ZoomArt stores drawn geometry in nested local coordinate frames (`LevelTree` / `Camera`) using iterative traversals and asynchronous `512×512` `RetainedTileCache` rasterization. When zooming rapidly across quantized scale buckets, cached parent or adjacent-bucket fallback tiles composite immediately while high-resolution tiles rasterize in the background, and adjacent buckets pre-warm during idle pauses. At extreme magnification, the bottom-right readout switches cleanly to scientific notation. Non-destructive safety notices warn as you approach or reach the document limits (4,096 zoom levels, depth 512, 200,000 objects, 1,000,000 sampled points). Imported photographs retain their original pixel resolution.
 
 ## Custom Brush Studio and Brush Library
 
-Open any category in the **Left Brush Palette** to choose from **25 built-in Sketchbook-inspired brushes**:
+Open any category in the **Left Brush Palette** to choose from **25 built-in Sketchbook-inspired brushes**, or tap **Quick Tools** on the top pill for one-tap access to your Recent/Frequent and Pinned Favorite preset shortcuts:
 
 | Category | Built-in presets |
 |---|---|
@@ -61,7 +70,7 @@ Open any category in the **Left Brush Palette** to choose from **25 built-in Ske
 | Airbrushes & Paint | Soft Airbrush, Hard Airbrush, Watercolor Wash, Wet Oil Brush, Acrylic Flat, Gouache, Palette Knife |
 | Smudge, Blur & Erasers | Smear, Blend, Blur, Sharpen, Hard Eraser, Soft Kneaded Eraser |
 
-Tap **Studio** (or the gear icon on any preset row) to launch the **Custom Brush Studio** modal:
+Tap **Studio** (from Quick Tools **Edit / Brush Studio**, the Left Brush Palette, or the preset gear icon) to launch the **Custom Brush Studio** modal:
 
 - **Properties tab:** Size, Opacity, Flow, Hardness, Roundness, Stamp Spacing, Scatter, Streamline stabilization, Rotation Jitter, Follow-Stroke Direction, Start/End Taper, and Tip Sharpness.
 - **Texture tab:** Dual-texture grain selector (**None, Canvas, Cold Press Watercolor, Rough Tooth, Marker Bleed, Halftone**) with Grain Scale, Depth, Contrast, and World-Space vs. Screen-Space texture scaling.
@@ -69,39 +78,39 @@ Tap **Studio** (or the gear icon on any preset row) to launch the **Custom Brush
 - **Wet Mix tab:** Paint Load, Wet Mix/Pull, Dilution, Copic-style **Glaze Mode**, and per-dab **Hue, Saturation, and Brightness Jitter**.
 - **Live Scratchpad & JSON Presets:** Test strokes immediately inside the modal scratchpad before tapping **Save Brush**, **Duplicate**, **Reset to Default**, or **Import/Export JSON**. Custom presets are stored under the **Custom Brushes** category and persist on device.
 
-The classic **Brush Atelier** panel (with **Ink Lab** and **Replay**) also remains available from the toolbar **Brush** button.
+The classic **Brush Atelier** panel (with **Ink Lab** and **Replay**) also remains available under **More → Brush**.
 
 ## Guides, symmetry, predictive stroke and flood fill
 
-- **Drawing Guides:** Choose **Straight Ruler, Ellipse Guide, French Curve** (with 3 curve profiles), or **Perspective Grid** from the top toolbar or Lagoon **Guides** wedge. Drag the guide's center handle to reposition or rotate it; strokes project cleanly onto the active guide while preserving infinite-zoom vector coordinates.
-- **Dynamic Symmetry:** Offers **Off, Vertical, Horizontal, 4-Way**, and **Radial Symmetry (2 to 16 axes)**. Axes center on the view, display live symmetry copies as you draw, and commit as a single atomic Undo/Redo step. Guides never appear in exports.
+- **Drawing Guides:** Choose **Straight Ruler, Ellipse Guide, French Curve** (with 3 curve profiles), or **Perspective Grid** from the Lagoon **Tools/Guides** wedge (**Guides** menu). Drag the guide's center handle to reposition or rotate it; strokes project cleanly onto the active guide while preserving infinite-zoom vector coordinates.
+- **Dynamic Symmetry:** Offers **Off, Vertical, Horizontal, 4-Way**, and **Radial Symmetry (2 to 16 axes)** (from Lagoon **Tools/Guides** or **More → Drawing aids**). Axes center on the view, display live symmetry copies as you draw, and commit as a single atomic Undo/Redo step. Guides never appear in exports.
 - **Predictive Stroke (Levels 1–5):** Level 0 uses direct input. Levels 1–5 apply progressive non-destructive curve smoothing during live preview; levels 2–5 also detect and snap straight lines, circles, ellipses, and circular arcs when you lift the stylus.
-- **Stabilization:** **Rope**, **Weighted**, and **Finish** smoothing modes remain available alongside **Streamline** in Custom Brush Studio.
-- **Flood Fill:** Tap **Fill** in the top toolbar to choose **Solid**, **Linear Gradient**, or **Radial Gradient** fill with an adjustable **Tolerance** slider. Tap a closed region (or drag for gradient direction) to fill the active layer.
+- **Stabilization:** **Rope**, **Weighted**, and **Finish** smoothing modes remain available alongside **Streamline** in Custom Brush Studio and **More → Drawing aids**.
+- **Flood Fill:** Choose **Solid**, **Linear Gradient**, or **Radial Gradient** fill with an adjustable **Tolerance** slider from the Lagoon **Tools/Guides** wedge (**Guides → Fill**). Tap a closed region (or drag for gradient direction) to fill the active layer.
 
 ## Color, erasing and undo
 
-Tap the pinned **Color Swatch** on the Left Brush Palette, the **Color** toolbar chip, or switch the Brush Puck to **Color Puck** mode to pick colors. Use **Colorless Blender** on the left palette for unpigmented wet blending. **Pick** arms the eyedropper to sample any color from the canvas.
+Tap the pinned **Color Swatch** on the Left Brush Palette, the **Color** menu option, or switch the Brush Puck to **Color Puck** mode to pick colors. Use **Colorless Blender** on the left palette for unpigmented wet blending. **More → Pick** arms the eyedropper to sample any color from the canvas.
 
-**Erase** (or tapping the center of the Brush Puck) switches to erasing. The vector eraser cuts supported ink into surviving fragments on the active layer; **Undo** restores the completed gesture. Locked layers reject edits.
+**Erase** (or tapping the center of the Brush Puck by default) switches to erasing. The vector eraser cuts supported ink into surviving fragments on the active layer; **Undo** and **Redo** live directly on the top pill and restore completed gestures while preserving stylus tilt, azimuth, and velocity across selection transforms. Locked layers reject edits.
 
 Undo history is an editing aid, not a backup across restarts. Use named checkpoints and exported `.zoomart` archives for versions you want to keep.
 
 ## Layers and selections
 
-Tap **Layers** in the top toolbar to open the floating **Layer Stack**:
+Tap **Layers** on the top pill to open the floating **Layer Stack**:
 
 - **Header controls:** Active-layer **Blend Mode** picker exposing all **11 Blend Modes** (**Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge, Color Burn, Soft Light, Hard Light, Add/Glow**), a sleek active-layer **Opacity** track, and a collapse chevron.
 - **Per-layer cards:** Live miniature layer thumbnail, active radio toggle, tappable name to rename, visibility checkbox, **Lock/Unlock**, **α Lock** (Alpha Lock — constrains new strokes to existing layer opacity), **Clip** (Clipping Mask — clips to the layer directly below), **Dup**, quick blend cycle, **Up/Dn** or long-press drag reorder, delete (**X**), and per-layer opacity slider.
 - **+ Add layer** inserts a new sheet above the active layer. Layers and zoom levels are independent: one layer can hold details across many zoom levels.
 
-Choose **Select** to switch between **Marquee**, **Lasso**, and **Magic Wand** selection modes. Drag inside a selection to move it, drag handles or use two-finger pinch/rotate to transform it, and use the contextual **Delete, Flip, and Rotate** actions. Locked content is protected.
+Tap **Select** on the top pill to activate selection gestures (long-press or open Lagoon **Edit** to switch between **Marquee**, **Lasso**, and **Magic Wand** modes). Drag inside a selection to move it, drag handles or use two-finger pinch/rotate to transform it, and use the contextual **Delete**, **Flip**, and **Rotate** actions. Locked content is protected.
 
 ## Shapes, images, text, pins and tours
 
 - **Shapes & Blend:** **More → Shapes** draws vector primitives with live preview; **More → Blend** adjusts smudge strength.
 - **Add Image / Text:** Import photos onto a new layer (with opacity, lock, display filters, and **Trace** mode) or place vector-crisp text overlays onto the active layer.
-- **Pins and Video Tours:** Double-tap with the stylus to place a bookmark pin at the current location and zoom depth. Open **More → Pins** to fly between bookmarks, or **More → Video** to export an MP4 camera tour.
+- **Pins and Video Tours:** Long-press with the stylus to place a bookmark pin at the current location and zoom depth. Open **More → Pins** to fly between bookmarks across hundreds of levels, or **More → Video** to export an MP4 camera tour.
 
 ## Save, reopen and back up
 
@@ -127,24 +136,25 @@ Use **Trash** at the top of the library to restore trashed projects. To move a d
 
 ## Export pictures and video
 
-**More → PNG** (or Lagoon **File → Export PNG**) opens an **Export preview** for **Current view** or **Entire drawing**. Verify framing and tap **Save image**, or Cancel without creating a file. Editing guides and live strokes are omitted from exports.
+**More → PNG** (or Lagoon **File → Export PNG**) opens an **Export preview** for **Current view** or **Entire drawing**. Verify framing and tap **Save image**, or Cancel without creating a file. Exports always run deterministic synchronous tile compositing without editing guides or live strokes.
 
 **More → Video** creates an MP4 zoom tour using bookmark views and shows a poster frame when available. For editable transfers, export a portable `.zoomart` project archive instead.
 
 ## Settings, motion and troubleshooting
 
-Settings includes default brush, automatic panel hiding, finger drawing, autosave interval, dock orientation, **Mirror Lagoon to bottom-right (left-handed)**, and **Show floating Brush Puck**. Android's animation setting and Battery Saver pause ambient orbital motion without affecting your drawing.
+Settings includes default brush, automatic panel hiding, finger drawing, autosave interval, dock orientation, **Mirror Lagoon to bottom-right (left-handed)**, **Show floating Brush Puck**, and **Customize Toolbars & HUD**. Android's animation setting and Battery Saver pause ambient orbital motion without affecting your drawing.
 
-ZoomArt supports **English**, **Spanish**, **French**, and **Arabic (RTL)** layouts, adapts HUD panels and drawers when resizing across split-screen or portrait/landscape transitions, and provides TalkBack and Switch Access support across the corner Lagoon, floating Brush Puck, Dynamics curves, and Layer opacity scrubber.
+ZoomArt supports **English**, **Spanish**, **French**, and **Arabic (RTL)** layouts (including this offline User Guide), adapts HUD panels and drawers when resizing across split-screen or portrait/landscape transitions, responds cleanly to Android memory-trim signals, and provides TalkBack and Switch Access support across the top pill, Quick Tools popover, HUD customization sheet, corner Lagoon, floating Brush Puck, Dynamics curves, and Layer opacity scrubber.
 
 | Symptom | Check |
 |---|---|
 | My finger moves the view instead of drawing | Enable finger drawing in Settings, or use a stylus. |
 | Ink does not appear | Active layer visibility, Lock, Alpha Lock, Clipping Mask, brush opacity, active tool, or active Guide constraint. |
-| Floating palettes are hidden | Tap the corner Lagoon **UI** wedge (or **Show tools**) to restore all palettes. |
+| Floating palettes are hidden | Tap the corner Lagoon **UI** wedge (or **Show tools**) to restore all palettes, or reset via **Settings → Customize Toolbars & HUD**. |
+| A tool disappeared from the top pill or HUD | Open **Customize Toolbars & HUD** (from **More → Customize**, Quick Tools gear, or **Settings**) to move items back to HUD or tap **Reset All**. |
 | The brush feels delayed | Reduce **Streamline** in Brush Studio, lower **Predictive Stroke** level, or reduce **Stabilizer** radius. |
 | A saved drawing seems unchanged | Checkpoints are snapshots; create a new Save copy after editing. |
 | An image looks pixelated | Imported images have finite pixel resolution. |
-| Large drawings respond slowly | Save a checkpoint before editing very complex scenes; tile caching accelerates static dense layers while glaze/blend strokes stay exact. |
+| Deep-zoom or heavy scene slows down | Asynchronous tile rasterization warms adjacent scale buckets in the background while compositing fallback tiles immediately; save a checkpoint if approaching the 200k-object / depth-512 safety ceiling. |
 
-This build passes 309 automated local unit and Robolectric tests (across 40 suites), debug and release lint, release APK/AAB packaging, API 26/36 emulator smoke runs, and USB Samsung tablet smoke and frame-profile runs. See [release readiness](RELEASE_HARDENING.md) for measured device timings and release notes.
+See [release readiness](RELEASE_HARDENING.md) for verified test counts, async zoom-tiling benchmarks, and release engineering notes.

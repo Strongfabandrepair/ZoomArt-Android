@@ -78,6 +78,11 @@ class BrushStudioModal(
 
     val isOpen: Boolean get() = visibility == VISIBLE
     val currentTab: Tab get() = activeTab
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (visibility == VISIBLE) return true
+        return super.onHoverEvent(event)
+    }
     val currentWorkingSpec: BrushSpec get() = workingSpec
     val currentEditingPresetId: String? get() = editingPreset?.id
 

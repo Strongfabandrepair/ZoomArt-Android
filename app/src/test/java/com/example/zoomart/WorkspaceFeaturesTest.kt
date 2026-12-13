@@ -5,9 +5,13 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageButton
 import androidx.test.core.app.ApplicationProvider
 import com.example.zoomart.model.*
 import com.example.zoomart.ui.ProjectThumbnails
+import com.example.zoomart.ui.ShapesPanel
+import com.example.zoomart.ui.ZoomableCanvasView
+import com.example.zoomart.ui.glass.FloatingPanel
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,5 +121,108 @@ class WorkspaceFeaturesTest {
         assertTrue(button(R.string.hide_tools).isShown)
         controller.pause().stop().destroy()
         context.getSharedPreferences("workspace_ui",Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test fun shapeModalDoneCancelAndGlobalActiveModeIndicatorStayInSync() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("workspace_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        HudPreferencesStore.reset(context)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val root = main.findViewById<View>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+
+            // Default active mode badge shows Brush
+            assertEquals(View.VISIBLE, main.activeModeBadge.visibility)
+            assertEquals(main.getString(R.string.mode_brush), main.activeModeBadge.text.toString())
+
+            // Switch to Select -> toolbar highlight + active mode badge update, even when dock collapses
+            val selectChip = descendants(main.overlay)
+                .filterIsInstance<ImageButton>()
+                .first { it.contentDescription == main.getString(R.string.dock_select) }
+            selectChip.performClick()
+            assertTrue(selectChip.isSelected)
+            assertEquals(
+                main.getString(R.string.mode_select_fmt, main.getString(R.string.sel_marquee_short)),
+                main.activeModeBadge.text.toString(),
+            )
+            val hideBtn = descendants(main.overlay).filterIsInstance<Button>()
+                .first { it.text == main.getString(R.string.hide_tools) }
+            hideBtn.performClick()
+            assertEquals(View.VISIBLE, main.activeModeBadge.visibility)
+            assertEquals(
+                main.getString(R.string.mode_select_fmt, main.getString(R.string.sel_marquee_short)),
+                main.activeModeBadge.text.toString(),
+            )
+
+            // Eraser and Blend updates
+            main.canvasView.viewModel.eraseOnCurrentBrush = true
+            main.canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            main.canvasView.onStateChanged?.invoke()
+            assertEquals(main.getString(R.string.mode_eraser), main.activeModeBadge.text.toString())
+
+            main.canvasView.viewModel.eraseOnCurrentBrush = false
+            main.canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
+            assertEquals(main.getString(R.string.mode_blend), main.activeModeBadge.text.toString())
+
+            // Back to DRAW, then open Shapes modal via More -> Shapes
+            main.canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            val vm = main.canvasView.viewModel
+            val initialType = vm.armedShapeType
+            val initialFill = vm.shapeFillOn
+            val shapesShell = descendants(main.overlay)
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "ShapesPanel" }
+            val shapesPanel = descendants(shapesShell).filterIsInstance<ShapesPanel>().first()
+
+            // Simulate opening Shapes tool
+            val toggleShapes = MainActivity::class.java.getDeclaredMethod("toggleShapesTool").apply { isAccessible = true }
+            toggleShapes.invoke(main)
+            assertTrue(shapesShell.isShowing)
+            assertEquals(ZoomableCanvasView.Tool.SHAPE, main.canvasView.tool)
+
+            // Mutate shape state + start uncommitted preview, then tap Cancel -> reverts cleanly
+            val starBtn = descendants(shapesPanel).filterIsInstance<Button>()
+                .first { it.text == main.getString(R.string.shape_star) }
+            starBtn.performClick()
+            vm.shapeFillOn = !initialFill
+            vm.beginShapeGesture(10f, 10f)
+            vm.extendShapeGesture(80f, 80f)
+            assertNotNull(vm.inProgressShape)
+            assertEquals(
+                main.getString(R.string.mode_shape_fmt, main.getString(R.string.shape_star)),
+                main.activeModeBadge.text.toString(),
+            )
+
+            shapesPanel.cancelButtonForTest().performClick()
+            assertFalse(shapesShell.isShowing)
+            assertNull("Cancel must clear uncommitted live shape preview", vm.inProgressShape)
+            assertEquals("Cancel must revert shape type", initialType, vm.armedShapeType)
+            assertEquals("Cancel must revert fill toggle", initialFill, vm.shapeFillOn)
+            assertEquals("Cancel must restore previous tool", ZoomableCanvasView.Tool.DRAW, main.canvasView.tool)
+            assertEquals(main.getString(R.string.mode_brush), main.activeModeBadge.text.toString())
+
+            // Re-open, pick Star, tap Done -> keeps SHAPE tool & Star config and dismisses modal
+            toggleShapes.invoke(main)
+            assertTrue(shapesShell.isShowing)
+            starBtn.performClick()
+            shapesPanel.doneButtonForTest().performClick()
+            assertFalse(shapesShell.isShowing)
+            assertEquals(ShapeType.STAR, vm.armedShapeType)
+            assertEquals(ZoomableCanvasView.Tool.SHAPE, main.canvasView.tool)
+            assertEquals(
+                main.getString(R.string.mode_shape_fmt, main.getString(R.string.shape_star)),
+                main.activeModeBadge.text.toString(),
+            )
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+            context.getSharedPreferences("workspace_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        }
     }
 }

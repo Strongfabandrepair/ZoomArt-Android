@@ -3,6 +3,7 @@ package com.example.zoomart
 import com.example.zoomart.model.BrushSpec
 import com.example.zoomart.model.DocumentCodec
 import com.example.zoomart.model.DrawingViewModel
+import com.example.zoomart.model.PredictiveStrokeEngine
 import com.example.zoomart.model.ShapeData
 import com.example.zoomart.model.ShapeGeometry
 import com.example.zoomart.model.ShapeType
@@ -11,12 +12,16 @@ import com.example.zoomart.model.StampData
 import com.example.zoomart.model.StrokePoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * P3.1 SHAPES suite (docs/REVIEW_2026-10-18.md SHAPES section):
@@ -498,5 +503,84 @@ class P3ShapesTest {
         s.taper = 0.1f
         val restored = DocumentCodec.fromJson(vm.serialize()).document.layers[1]
         assertEquals(0.1f, restored.strokes[0].taper, 0.0001f)
+    }
+
+    // ---------------- predictive stroke shape classification (levels 1-5) ----------------
+
+    private fun sampleClosedPoly(vertices: List<Pair<Float, Float>>, stepsPerEdge: Int = 14): List<StrokePoint> {
+        val out = ArrayList<StrokePoint>(vertices.size * stepsPerEdge + 1)
+        for (i in vertices.indices) {
+            val (ax, ay) = vertices[i]
+            val (bx, by) = vertices[(i + 1) % vertices.size]
+            for (s in 0 until stepsPerEdge) {
+                val t = s.toFloat() / stepsPerEdge
+                val jitter = if (s % 2 == 0) 1.2f else -1.2f
+                out.add(StrokePoint(ax + (bx - ax) * t + jitter, ay + (by - ay) * t - jitter * 0.5f, 0.8f))
+            }
+        }
+        out.add(out.first().copy())
+        return out
+    }
+
+    @Test
+    fun predictiveStrokeDistinguishesPolygonsStarsCirclesOvalsLinesAndArcsAcrossLevelsIncludingLevel5() {
+        val line = (0..20).map { i -> StrokePoint(20f + i * 12f, 100f + (if (i % 2 == 0) 2f else -2f), 0.8f) }
+        val arc = (0..20).map { i ->
+            val a = (-0.75 * PI + (0.9 * PI * i / 20.0)).toFloat()
+            StrokePoint(200f + cos(a) * 120f, 200f + sin(a) * 120f, 0.8f)
+        }
+        val circle = (0..36).map { i ->
+            val a = (2.0 * PI * i / 36.0).toFloat()
+            StrokePoint(200f + cos(a) * 100f, 200f + sin(a) * 100f, 0.8f)
+        }
+        val oval = (0..36).map { i ->
+            val a = (2.0 * PI * i / 36.0).toFloat()
+            StrokePoint(200f + cos(a) * 150f, 200f + sin(a) * 70f, 0.8f)
+        }
+        val triangle = sampleClosedPoly(listOf(200f to 60f, 320f to 260f, 80f to 260f))
+        val square = sampleClosedPoly(listOf(100f to 100f, 260f to 100f, 260f to 260f, 100f to 260f))
+        val rect = sampleClosedPoly(listOf(80f to 100f, 320f to 100f, 320f to 220f, 80f to 220f))
+
+        // 5-point outline star (10 alternating outer/inner vertices)
+        val starOutlineVerts = (0 until 10).map { k ->
+            val r = if (k % 2 == 0) 120f else 52f
+            val a = (-PI / 2.0 + k * PI / 5.0).toFloat()
+            (200f + cos(a) * r) to (200f + sin(a) * r)
+        }
+        val starOutline = sampleClosedPoly(starOutlineVerts, stepsPerEdge = 8)
+
+        // 1-stroke 5-point pentagram star (0 -> 2 -> 4 -> 1 -> 3 -> 0)
+        val pentagramVerts = listOf(0, 2, 4, 1, 3).map { k ->
+            val a = (-PI / 2.0 + k * 2.0 * PI / 5.0).toFloat()
+            (200f + cos(a) * 120f) to (200f + sin(a) * 120f)
+        }
+        val pentagram = sampleClosedPoly(pentagramVerts, stepsPerEdge = 12)
+
+        // Level 1 smooths without forcing geometric shapes
+        assertEquals(PredictiveStrokeEngine.RecognizedShape.FREEHAND, PredictiveStrokeEngine.finalizeStroke(triangle, 1).recognized)
+        assertEquals(PredictiveStrokeEngine.RecognizedShape.FREEHAND, PredictiveStrokeEngine.finalizeStroke(square, 1).recognized)
+
+        // Levels 2..5 — especially Level 5 — must preserve corners and star spikes
+        for (lvl in 2..5) {
+            assertEquals("Line at L$lvl", PredictiveStrokeEngine.RecognizedShape.LINE, PredictiveStrokeEngine.finalizeStroke(line, lvl).recognized)
+            assertEquals("Arc at L$lvl", PredictiveStrokeEngine.RecognizedShape.ARC, PredictiveStrokeEngine.finalizeStroke(arc, lvl).recognized)
+            assertEquals("Circle at L$lvl", PredictiveStrokeEngine.RecognizedShape.CIRCLE, PredictiveStrokeEngine.finalizeStroke(circle, lvl).recognized)
+            assertEquals("Oval at L$lvl", PredictiveStrokeEngine.RecognizedShape.ELLIPSE, PredictiveStrokeEngine.finalizeStroke(oval, lvl).recognized)
+            assertEquals("Triangle at L$lvl", PredictiveStrokeEngine.RecognizedShape.TRIANGLE, PredictiveStrokeEngine.finalizeStroke(triangle, lvl).recognized)
+            assertEquals("Square at L$lvl", PredictiveStrokeEngine.RecognizedShape.RECTANGLE, PredictiveStrokeEngine.finalizeStroke(square, lvl).recognized)
+            assertEquals("Rectangle at L$lvl", PredictiveStrokeEngine.RecognizedShape.RECTANGLE, PredictiveStrokeEngine.finalizeStroke(rect, lvl).recognized)
+            assertEquals("Outline Star at L$lvl", PredictiveStrokeEngine.RecognizedShape.STAR, PredictiveStrokeEngine.finalizeStroke(starOutline, lvl).recognized)
+            assertEquals("Pentagram Star at L$lvl", PredictiveStrokeEngine.RecognizedShape.STAR, PredictiveStrokeEngine.finalizeStroke(pentagram, lvl).recognized)
+        }
+
+        // Level 5 freehand scribble must not falsely snap to circle/oval
+        val scribble = (0..40).map { i ->
+            val t = i * 0.45f
+            StrokePoint(100f + i * 5f + sin(t * 2.3f) * 35f, 200f + cos(t * 3.1f) * 45f, 0.7f)
+        }
+        val scribbleRes = PredictiveStrokeEngine.finalizeStroke(scribble, 5)
+        assertNotEquals(PredictiveStrokeEngine.RecognizedShape.CIRCLE, scribbleRes.recognized)
+        assertNotEquals(PredictiveStrokeEngine.RecognizedShape.ELLIPSE, scribbleRes.recognized)
+        assertEquals(PredictiveStrokeEngine.RecognizedShape.FREEHAND, scribbleRes.recognized)
     }
 }

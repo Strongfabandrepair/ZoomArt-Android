@@ -1,7 +1,10 @@
 package com.example.zoomart
 
+import com.example.zoomart.model.HudResponsivePolicy
 import com.example.zoomart.ui.glass.PanelGeometry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -87,5 +90,27 @@ class PanelGeometryTest {
         val tie = PanelGeometry.hideVector(390f, 970f, 300f, 400f, 1080f, 2340f, 0.8f)
         assertEquals(-300f * 0.8f, tie[0], 0.001f)
         assertEquals(0f, tie[1], 0.001f)
+    }
+
+    @Test
+    fun compactFormFactorAndLeftPaletteAutosizeBounds() {
+        // 360dp and 411dp phones are compact in both portrait and landscape
+        assertTrue(HudResponsivePolicy.isCompactFormFactor(360, 640, 1f))
+        assertTrue(HudResponsivePolicy.isCompactFormFactor(640, 360, 1f))
+        assertTrue(HudResponsivePolicy.isCompactFormFactor(1440, 2960, 3.5f)) // 411x846dp Note 8
+        assertTrue(HudResponsivePolicy.isCompactFormFactor(2960, 1440, 3.5f))
+        // Tablet split (600x900dp) and Tab S9 FE (720x1152dp) remain non-compact
+        assertFalse(HudResponsivePolicy.isCompactFormFactor(600, 900, 1f))
+        assertFalse(HudResponsivePolicy.isCompactFormFactor(1440, 2304, 2f))
+
+        // Tablet width remains 52dp; compact width expands gracefully when label needs it
+        assertEquals(104, HudResponsivePolicy.computeLeftPaletteSlotWidthPx(false, 2f, 1f, 200f))
+        val compactW = HudResponsivePolicy.computeLeftPaletteSlotWidthPx(true, 1f, 1f, 54f)
+        assertTrue("Compact slot width $compactW must fit label >= 56", compactW in 56..72)
+
+        // Synced label max size never drops below floor (9sp)
+        val synced = HudResponsivePolicy.computeSyncedCompactLabelMaxSp(listOf(42f, 58f, 48f), innerWidthPx = 50f)
+        assertTrue("Synced compact label size $synced >= 9sp", synced >= HudResponsivePolicy.LEFT_PALETTE_COMPACT_MIN_LABEL_SP)
+        assertTrue(synced <= HudResponsivePolicy.LEFT_PALETTE_COMPACT_MAX_LABEL_SP)
     }
 }

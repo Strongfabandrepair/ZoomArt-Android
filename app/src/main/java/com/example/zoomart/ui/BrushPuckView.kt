@@ -455,6 +455,23 @@ class BrushPuckView(
         }
     }
 
+    fun isPointOnHud(x: Float, y: Float): Boolean {
+        if (visibility != VISIBLE) return false
+        val cx = width * 0.5f
+        val cy = height * 0.5f
+        if (hypot(x - cx, y - cy) <= outerR + 6f * d) return true
+        for (idx in orderedBadges.indices) {
+            val (bx, by) = badgeCenter(idx, cx, cy)
+            if (hypot(x - bx, y - by) <= badgeR * 1.45f) return true
+        }
+        return false
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (visibility == VISIBLE && isPointOnHud(event.x, event.y)) return true
+        return super.onHoverEvent(event)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val cx = width * 0.5f

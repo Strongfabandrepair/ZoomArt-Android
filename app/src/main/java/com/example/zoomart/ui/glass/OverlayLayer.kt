@@ -181,6 +181,41 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
         autoHide.panelTouched()
     }
 
+    /**
+     * Returns true when `(x, y)` in OverlayLayer coordinates lands on any visible
+     * HUD surface (dock, floating panel shell, or HUD widget). Used by the canvas
+     * hover guard so stylus hover reticles never appear over HUD elements.
+     */
+    fun containsHudAt(x: Float, y: Float): Boolean {
+        fun inViewRect(v: View): Boolean {
+            if (v.visibility != VISIBLE || v.width <= 0 || v.height <= 0) return false
+            val l = v.left + v.translationX
+            val t = v.top + v.translationY
+            val r = l + v.width * v.scaleX
+            val b = t + v.height * v.scaleY
+            return x >= l && x <= r && y >= t && y <= b
+        }
+        dock?.let { d ->
+            if (!d.fadedForAutoHide && inViewRect(d)) return true
+        }
+        for (s in shells) {
+            if (s.isShowing && inViewRect(s)) return true
+        }
+        for (entry in hudWidgets) {
+            val v = entry.view
+            if (!inViewRect(v)) continue
+            val localX = x - (v.left + v.translationX)
+            val localY = y - (v.top + v.translationY)
+            when (v) {
+                is com.example.zoomart.ui.LagoonMenuView -> if (v.isPointOnHud(localX, localY)) return true
+                is com.example.zoomart.ui.BrushPuckView -> if (v.isPointOnHud(localX, localY)) return true
+                is com.example.zoomart.ui.LeftBrushPaletteView -> if (v.isPointOnHud(localX, localY)) return true
+                else -> return true
+            }
+        }
+        return false
+    }
+
     /** Clamps floating panels, dock, Brush Puck, Left Brush Palette, Quick Tools, and HUD Customize modal within updated bounds. */
     fun reclampHudWidgets() {
         if (width <= 0 || height <= 0) return

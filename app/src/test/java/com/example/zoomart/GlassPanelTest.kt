@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -233,7 +234,7 @@ class GlassPanelTest {
         // the dock + panel shells + hybrid HUD widgets live in the overlay;
         // the canvas is a sibling BELOW it (gesture isolation by construction)
         val overlay = activity.overlay
-        assertEquals(13, overlay.childCount)
+        assertEquals(14, overlay.childCount)
 
         val content = overlay.parent as FrameLayout
         assertEquals("content = canvas below + glass overlay above",
@@ -261,7 +262,7 @@ class GlassPanelTest {
         val nonShells = (0 until overlay.childCount)
             .map { overlay.getChildAt(it) }
             .filter { it !is FloatingPanel }
-        assertEquals("6 hybrid HUD widgets (palette, puck, lagoon, quick tools, studio modal, hud customize)", 6, nonShells.size)
+        assertEquals("7 hybrid HUD widgets (palette, puck, lagoon, quick tools, studio modal, hud customize, active mode badge)", 7, nonShells.size)
         assertEquals(View.VISIBLE, activity.lagoonMenu.visibility)
         assertEquals(View.VISIBLE, activity.leftBrushPalette.visibility)
         assertEquals(View.GONE, activity.brushStudioModal.visibility)
@@ -305,5 +306,116 @@ class GlassPanelTest {
         assertTrue(!shell.fadedForAutoHide)
         shell.show()
         assertEquals(View.VISIBLE,shell.visibility)
+    }
+
+    private fun hover(
+        view: View,
+        action: Int,
+        x: Float,
+        y: Float,
+        t: Long,
+        tool: Int = MotionEvent.TOOL_TYPE_STYLUS,
+    ) {
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = tool })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply {
+            this.x = x; this.y = y; pressure = 0f; size = 1f
+        })
+        val e = MotionEvent.obtain(t, t + 4, action, 1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0)
+        view.dispatchGenericMotionEvent(e)
+        e.recycle()
+    }
+
+    @Test
+    fun stylusHoverReticleRendersOnExposedCanvasAndSuppressesOverAllHuds() {
+        clearPanelPrefs()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = activity.findViewById<FrameLayout>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+
+            val canvas = activity.canvasView
+            val overlay = activity.overlay
+            val t = SystemClock.uptimeMillis()
+
+            // Exposed canvas center -> reticle shows
+            hover(root, MotionEvent.ACTION_HOVER_ENTER, 540f, 960f, t)
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, 545f, 965f, t + 10)
+            assertTrue("Hovering over exposed canvas must render reticle", canvas.isHoverReticleVisible)
+
+            // Move over Top Pill dock -> reticle immediately clears
+            val dock = (0 until overlay.childCount)
+                .map { overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.kind == FloatingPanel.Kind.DOCK }
+            val dockCenterX = dock.left + dock.translationX + dock.width * 0.5f
+            val dockCenterY = dock.top + dock.translationY + dock.height * 0.5f
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, dockCenterX, dockCenterY, t + 20)
+            assertTrue("Hovering over top pill dock must suppress reticle", !canvas.isHoverReticleVisible)
+
+            // Back to canvas -> reticle restores cleanly
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, 540f, 960f, t + 30)
+            assertTrue("Returning to exposed canvas must restore reticle", canvas.isHoverReticleVisible)
+
+            // Left Brush Palette -> reticle clears
+            val pal = activity.leftBrushPalette
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, pal.left + pal.width * 0.5f, pal.top + pal.height * 0.5f, t + 40)
+            assertTrue("Hovering over left brush palette must suppress reticle", !canvas.isHoverReticleVisible)
+
+            // Back to canvas -> restores
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, 540f, 960f, t + 50)
+            assertTrue(canvas.isHoverReticleVisible)
+
+            // Brush Puck -> reticle clears
+            val puck = activity.brushPuck
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, puck.left + puck.translationX + puck.width * 0.5f, puck.top + puck.translationY + puck.height * 0.5f, t + 60)
+            assertTrue("Hovering over Brush Puck must suppress reticle", !canvas.isHoverReticleVisible)
+
+            // Lagoon: inside arc suppresses, outside arc (exposed canvas) renders
+            val lagoon = activity.lagoonMenu
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, lagoon.left + 24f, lagoon.bottom - 24f, t + 70)
+            assertTrue("Hovering inside Lagoon arc must suppress reticle", !canvas.isHoverReticleVisible)
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, lagoon.right - 2f, lagoon.top + 2f, t + 80)
+            assertTrue("Hovering outside Lagoon quarter-circle arc must render reticle", canvas.isHoverReticleVisible)
+
+            // Active Mode badge -> reticle clears
+            val badge = activity.activeModeBadge
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, badge.left + badge.width * 0.5f, badge.top + badge.height * 0.5f, t + 90)
+            assertTrue("Hovering over Active Mode badge must suppress reticle", !canvas.isHoverReticleVisible)
+
+            // Open floating panel (ShapesPanel) -> reticle clears
+            val shapesShell = (0 until overlay.childCount)
+                .map { overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "ShapesPanel" }
+            shapesShell.show()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, 540f, 960f, t + 100)
+            assertTrue(canvas.isHoverReticleVisible)
+            hover(
+                root,
+                MotionEvent.ACTION_HOVER_MOVE,
+                shapesShell.left + shapesShell.width * 0.5f,
+                shapesShell.top + shapesShell.height * 0.5f,
+                t + 110,
+            )
+            assertTrue("Hovering over open floating panel must suppress reticle", !canvas.isHoverReticleVisible)
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 }

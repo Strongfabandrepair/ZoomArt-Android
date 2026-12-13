@@ -496,4 +496,22 @@
     <string name="limit_objects_reached">Document object safety limit (%1$d) reached</string>
     <string name="limit_points_warning">Approaching document point limit (%1$d of %2$d)</string>
     <string name="limit_points_reached">Document sampled point safety limit (%1$d) reached</string>
+
+    <!-- Global Active-Mode Indicator & Shape Modal Actions -->
+    <string name="active_mode_a11y">Active mode: %1$s</string>
+    <string name="mode_brush">Brush</string>
+    <string name="mode_brush_pred_fmt">Brush · P%1$d</string>
+    <string name="mode_eraser">Eraser</string>
+    <string name="mode_shape_fmt">Shape · %1$s</string>
+    <string name="mode_select_fmt">Select · %1$s</string>
+    <string name="mode_blend">Blend</string>
+    <string name="mode_blend_colorless">Blend · Colorless</string>
+    <string name="mode_fill_fmt">Fill · %1$s</string>
+    <string name="mode_pick">Pick</string>
+    <string name="sel_marquee_short">Marquee</string>
+    <string name="sel_lasso_short">Lasso</string>
+    <string name="sel_wand_short">Wand</string>
+    <string name="fill_solid_short">Solid</string>
+    <string name="fill_linear_short">Linear</string>
+    <string name="fill_radial_short">Radial</string>
 </resources>

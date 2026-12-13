@@ -1,6 +1,8 @@
 # ZoomArt-Android — UI/UX Responsiveness & Branding Plan (v0.7.0 Phase 5)
 
 > Historical planning/engineering record. For the current product behavior, brush collection and verification status, use the [documentation index](README.md) and [user guide](USER_GUIDE.md). Earlier test counts and release targets below are preserved as historical evidence.
+>
+> **Subsequent compact-screen & HUD updates (December 2026):** Compact widths (`360dp`/`411dp` phone portrait & landscape) also apply synchronized `>= 9sp` uniform label autosizing on `LeftBrushPaletteView` (leaving tablet layout unchanged), add a persistent `Active Mode` badge + highlighted active tool chips alongside explicit **Done** / **Cancel** on the Shapes modal, and suppress stylus hover reticles over all HUD surfaces (`OverlayLayer.containsHudAt`).
 
 ## Source of truth / brief
 

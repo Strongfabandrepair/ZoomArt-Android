@@ -1,6 +1,8 @@
 > Historical engineering record. For the current interface and identity, see [User guide](USER_GUIDE.md), [Brand guide](BRAND_GUIDE.md) and [Release readiness](RELEASE_HARDENING.md).
 
 > Historical planning/engineering record. For the current product behavior, brush collection and verification status, use the [documentation index](README.md) and [user guide](USER_GUIDE.md). Earlier test counts and release targets below are preserved as historical evidence.
+>
+> **Current HUD refinements over this baseline:** `LeftBrushPaletteView` applies bounded single-line `AppCompatTextView` uniform autosizing (`>= 9sp` floor, synchronized across rail slots on compact `< 520dp` / phone widths while leaving tablets unchanged at `9.5sp`); active toolbar buttons render amber `#FFAD01` highlight fill + border alongside a persistent `Active Mode` HUD badge (`MainActivity` + `OverlayLayer`); and stylus hover reticles are suppressed across the top pill, left toolbar, floating panels, Lagoon arc, Brush Puck, and open modals so only exposed canvas renders the reticle.
 
 # ZoomArt UI Style Spec — v0.7.0 "Infinite Design / Google Earth" language
 

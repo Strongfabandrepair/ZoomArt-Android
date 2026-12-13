@@ -1,6 +1,8 @@
 # P3 — New Tools: Shapes, Lazy Brush, Blend/Smudge (implementation notes)
 
 > Historical planning/engineering record. For the current product behavior, brush collection and verification status, use the [documentation index](README.md) and [user guide](USER_GUIDE.md). Earlier test counts and release targets below are preserved as historical evidence.
+>
+> **Current updates beyond the original P3 snapshot:** `ui/ShapesPanel.kt` now exposes explicit **Cancel** and **Done** buttons alongside the shape type/parameter controls (Cancel reverts uncommitted edits/previews and restores the previous tool), and `model/PredictiveStrokeEngine.kt` now recognizes `TRIANGLE`, `RECTANGLE`, `POLYGON`, and `STAR` (10-vertex outlines and 1-stroke pentagrams) across Levels 2–5 with Level 5 corner/star preservation instead of collapsing polygons to circles/ovals.
 
 Implements the three MISSING tool families of
 `docs/REVIEW_2026-10-18.md` (SHAPES / LAZY BRUSH / BLEND+SMUDGE sections)

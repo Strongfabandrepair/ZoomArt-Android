@@ -1,6 +1,6 @@
 # ZoomArt user guide
 
-For the current **0.7.0 development build**. Requires Android 8.0 or later. A pressure-sensitive stylus such as an S Pen is recommended; finger drawing can be enabled in Settings. Hovering an S Pen shows a live brush-size cursor reticle above the canvas.
+For the current **0.7.0 development build**. Requires Android 8.0 or later. A pressure-sensitive stylus such as an S Pen is recommended; finger drawing can be enabled in Settings. Hovering an S Pen shows a live brush-size cursor reticle strictly over the open drawing canvas (never over floating HUD panels or toolbars), while an **Active Mode** badge in the HUD always shows the current tool and sub-mode.
 
 Open **User Guide** on the title screen to read these instructions offline in **English**, **Spanish**, **French**, or **Arabic**. Use **Topics** to jump to a section and **Back** to return to the welcome screen.
 
@@ -18,7 +18,7 @@ Open **User Guide** on the title screen to read these instructions offline in **
 
 ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop tactile controls on top of its orbital dark-glass theme:
 
-- **Top floating pill toolbar (customizable):** Centered at the top of the canvas with **Hide/Show tools**, **Quick Tools**, **Undo**, **Redo**, **Select**, **Layers**, contextual **Delete** (visible in Selection mode), and **More** (**Drawing aids**, **Pick**, **Shapes**, **Blend**, **Lazy**, **Image**, **Pins**, **Import**, **Text**, **Clear**, **Zoom out/in**, **PNG**, **Video**, **Demo**, **Customize**, **Settings**). On compact phone or split-screen widths, the pill scrolls smoothly horizontally within the viewport bounds without clipping buttons.
+- **Top floating pill toolbar & Active Mode indicator (customizable):** Centered at the top of the canvas with **Hide/Show tools**, **Quick Tools**, **Undo**, **Redo**, **Select**, **Layers**, contextual **Delete** (visible in Selection mode), and **More** (**Drawing aids**, **Pick**, **Shapes**, **Blend**, **Lazy**, **Image**, **Pins**, **Import**, **Text**, **Clear**, **Zoom out/in**, **PNG**, **Video**, **Demo**, **Customize**, **Settings**). Selected tools highlight with an amber fill and border, and a persistent **Active Mode** pill (above the zoom readout) keeps your current mode (such as **Brush**, **Shape · Star**, or **Select · Lasso**) visible even when panels or docks are collapsed. On compact phone or split-screen widths, the pill scrolls smoothly horizontally within the viewport bounds without clipping buttons.
 - **Quick Tools & Favorites Popover:** Tap **Quick Tools** on the top pill (or the Brush Puck's quick badge) to open the floating Quick Tools card:
   - **Pinned Favorites:** Star (`☆` / `★`) any brush to pin it to the top shelf, long-press `≡` to drag-reorder or use the accessible `↑` / `↓` buttons, and tap any favorite to activate it immediately.
   - **Recent & Frequent:** Ranks brushes dynamically using persisted usage frequency with recency decay, with a `−` / `+` stepper letting you display **4 to 8** recent tools.
@@ -41,7 +41,7 @@ ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop
   - Tap the center core to trigger your chosen **Center Tap Action** (Brush ↔ Eraser toggle by default).
   - Tap the top-left badge on the Puck to switch into **Color Puck** mode: scrub the outer ring for **Hue**, and drag horizontally/vertically inside for **Saturation** and **Luminance**.
   - Drag the top-right handle on the Puck to reposition it anywhere on screen; its position is remembered across sessions. You can also hide or show the Brush Puck in **Settings**.
-- **Left Floating Brush Palette:** Vertical strip on the left edge (drag its top grip handle to reposition anywhere in the window, with persisted coordinates and automatic drawer flip) featuring customizable quick slots (**Pencil, Copic, Paint, Smudge, Studio**), an expandable categorized **Brush Library Drawer**, a direct gear button to edit any preset in **Custom Brush Studio**, and a bottom-pinned live **Color Swatch** plus **Colorless Blender** toggle.
+- **Left Floating Brush Palette:** Vertical strip on the left edge (drag its top grip handle to reposition anywhere in the window, with persisted coordinates and automatic drawer flip) featuring customizable quick slots (**Pencil, Copic, Paint, Smudge, Studio**), compact-phone uniform text autosizing so labels remain readable without truncation, an expandable categorized **Brush Library Drawer**, a direct gear button to edit any preset in **Custom Brush Studio**, and a bottom-pinned live **Color Swatch** plus **Colorless Blender** toggle.
 
 By default, floating panels close immediately on stylus contact and stay closed until reopened, while the dock and HUD widgets auto-hide during active strokes and restore when you pause. Automatic hiding can be toggled in **Settings**.
 
@@ -50,7 +50,7 @@ By default, floating panels close immediately on stylus contact and stay closed 
 | Input | Default behavior |
 |---|---|
 | Stylus drag | Use the active drawing/editing tool; pressure, tilt, azimuth and velocity drive brush dynamics. |
-| Stylus hover | Shows a size-accurate brush or eraser reticle ring over the canvas (supported hardware such as S Pen). |
+| Stylus hover | Shows a size-accurate brush or eraser reticle ring over the exposed canvas only; moving onto the top pill, left toolbar, Lagoon, Puck, or floating panels hides the reticle cleanly (supported hardware such as S Pen). |
 | Eraser-type stylus input | Erase, if the hardware supplies that input type. |
 | One finger | Pan the canvas. |
 | Two fingers | Navigate with pinch/zoom and canvas rotation; selection transforms use pinch/rotate when a selection is active. |
@@ -84,7 +84,7 @@ The classic **Brush Atelier** panel (with **Ink Lab** and **Replay**) also remai
 
 - **Drawing Guides:** Choose **Straight Ruler, Ellipse Guide, French Curve** (with 3 curve profiles), or **Perspective Grid** from the Lagoon **Tools/Guides** wedge (**Guides** menu). Drag the guide's center handle to reposition or rotate it; strokes project cleanly onto the active guide while preserving infinite-zoom vector coordinates.
 - **Dynamic Symmetry:** Offers **Off, Vertical, Horizontal, 4-Way**, and **Radial Symmetry (2 to 16 axes)** (from Lagoon **Tools/Guides** or **More → Drawing aids**). Axes center on the view, display live symmetry copies as you draw, and commit as a single atomic Undo/Redo step. Guides never appear in exports.
-- **Predictive Stroke (Levels 1–5):** Level 0 uses direct input. Levels 1–5 apply progressive non-destructive curve smoothing during live preview; levels 2–5 also detect and snap straight lines, circles, ellipses, and circular arcs when you lift the stylus.
+- **Predictive Stroke (Levels 1–5):** Level 0 uses direct input. Levels 1–5 apply progressive non-destructive curve smoothing during live preview; levels 2–5 also detect and snap straight lines, circles, ellipses, circular arcs, triangles, rectangles/squares, polygons, and 5-point stars when you lift the stylus while preserving crisp corners and star points at Level 5.
 - **Stabilization:** **Rope**, **Weighted**, and **Finish** smoothing modes remain available alongside **Streamline** in Custom Brush Studio and **More → Drawing aids**.
 - **Flood Fill:** Choose **Solid**, **Linear Gradient**, or **Radial Gradient** fill with an adjustable **Tolerance** slider from the Lagoon **Tools/Guides** wedge (**Guides → Fill**). Tap a closed region (or drag for gradient direction) to fill the active layer.
 
@@ -108,7 +108,7 @@ Tap **Select** on the top pill to activate selection gestures (long-press or ope
 
 ## Shapes, images, text, pins and tours
 
-- **Shapes & Blend:** **More → Shapes** draws vector primitives with live preview; **More → Blend** adjusts smudge strength.
+- **Shapes & Blend:** **More → Shapes** opens the Shapes panel to draw lines, rectangles, rounded rectangles, ellipses, triangles, polygons, 5-point stars, and arrows with live preview, explicit **Done** and **Cancel** buttons (Cancel reverts uncommitted edits/previews cleanly), and updates the persistent **Active Mode** badge; **More → Blend** adjusts smudge strength.
 - **Add Image / Text:** Import photos onto a new layer (with opacity, lock, display filters, and **Trace** mode) or place vector-crisp text overlays onto the active layer.
 - **Pins and Video Tours:** Long-press with the stylus to place a bookmark pin at the current location and zoom depth. Open **More → Pins** to fly between bookmarks across hundreds of levels, or **More → Video** to export an MP4 camera tour.
 

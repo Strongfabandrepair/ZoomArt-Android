@@ -580,4 +580,22 @@
     <string name="limit_objects_reached">تم الوصول إلى حد أمان العناصر (%1$d)</string>
     <string name="limit_points_warning">الاقتراب من حد النقاط (%1$d من %2$d)</string>
     <string name="limit_points_reached">تم الوصول إلى حد أمان النقاط (%1$d)</string>
+
+    <!-- Global Active-Mode Indicator & Shape Modal Actions -->
+    <string name="active_mode_a11y">الوضع النشط: %1$s</string>
+    <string name="mode_brush">فرشاة</string>
+    <string name="mode_brush_pred_fmt">فرشاة · P%1$d</string>
+    <string name="mode_eraser">ممحاة</string>
+    <string name="mode_shape_fmt">شكل · %1$s</string>
+    <string name="mode_select_fmt">تحديد · %1$s</string>
+    <string name="mode_blend">دمج</string>
+    <string name="mode_blend_colorless">دمج · شفاف</string>
+    <string name="mode_fill_fmt">تعبئة · %1$s</string>
+    <string name="mode_pick">قطارة</string>
+    <string name="sel_marquee_short">مستطيل</string>
+    <string name="sel_lasso_short">حبل</string>
+    <string name="sel_wand_short">عصا</string>
+    <string name="fill_solid_short">صلب</string>
+    <string name="fill_linear_short">خطي</string>
+    <string name="fill_radial_short">شعاعي</string>
 </resources>

@@ -476,6 +476,52 @@ object HudResponsivePolicy {
         return (viewportWidthPx / safeDensity) < 520f
     }
 
+    const val LEFT_PALETTE_COMPACT_MIN_LABEL_SP = 9
+    const val LEFT_PALETTE_COMPACT_MAX_LABEL_SP = 10
+    const val LEFT_PALETTE_TABLET_LABEL_SP = 9.5f
+
+    /**
+     * Compact form factor covers phones in both portrait (`360dp`/`411dp`) and
+     * landscape (`min(wDp, hDp) < 600dp`), while keeping `600x900` tablet split
+     * and full tablets in tablet mode.
+     */
+    fun isCompactFormFactor(viewportWidthPx: Int, viewportHeightPx: Int, density: Float): Boolean {
+        val safeDensity = density.coerceAtLeast(0.75f)
+        val wDp = viewportWidthPx / safeDensity
+        val hDp = viewportHeightPx / safeDensity
+        return wDp < 520f || minOf(wDp, hDp) < 600f
+    }
+
+    fun computeLeftPaletteSlotWidthPx(
+        compact: Boolean,
+        density: Float,
+        fontScale: Float,
+        longestLabelPxAtMinSp: Float = 0f,
+    ): Int {
+        if (!compact) return (52f * density).roundToInt()
+        val baseCompact = (56f * density).roundToInt()
+        val fontBump = if (fontScale > 1.25f) (6f * density).roundToInt() else 0
+        val minNeeded = (longestLabelPxAtMinSp + 6f * density).roundToInt()
+        return maxOf(baseCompact + fontBump, minNeeded).coerceAtMost((72f * density).roundToInt())
+    }
+
+    /**
+     * Picks a single uniform max `sp` size in `[minSp, maxSp]` so all visible left
+     * toolbar labels share consistent visual scale without uneven per-button jitter.
+     */
+    fun computeSyncedCompactLabelMaxSp(
+        labelWidthsAtMaxSp: List<Float>,
+        innerWidthPx: Float,
+        minSp: Int = LEFT_PALETTE_COMPACT_MIN_LABEL_SP,
+        maxSp: Int = LEFT_PALETTE_COMPACT_MAX_LABEL_SP,
+    ): Int {
+        if (labelWidthsAtMaxSp.isEmpty() || innerWidthPx <= 0f) return maxSp
+        val widest = labelWidthsAtMaxSp.maxOrNull() ?: return maxSp
+        if (widest <= innerWidthPx) return maxSp
+        val scaled = kotlin.math.floor(maxSp * (innerWidthPx / widest)).toInt()
+        return scaled.coerceIn(minSp, maxSp)
+    }
+
     fun computeChipWidthPx(density: Float, fontScale: Float): Int {
         val base = (48f * density).roundToInt()
         val extra = if (fontScale > 1.3f) (6f * density).roundToInt() else 0

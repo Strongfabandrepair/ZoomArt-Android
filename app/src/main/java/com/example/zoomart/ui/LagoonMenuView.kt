@@ -158,6 +158,22 @@ class LagoonMenuView(
         }
     )
 
+    fun isPointOnHud(x: Float, y: Float): Boolean {
+        if (visibility != VISIBLE) return false
+        val ox = originX()
+        val oy = originY()
+        val dx = x - ox
+        val dy = oy - y
+        val r = hypot(dx, dy)
+        val horiz = if (mirrored) -dx else dx
+        return r <= outerRadiusPx + 6f * d && horiz >= -4f * d && dy >= -4f * d
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (visibility == VISIBLE && isPointOnHud(event.x, event.y)) return true
+        return false
+    }
+
     override fun dispatchHoverEvent(event: MotionEvent): Boolean {
         if (accessHelper.dispatchHoverEvent(event)) return true
         return super.dispatchHoverEvent(event)

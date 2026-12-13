@@ -658,6 +658,11 @@ class HudCustomizeModal(
         if (w > 0 && h > 0) adaptToViewport(w, h)
     }
 
+    override fun onHoverEvent(event: android.view.MotionEvent): Boolean {
+        if (visibility == VISIBLE) return true
+        return super.onHoverEvent(event)
+    }
+
     private fun computeModalWidth(viewportW: Int): Int {
         val margin = (20 * d).toInt()
         val avail = (viewportW - margin).coerceAtLeast((240 * d).toInt().coerceAtMost(viewportW))

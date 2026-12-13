@@ -580,4 +580,22 @@
     <string name="limit_objects_reached">Limite de sécurité d\'objets (%1$d) atteinte</string>
     <string name="limit_points_warning">Approche de la limite de points (%1$d sur %2$d)</string>
     <string name="limit_points_reached">Limite de sécurité de points (%1$d) atteinte</string>
+
+    <!-- Global Active-Mode Indicator & Shape Modal Actions -->
+    <string name="active_mode_a11y">Mode actif : %1$s</string>
+    <string name="mode_brush">Pinceau</string>
+    <string name="mode_brush_pred_fmt">Pinceau · P%1$d</string>
+    <string name="mode_eraser">Gomme</string>
+    <string name="mode_shape_fmt">Forme · %1$s</string>
+    <string name="mode_select_fmt">Sélection · %1$s</string>
+    <string name="mode_blend">Mélange</string>
+    <string name="mode_blend_colorless">Mélange · Sans couleur</string>
+    <string name="mode_fill_fmt">Remplissage · %1$s</string>
+    <string name="mode_pick">Pipette</string>
+    <string name="sel_marquee_short">Rectangle</string>
+    <string name="sel_lasso_short">Lasso</string>
+    <string name="sel_wand_short">Baguette</string>
+    <string name="fill_solid_short">Uni</string>
+    <string name="fill_linear_short">Linéaire</string>
+    <string name="fill_radial_short">Radial</string>
 </resources>

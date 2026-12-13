@@ -111,6 +111,8 @@ class MainActivity : AppCompatActivity() {
         private set
     internal lateinit var hudCustomizeModal: HudCustomizeModal
         private set
+    internal lateinit var activeModeBadge: TextView
+        private set
     internal var hudConfig: HudConfig = HudConfig.default()
         private set
     private val customPresets = ArrayList<BrushPreset>()
@@ -118,6 +120,8 @@ class MainActivity : AppCompatActivity() {
     private var preEraserSpec: com.example.zoomart.model.BrushSpec? = null
     /** v0.7.0: customizable top pill icon strip — every control is a >=48dp line-icon chip. */
     private val stripChips = LinkedHashMap<String, ImageButton>()
+    private val stripChipContainers = LinkedHashMap<String, FrameLayout>()
+    private val stripLabels = LinkedHashMap<String, TextView>()
     private val stripDots = HashMap<String, View>()
     private lateinit var toolStripRow: LinearLayout
     private lateinit var dockPanel: FloatingPanel
@@ -194,10 +198,29 @@ class MainActivity : AppCompatActivity() {
         pinsPanel = PinsPanel(this, canvasView) { refreshToolbar() }
         // P3.1/P3.3: arming a shape type or opening the Blend panel switches
         // the canvas tool so the next stylus gesture draws/smudges
-        shapesPanel = ShapesPanel(this, canvasView.viewModel) {
-            canvasView.tool = ZoomableCanvasView.Tool.SHAPE
-            canvasView.requestSceneRepaint()
-        }
+        shapesPanel = ShapesPanel(
+            context = this,
+            vm = canvasView.viewModel,
+            onArmed = {
+                canvasView.tool = ZoomableCanvasView.Tool.SHAPE
+                canvasView.requestSceneRepaint()
+                updateStripStates()
+            },
+            onDone = {
+                canvasView.tool = ZoomableCanvasView.Tool.SHAPE
+                shellOf[shapesPanel]?.dismissImmediately()
+                canvasView.requestSceneRepaint()
+                refreshToolbar()
+            },
+            onCancel = {
+                canvasView.cancelActiveGesture()
+                val prevTool = shapesPanel.revertSnapshot() ?: ZoomableCanvasView.Tool.DRAW
+                canvasView.tool = prevTool
+                shellOf[shapesPanel]?.dismissImmediately()
+                canvasView.requestSceneRepaint()
+                refreshToolbar()
+            },
+        )
         blendPanel = BlendPanel(this, canvasView.viewModel)
         // P4.3: image panel (transparency / lock / tracing / display filters)
         imagePanel = ImagePanel(this, canvasView) { refreshToolbar() }
@@ -239,16 +262,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
         canvasView.onStateChanged = { refreshToolbar() }
+        canvasView.onToolChanged = { updateStripStates() }
         canvasView.onEyedrop = { color ->
             canvasView.viewModel.currentBrush =
                 canvasView.viewModel.currentBrush.copy(color = color)
             brushPanel.syncFrom(canvasView.viewModel.currentBrush)
             updateSwatch()
             syncBrushPuck()
+            updateStripStates()
         }
         // U-overhaul: stylus strokes / pinches drive the auto-hide pipeline.
         canvasView.onCanvasActivityChanged = { active -> overlay.onCanvasActivity(active) }
         canvasView.onDocumentLimitNotice = { notice -> handleDocumentLimitNotice(notice) }
+        canvasView.isPointOverHud = { x, y -> overlay.containsHudAt(x, y) }
 
         // v0.7.0: honor the entry mode passed from TitleActivity ("resume" or "new")
         // and the persisted user settings before loading the canvas state.
@@ -497,6 +523,8 @@ class MainActivity : AppCompatActivity() {
         if (!::toolStripRow.isInitialized) return
         toolStripRow.removeAllViews()
         stripChips.clear()
+        stripChipContainers.clear()
+        stripLabels.clear()
         stripDots.clear()
         for (item in hudConfig.topPill) {
             if (item.placement != HudPlacement.HUD) continue
@@ -876,6 +904,34 @@ class MainActivity : AppCompatActivity() {
             ),
             keepVisibleOnUiHide = false,
         )
+
+        // 7. Global Persistent Active-Mode Indicator Badge (stays visible when panels/dock collapse)
+        activeModeBadge = object : androidx.appcompat.widget.AppCompatTextView(this) {
+            override fun onHoverEvent(event: MotionEvent): Boolean = visibility == VISIBLE
+        }.apply {
+            textSize = 11.5f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            val hPad = (10 * d).toInt()
+            val vPad = (5 * d).toInt()
+            setPadding(hPad, vPad, hPad, vPad)
+            elevation = 8f * d
+            background = StudioOverlayTokens.chipBackground(d, active = false, cornerDp = 12f)
+            setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        val modeBadgeLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or (if (mirrored) Gravity.START else Gravity.END),
+        ).apply {
+            leftMargin = (12 * d).toInt()
+            rightMargin = (12 * d).toInt()
+            bottomMargin = (48 * d).toInt()
+        }
+        overlay.addHudWidget(activeModeBadge, modeBadgeLp, keepVisibleOnUiHide = false)
     }
 
     private fun allAvailablePresets(): List<BrushPreset> =
@@ -929,6 +985,13 @@ class MainActivity : AppCompatActivity() {
             if (lp != null) {
                 lp.gravity = Gravity.BOTTOM or (if (mirrored) Gravity.END else Gravity.START)
                 lagoonMenu.layoutParams = lp
+            }
+            if (::activeModeBadge.isInitialized) {
+                val badgeLp = activeModeBadge.layoutParams as? FrameLayout.LayoutParams
+                if (badgeLp != null) {
+                    badgeLp.gravity = Gravity.BOTTOM or (if (mirrored) Gravity.START else Gravity.END)
+                    activeModeBadge.layoutParams = badgeLp
+                }
             }
             lagoonMenu.visibleWedges = hudConfig.lagoonWedges
                 .filter { it.placement == HudPlacement.HUD }
@@ -1267,6 +1330,7 @@ class MainActivity : AppCompatActivity() {
                     vm.fillMode = m
                     canvasView.tool = ZoomableCanvasView.Tool.FILL
                     syncModeBtns()
+                    updateStripStates()
                 }
             }
             modeBtns.add(b)
@@ -1546,7 +1610,7 @@ class MainActivity : AppCompatActivity() {
         }
         chip.addView(icon, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        chip.addView(TextView(this).apply {
+        val labelTv = TextView(this).apply {
             text = when (desc) {
                 getString(R.string.project_library) -> getString(R.string.studio_short)
                 getString(R.string.more_tools) -> getString(R.string.more_short)
@@ -1558,7 +1622,8 @@ class MainActivity : AppCompatActivity() {
             setTextColor(0xFFDADBE2.toInt())
             gravity = Gravity.CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(-1, labelHeight, Gravity.BOTTOM))
+        }
+        chip.addView(labelTv, FrameLayout.LayoutParams(-1, labelHeight, Gravity.BOTTOM))
         val dot = View(this).apply {
             background = GradientDrawable().apply {
                 setColor(GlassStyle.ACCENT)
@@ -1583,42 +1648,104 @@ class MainActivity : AppCompatActivity() {
             },
         )
         stripChips[desc] = icon
+        stripChipContainers[desc] = chip
+        stripLabels[desc] = labelTv
         stripDots[desc] = dot
         return icon
     }
 
-    /** Recomputes the strip visuals: amber tint + dot for the active tool,
-     *  dimming for disabled actions (undo/redo). */
+    /** Recomputes the strip visuals, active-tool highlight rings/fills, and
+     *  the persistent global active-mode indicator badge. */
     private fun updateStripStates() {
-        if (stripChips.isEmpty()) return
         val vm = canvasView.viewModel
         val tool = canvasView.tool
-        stripChips["Undo"]?.isEnabled = vm.document.canUndo
-        stripChips["Redo"]?.isEnabled = vm.document.canRedo
-        val quickOpen = ::quickToolsPopover.isInitialized && quickToolsPopover.isOpen
-        val active = mapOf(
-            "QuickTools" to (quickOpen || (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush)),
-            "Brush" to (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush),
-            "Erase" to vm.eraseOnCurrentBrush,
-            "Pick" to (tool == ZoomableCanvasView.Tool.EYEDROPPER),
-            "Select" to (tool == ZoomableCanvasView.Tool.SELECT),
-            "Shapes" to (tool == ZoomableCanvasView.Tool.SHAPE),
-            "Blend" to (tool == ZoomableCanvasView.Tool.SMUDGE),
-            "Fill" to (tool == ZoomableCanvasView.Tool.FILL),
-            "Guides" to (vm.guideState.mode != GuideMode.NONE),
-            "Symmetry" to (vm.symmetry != DrawingViewModel.Symmetry.OFF),
-            "Predictive" to (vm.predictiveStrokeLevel > 0),
-            "Lazy" to vm.lazyEnabled,
-        )
-        for ((desc, icon) in stripChips) {
-            val on = active[desc] == true
-            icon.isSelected = on
-            androidx.core.view.ViewCompat.setStateDescription(icon, if (on) getString(R.string.tool_selected) else null)
-            if (desc == "Delete") (icon.parent as? View)?.visibility =
-                if (tool == ZoomableCanvasView.Tool.SELECT) View.VISIBLE else View.GONE
-            icon.setColorFilter(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
-            icon.alpha = if (icon.isEnabled) 1f else 0.35f
-            stripDots[desc]?.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        val effective = canvasView.effectiveTool
+        val density = resources.displayMetrics.density
+        if (stripChips.isNotEmpty()) {
+            stripChips["Undo"]?.isEnabled = vm.document.canUndo
+            stripChips["Redo"]?.isEnabled = vm.document.canRedo
+            val quickOpen = ::quickToolsPopover.isInitialized && quickToolsPopover.isOpen
+            val active = mapOf(
+                "QuickTools" to (quickOpen || (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush)),
+                "Brush" to (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush),
+                "Erase" to (effective == ZoomableCanvasView.Tool.ERASE),
+                "Pick" to (tool == ZoomableCanvasView.Tool.EYEDROPPER),
+                "Select" to (tool == ZoomableCanvasView.Tool.SELECT),
+                "Shapes" to (tool == ZoomableCanvasView.Tool.SHAPE),
+                "Blend" to (tool == ZoomableCanvasView.Tool.SMUDGE),
+                "Fill" to (tool == ZoomableCanvasView.Tool.FILL),
+                "Guides" to (vm.guideState.mode != GuideMode.NONE),
+                "Symmetry" to (vm.symmetry != DrawingViewModel.Symmetry.OFF),
+                "Predictive" to (vm.predictiveStrokeLevel > 0),
+                "Lazy" to vm.lazyEnabled,
+            )
+            for ((desc, icon) in stripChips) {
+                val on = active[desc] == true
+                icon.isSelected = on
+                androidx.core.view.ViewCompat.setStateDescription(icon, if (on) getString(R.string.tool_selected) else null)
+                if (desc == "Delete") (icon.parent as? View)?.visibility =
+                    if (tool == ZoomableCanvasView.Tool.SELECT) View.VISIBLE else View.GONE
+                icon.setColorFilter(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
+                icon.alpha = if (icon.isEnabled) 1f else 0.35f
+                stripLabels[desc]?.setTextColor(if (on) GlassStyle.ACCENT else 0xFFDADBE2.toInt())
+                stripChipContainers[desc]?.background = if (on) {
+                    StudioOverlayTokens.chipBackground(density, active = true, cornerDp = 10f)
+                } else {
+                    null
+                }
+                stripDots[desc]?.visibility = if (on) View.VISIBLE else View.INVISIBLE
+            }
+        }
+        if (::leftBrushPalette.isInitialized) {
+            leftBrushPalette.activeToolIsBrushMode =
+                tool == ZoomableCanvasView.Tool.DRAW || effective == ZoomableCanvasView.Tool.ERASE
+        }
+        if (::activeModeBadge.isInitialized) {
+            val modeText = activeModeLabel()
+            val accented = effective != ZoomableCanvasView.Tool.DRAW || vm.predictiveStrokeLevel > 0
+            activeModeBadge.text = modeText
+            activeModeBadge.contentDescription = getString(R.string.active_mode_a11y, modeText)
+            activeModeBadge.background = StudioOverlayTokens.chipBackground(density, active = accented, cornerDp = 12f)
+            activeModeBadge.setTextColor(
+                if (effective != ZoomableCanvasView.Tool.DRAW) StudioOverlayTokens.ACCENT_AMBER
+                else StudioOverlayTokens.TEXT_PRIMARY
+            )
+        }
+    }
+
+    internal fun activeModeLabel(): String {
+        val vm = canvasView.viewModel
+        return when (canvasView.effectiveTool) {
+            ZoomableCanvasView.Tool.DRAW -> if (vm.predictiveStrokeLevel > 0) {
+                getString(R.string.mode_brush_pred_fmt, vm.predictiveStrokeLevel)
+            } else {
+                getString(R.string.mode_brush)
+            }
+            ZoomableCanvasView.Tool.ERASE -> getString(R.string.mode_eraser)
+            ZoomableCanvasView.Tool.SHAPE -> getString(
+                R.string.mode_shape_fmt,
+                shapesPanel.shapeLabelOf(vm.armedShapeType),
+            )
+            ZoomableCanvasView.Tool.SELECT -> {
+                val sub = when (vm.selectionMode) {
+                    DrawingViewModel.SelectionMode.MARQUEE -> getString(R.string.sel_marquee_short)
+                    DrawingViewModel.SelectionMode.LASSO -> getString(R.string.sel_lasso_short)
+                    DrawingViewModel.SelectionMode.MAGIC_WAND -> getString(R.string.sel_wand_short)
+                }
+                getString(R.string.mode_select_fmt, sub)
+            }
+            ZoomableCanvasView.Tool.SMUDGE -> getString(
+                if (vm.colorlessBlender) R.string.mode_blend_colorless else R.string.mode_blend
+            )
+            ZoomableCanvasView.Tool.FILL -> {
+                val sub = when (vm.fillMode) {
+                    DrawingViewModel.FillMode.SOLID -> getString(R.string.fill_solid_short)
+                    DrawingViewModel.FillMode.LINEAR_GRADIENT -> getString(R.string.fill_linear_short)
+                    DrawingViewModel.FillMode.RADIAL_GRADIENT -> getString(R.string.fill_radial_short)
+                }
+                getString(R.string.mode_fill_fmt, sub)
+            }
+            ZoomableCanvasView.Tool.EYEDROPPER -> getString(R.string.mode_pick)
         }
     }
 
@@ -1720,16 +1847,20 @@ class MainActivity : AppCompatActivity() {
      */
     private fun toggleShapesTool() {
         if (canvasView.tool == ZoomableCanvasView.Tool.SHAPE) {
+            shapesPanel.clearSnapshot()
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
             shellOf[shapesPanel]?.dismiss()
             toast(getString(R.string.back_to_drawing_toast))
         } else {
+            val prevTool = canvasView.tool
+            shapesPanel.captureSnapshot(prevTool)
             canvasView.tool = ZoomableCanvasView.Tool.SHAPE
             togglePanel(shapesPanel)
             shapesPanel.syncToggles()
             toast(getString(R.string.shapes_tool_toast,
                 canvasView.viewModel.armedShapeType.name.lowercase()))
         }
+        updateStripStates()
     }
 
     /** P3.3: the Blend toolbar button arms the smudge tool + its panel. */
@@ -2199,6 +2330,13 @@ class MainActivity : AppCompatActivity() {
             if (lp != null) {
                 lp.gravity = Gravity.BOTTOM or (if (mirrored) Gravity.END else Gravity.START)
                 lagoonMenu.layoutParams = lp
+            }
+            if (::activeModeBadge.isInitialized) {
+                val badgeLp = activeModeBadge.layoutParams as? FrameLayout.LayoutParams
+                if (badgeLp != null) {
+                    badgeLp.gravity = Gravity.BOTTOM or (if (mirrored) Gravity.START else Gravity.END)
+                    activeModeBadge.layoutParams = badgeLp
+                }
             }
         }
         if (::brushPuck.isInitialized) {

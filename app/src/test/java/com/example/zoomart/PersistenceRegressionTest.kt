@@ -6,6 +6,8 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.example.zoomart.model.DocumentCodec
 import com.example.zoomart.model.DrawingViewModel
+import com.example.zoomart.model.PredictiveStrokeEngine
+import com.example.zoomart.model.StrokePoint
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,5 +57,36 @@ class PersistenceRegressionTest {
         val saved = DocumentCodec.fromJson(File(context.filesDir, "zoomart_session.json").readText())
         assertEquals(1, saved.document.activeLayer.strokes.size)
         controller.pause().stop().destroy()
+    }
+
+    @Test fun predictivePolygonAndStarStrokesRoundTripWithoutSchemaBreakage() {
+        val vm = DrawingViewModel()
+        vm.predictiveStrokeLevel = 5
+        vm.beginStrokeAtScreen(100f, 100f, 0.8f)
+        val starVerts = (0 until 10).map { k ->
+            val r = if (k % 2 == 0) 90f else 40f
+            val a = (-Math.PI / 2.0 + k * Math.PI / 5.0).toFloat()
+            StrokePoint(200f + kotlin.math.cos(a) * r, 200f + kotlin.math.sin(a) * r, 0.8f)
+        }
+        val starPts = ArrayList<StrokePoint>()
+        for (i in starVerts.indices) {
+            val a = starVerts[i]
+            val b = starVerts[(i + 1) % starVerts.size]
+            for (s in 0 until 8) {
+                val t = s / 8f
+                starPts.add(StrokePoint(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 0.8f))
+            }
+        }
+        starPts.add(starPts.first().copy())
+        val finalized = PredictiveStrokeEngine.finalizeStroke(starPts, 5)
+        assertEquals(PredictiveStrokeEngine.RecognizedShape.STAR, finalized.recognized)
+
+        vm.inProgress!!.setPoints(finalized.points)
+        val committed = vm.endStroke()!!
+        val json = vm.serialize()
+        val restored = DocumentCodec.fromJson(json)
+        assertEquals(1, restored.document.activeLayer.strokes.size)
+        assertEquals(committed.points.size, restored.document.activeLayer.strokes[0].points.size)
+        assertEquals(json, DocumentCodec.toJson(restored.document, restored.camera))
     }
 }

@@ -474,6 +474,13 @@ class FloatingPanel(
         return super.dispatchTouchEvent(ev)
     }
 
+    // Consume stylus/pointer hover over any visible panel or dock so the canvas
+    // reticle never renders beneath the HUD or gets stuck on non-clickable areas.
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (visibility == VISIBLE) return true
+        return super.onHoverEvent(event)
+    }
+
     // ----- spring plumbing -----
 
     private fun force(target: Float) =

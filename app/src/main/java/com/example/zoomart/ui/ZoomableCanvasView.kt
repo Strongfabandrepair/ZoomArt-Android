@@ -142,12 +142,20 @@ class ZoomableCanvasView @JvmOverloads constructor(
     val viewModel = DrawingViewModel()
 
     var tool: Tool = Tool.DRAW
+        set(value) {
+            if (field != value) {
+                field = value
+                onToolChanged?.invoke(value)
+            }
+        }
     /** Opt-in phone workflow: one finger draws; a second finger cancels the mark and navigates. */
     var fingerDrawingEnabled = false
     var onStateChanged: (() -> Unit)? = null
+    var onToolChanged: ((Tool) -> Unit)? = null
     var onEyedrop: ((Int) -> Unit)? = null
     var onCameraLevelChanged: ((Int) -> Unit)? = null
     var onDocumentLimitNotice: ((DocumentLimits.LimitNotice) -> Unit)? = null
+    var isPointOverHud: ((Float, Float) -> Boolean)? = null
 
     /**
      * U-overhaul (auto-hide pipeline): fired with TRUE when a stylus tool
@@ -1024,29 +1032,37 @@ class ZoomableCanvasView @JvmOverloads constructor(
         onCanvasActivityChanged?.invoke(false); invalidate()
     }
 
+    internal fun clearHoverReticle() {
+        if (hoverActive || hoverX >= 0f || hoverY >= 0f) {
+            hoverActive = false
+            hoverX = -1f
+            hoverY = -1f
+            invalidate()
+        }
+    }
+
     override fun onHoverEvent(event: MotionEvent): Boolean {
         val toolType = if (event.pointerCount > 0) event.getToolType(0) else MotionEvent.TOOL_TYPE_UNKNOWN
         val isStylus = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
-                if (isStylus) {
+                val overHud = isPointOverHud?.invoke(event.x, event.y) == true
+                if (isStylus && !overHud) {
                     hoverActive = true
                     hoverX = event.x
                     hoverY = event.y
                     hoverToolType = toolType
                     invalidate()
                     return true
-                } else if (hoverActive) {
-                    hoverActive = false
-                    invalidate()
+                } else {
+                    clearHoverReticle()
+                    return false
                 }
             }
             MotionEvent.ACTION_HOVER_EXIT -> {
-                if (hoverActive) {
-                    hoverActive = false
-                    invalidate()
-                    return true
-                }
+                val wasActive = hoverActive
+                clearHoverReticle()
+                if (wasActive) return true
             }
         }
         return super.onHoverEvent(event)
@@ -1470,6 +1486,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
 
     private fun drawHoverReticle(canvas: Canvas) {
         if (!hoverActive || isDrawing || hoverX < 0f || hoverY < 0f) return
+        if (isPointOverHud?.invoke(hoverX, hoverY) == true) return
         val d = resources.displayMetrics.density
         val radius = if (effectiveTool == Tool.ERASE || hoverToolType == MotionEvent.TOOL_TYPE_ERASER) {
             viewModel.eraserRadiusWorld.coerceIn(4f * d, 120f * d)

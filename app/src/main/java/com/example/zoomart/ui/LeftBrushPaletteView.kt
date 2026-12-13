@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.text.TextPaint
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -11,13 +13,17 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.widget.TextViewCompat
 import com.example.zoomart.R
 import com.example.zoomart.model.BrushCategory
 import com.example.zoomart.model.BrushLibraryCatalog
 import com.example.zoomart.model.BrushPreset
+import com.example.zoomart.model.HudResponsivePolicy
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
 import com.example.zoomart.ui.glass.StudioOverlayTokens
+import kotlin.math.roundToInt
 
 /**
  * Sketchbook Tablet Left Floating Brush Palette & Expandable Brush Library Drawer.
@@ -46,6 +52,14 @@ class LeftBrushPaletteView(
     private val dividerView: View
     private val swatchFrame: FrameLayout
     private val slotViews = LinkedHashMap<BrushCategory, LinearLayout>()
+    private val slotGlyphs = LinkedHashMap<BrushCategory, TextView>()
+    private val slotLabels = LinkedHashMap<BrushCategory, AppCompatTextView>()
+    private var lastViewportW: Int = resources.displayMetrics.widthPixels
+    private var lastViewportH: Int = resources.displayMetrics.heightPixels
+    private var currentSlotWidthPx: Int = (52 * d).toInt()
+    private var currentSlotHeightPx: Int = (48 * d).toInt()
+    internal var compactLabelModeForTest: Boolean = false
+        private set
     private val drawerContainer: LinearLayout
     private val drawerScroll: ScrollView
     private val drawerList: LinearLayout
@@ -81,6 +95,14 @@ class LeftBrushPaletteView(
             blenderChip.setTextColor(if (value) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_SECONDARY)
         }
 
+    var activeToolIsBrushMode: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                refreshSlotHighlight()
+            }
+        }
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -90,7 +112,9 @@ class LeftBrushPaletteView(
         stripScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
         }
-        strip = LinearLayout(context).apply {
+        strip = object : LinearLayout(context) {
+            override fun onHoverEvent(event: MotionEvent): Boolean = visibility == VISIBLE
+        }.apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = StudioOverlayTokens.verticalStripBackground(d)
@@ -136,18 +160,27 @@ class LeftBrushPaletteView(
                     onLongPressCustomize != null
                 }
             }
-            slot.addView(TextView(context).apply {
+            val glyphTv = TextView(context).apply {
                 text = glyph
                 textSize = 16f
                 gravity = Gravity.CENTER
+                includeFontPadding = false
                 setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
-            })
-            slot.addView(TextView(context).apply {
+            }
+            val labelTv = AppCompatTextView(context).apply {
                 text = label
-                textSize = 9.5f
+                textSize = HudResponsivePolicy.LEFT_PALETTE_TABLET_LABEL_SP
+                maxLines = 1
+                setHorizontallyScrolling(false)
+                ellipsize = null
+                includeFontPadding = false
                 gravity = Gravity.CENTER
                 setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
-            })
+            }
+            slotGlyphs[cat] = glyphTv
+            slotLabels[cat] = labelTv
+            slot.addView(glyphTv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            slot.addView(labelTv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             slotViews[cat] = slot
             strip.addView(slot, LayoutParams((52 * d).toInt(), (48 * d).toInt()).apply {
                 bottomMargin = (4 * d).toInt()
@@ -213,7 +246,9 @@ class LeftBrushPaletteView(
         addView(stripScroll, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
         // ----- Expandable Brush Library Drawer -----
-        drawerContainer = LinearLayout(context).apply {
+        drawerContainer = object : LinearLayout(context) {
+            override fun onHoverEvent(event: MotionEvent): Boolean = visibility == VISIBLE
+        }.apply {
             orientation = VERTICAL
             background = StudioOverlayTokens.studioModalBackground(d)
             elevation = 10f * d
@@ -273,6 +308,7 @@ class LeftBrushPaletteView(
             leftMargin = (8 * d).toInt()
         })
 
+        applyResponsiveSlotLayout(dm.widthPixels, dm.heightPixels)
         refreshSlotHighlight()
     }
 
@@ -424,8 +460,116 @@ class LeftBrushPaletteView(
     private fun computeDrawerHeight(viewportH: Int): Int =
         minOf((360 * d).toInt(), (viewportH * 0.56f).toInt().coerceAtLeast((120 * d).toInt()))
 
+    internal fun slotLabelViewsForTest(): List<AppCompatTextView> = slotLabels.values.toList()
+
+    private fun applyResponsiveSlotLayout(viewportW: Int, viewportH: Int) {
+        if (viewportW <= 0 || viewportH <= 0) return
+        lastViewportW = viewportW
+        lastViewportH = viewportH
+        val compact = HudResponsivePolicy.isCompactFormFactor(viewportW, viewportH, d)
+        compactLabelModeForTest = compact
+        val fontScale = resources.configuration.fontScale.coerceAtLeast(0.85f)
+        val minTap = (48f * d).roundToInt()
+
+        if (!compact) {
+            currentSlotWidthPx = HudResponsivePolicy.computeLeftPaletteSlotWidthPx(false, d, fontScale)
+            currentSlotHeightPx = minTap
+            val hPad = (4f * d).roundToInt()
+            val vPad = (6f * d).roundToInt()
+            for ((cat, slot) in slotViews) {
+                slot.setPadding(hPad, vPad, hPad, vPad)
+                slotGlyphs[cat]?.textSize = 16f
+                slotLabels[cat]?.let { tv ->
+                    TextViewCompat.setAutoSizeTextTypeWithDefaults(tv, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, HudResponsivePolicy.LEFT_PALETTE_TABLET_LABEL_SP)
+                    tv.maxLines = 1
+                    tv.ellipsize = null
+                    val llp = (tv.layoutParams as? LayoutParams) ?: LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                    llp.width = LayoutParams.MATCH_PARENT
+                    llp.height = LayoutParams.WRAP_CONTENT
+                    tv.layoutParams = llp
+                }
+                (slot.layoutParams as? LayoutParams)?.let { lp ->
+                    if (lp.width != currentSlotWidthPx || lp.height != currentSlotHeightPx) {
+                        lp.width = currentSlotWidthPx
+                        lp.height = currentSlotHeightPx
+                        slot.layoutParams = lp
+                    }
+                }
+            }
+            return
+        }
+
+        val compactHPad = (2f * d).roundToInt()
+        val compactVPad = (3f * d).roundToInt()
+        val minSp = HudResponsivePolicy.LEFT_PALETTE_COMPACT_MIN_LABEL_SP
+        val maxSp = HudResponsivePolicy.LEFT_PALETTE_COMPACT_MAX_LABEL_SP
+        val sampleLabel = slotLabels.values.firstOrNull()
+        val measurePaint = TextPaint(sampleLabel?.paint)
+        val minPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, minSp.toFloat(), resources.displayMetrics)
+        val maxPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, maxSp.toFloat(), resources.displayMetrics)
+
+        val minWidths = ArrayList<Float>(slotLabels.size)
+        val maxWidths = ArrayList<Float>(slotLabels.size)
+        for (tv in slotLabels.values) {
+            val s = tv.text?.toString().orEmpty()
+            measurePaint.textSize = minPx
+            minWidths.add(measurePaint.measureText(s))
+            measurePaint.textSize = maxPx
+            maxWidths.add(measurePaint.measureText(s))
+        }
+        val longestAtMinSp = minWidths.maxOrNull() ?: 0f
+        currentSlotWidthPx = HudResponsivePolicy.computeLeftPaletteSlotWidthPx(
+            compact = true,
+            density = d,
+            fontScale = fontScale,
+            longestLabelPxAtMinSp = longestAtMinSp,
+        )
+        val innerWidthPx = (currentSlotWidthPx - compactHPad * 2).toFloat().coerceAtLeast(1f)
+        val syncedMaxSp = HudResponsivePolicy.computeSyncedCompactLabelMaxSp(
+            labelWidthsAtMaxSp = maxWidths,
+            innerWidthPx = innerWidthPx,
+            minSp = minSp,
+            maxSp = maxSp,
+        )
+        val effectiveMaxSp = maxOf(minSp + 1, syncedMaxSp)
+        val labelHeightPx = (14f * d * fontScale.coerceIn(0.9f, 1.5f)).roundToInt().coerceAtLeast((13f * d).roundToInt())
+        val glyphSizeSp = if (fontScale > 1.3f) 14f else 15f
+        currentSlotHeightPx = maxOf(minTap, (compactVPad * 2 + (glyphSizeSp * d) + labelHeightPx + 2f * d).roundToInt())
+
+        for ((cat, slot) in slotViews) {
+            slot.setPadding(compactHPad, compactVPad, compactHPad, compactVPad)
+            slotGlyphs[cat]?.textSize = glyphSizeSp
+            slotLabels[cat]?.let { tv ->
+                tv.maxLines = 1
+                tv.setHorizontallyScrolling(false)
+                tv.ellipsize = null
+                tv.includeFontPadding = false
+                val llp = (tv.layoutParams as? LayoutParams) ?: LayoutParams(LayoutParams.MATCH_PARENT, labelHeightPx)
+                llp.width = LayoutParams.MATCH_PARENT
+                llp.height = labelHeightPx
+                tv.layoutParams = llp
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    tv,
+                    minSp,
+                    effectiveMaxSp,
+                    1,
+                    TypedValue.COMPLEX_UNIT_SP,
+                )
+            }
+            (slot.layoutParams as? LayoutParams)?.let { lp ->
+                if (lp.width != currentSlotWidthPx || lp.height != currentSlotHeightPx) {
+                    lp.width = currentSlotWidthPx
+                    lp.height = currentSlotHeightPx
+                    slot.layoutParams = lp
+                }
+            }
+        }
+    }
+
     fun adaptToViewport(parentW: Int, parentH: Int) {
         if (parentW <= 0 || parentH <= 0) return
+        applyResponsiveSlotLayout(parentW, parentH)
         val lp = drawerScroll.layoutParams ?: return
         val targetW = computeDrawerWidth(parentW)
         val targetH = computeDrawerHeight(parentH)
@@ -437,12 +581,39 @@ class LeftBrushPaletteView(
         clampToParent()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val p = parent as? View
+        val pw = p?.measuredWidth?.takeIf { it > 0 } ?: MeasureSpec.getSize(widthMeasureSpec)
+        val ph = p?.measuredHeight?.takeIf { it > 0 } ?: MeasureSpec.getSize(heightMeasureSpec)
+        if (pw > 0 && ph > 0 && (pw != lastViewportW || ph != lastViewportH)) {
+            applyResponsiveSlotLayout(pw, ph)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val p = parent as? View
         if (p != null && p.width > 0 && p.height > 0) {
             adaptToViewport(p.width, p.height)
         }
+    }
+
+    fun isPointOnHud(localX: Float, localY: Float): Boolean {
+        if (visibility != VISIBLE) return false
+        if (stripScroll.visibility == VISIBLE &&
+            localX >= stripScroll.left && localX <= stripScroll.right &&
+            localY >= stripScroll.top && localY <= stripScroll.bottom
+        ) {
+            return true
+        }
+        if (drawerContainer.visibility == VISIBLE &&
+            localX >= drawerContainer.left && localX <= drawerContainer.right &&
+            localY >= drawerContainer.top && localY <= drawerContainer.bottom
+        ) {
+            return true
+        }
+        return false
     }
 
     fun setActiveColor(color: Int) {
@@ -532,7 +703,7 @@ class LeftBrushPaletteView(
         })
         var addedCategorySlot = false
         var addedUtilitySlot = false
-        val lpSlot = { LayoutParams((52 * d).toInt(), (48 * d).toInt()).apply { bottomMargin = (4 * d).toInt() } }
+        val lpSlot = { LayoutParams(currentSlotWidthPx, currentSlotHeightPx).apply { bottomMargin = (4 * d).toInt() } }
         val lpUtil = { LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply { topMargin = (4 * d).toInt() } }
 
         for (item in config.leftPalette) {
@@ -578,6 +749,7 @@ class LeftBrushPaletteView(
         }
         stripAllowedVisible = (addedCategorySlot || addedUtilitySlot) && config.leftPaletteVisible
         stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
+        applyResponsiveSlotLayout(lastViewportW, lastViewportH)
         applyDesiredVisibility()
         refreshSlotHighlight()
     }
@@ -585,7 +757,7 @@ class LeftBrushPaletteView(
     private fun refreshSlotHighlight() {
         val currentCat = BrushLibraryCatalog.byId(activePresetId, customPresets)?.category ?: activeCategory
         for ((cat, slot) in slotViews) {
-            val active = (drawerOpen && cat == activeCategory) || (!drawerOpen && cat == currentCat)
+            val active = (drawerOpen && cat == activeCategory) || (!drawerOpen && activeToolIsBrushMode && cat == currentCat)
             slot.background = StudioOverlayTokens.chipBackground(d, active, cornerDp = 10f)
             val glyphTv = slot.getChildAt(0) as? TextView
             val labelTv = slot.getChildAt(1) as? TextView

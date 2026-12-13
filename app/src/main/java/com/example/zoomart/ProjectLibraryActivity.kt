@@ -120,7 +120,8 @@ class ProjectLibraryActivity : AppCompatActivity() {
                     val session = SessionWriter.latest(file)
                         ?: SessionJournal.recover(file, File(filesDir, "zoomart_crash_session.json")).session
                         ?: DocumentCodec.fromJson(android.util.AtomicFile(file).openRead().bufferedReader().use { it.readText() })
-                    library.save(name, session)
+                    val entry = library.save(name, session)
+                    AppSettings.putActiveProjectPath(applicationContext, entry.file.absolutePath)
                 }
             }
         }
@@ -401,6 +402,7 @@ class ProjectLibraryActivity : AppCompatActivity() {
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.delete_permanently) { _, _ ->
                                 work {
+                                    clearActiveLinkIfMatches(entry.file)
                                     library.deletePermanently(entry)
                                     library.cleanupOrphanedAssets(
                                         extraSessionFiles = listOf(
@@ -430,9 +432,24 @@ class ProjectLibraryActivity : AppCompatActivity() {
                     exportFile.launch(entry.name.replace(Regex("[^a-zA-Z0-9 _-]"), "_") + ".zoomart")
                 }
                 4 -> AlertDialog.Builder(this).setMessage(R.string.trash_confirmation).setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.trash_projects) { _, _ -> work { library.moveToTrash(entry) } }.show()
+                    .setPositiveButton(R.string.trash_projects) { _, _ ->
+                        work {
+                            clearActiveLinkIfMatches(entry.file)
+                            library.moveToTrash(entry)
+                        }
+                    }.show()
             }
         }.show()
+    }
+
+    private fun clearActiveLinkIfMatches(file: File) {
+        val activePath = AppSettings.getActiveProjectPath(applicationContext) ?: return
+        val matches = runCatching {
+            File(activePath).canonicalFile == file.canonicalFile
+        }.getOrDefault(false)
+        if (matches) {
+            AppSettings.putActiveProjectPath(applicationContext, null)
+        }
     }
 
     override fun onDestroy() {

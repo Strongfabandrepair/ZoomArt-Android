@@ -34,9 +34,14 @@ class ProjectLibrary(private val files: File) {
         return DocumentCodec.fromJson(android.util.AtomicFile(entry.file).openRead().bufferedReader().use { it.readText() })
     }
 
+    fun isOwnedProjectFile(file: File): Boolean = runCatching {
+        val c = file.canonicalFile
+        c.parentFile == home.canonicalFile && c.extension == "json" && c.isFile
+    }.getOrDefault(false)
+
     fun save(name: String, snapshot: DocumentCodec.SessionData): Entry {
         val file = File(home, UUID.randomUUID().toString() + ".json")
-        SessionWriter.write(file, snapshot)
+        SessionWriter.write(file, snapshot, 0L, useJournal = false)
         val entry = Entry(file, name.trim().take(80).ifEmpty { "Untitled drawing" })
         try { rename(entry, entry.name); return entry }
         catch (e: Exception) { android.util.AtomicFile(file).delete(); throw e }

@@ -334,6 +334,12 @@ class ZoomableCanvasView @JvmOverloads constructor(
             isAntiAlias = true
             style = Paint.Style.FILL
         }
+        val grainMaskPaint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.FILL
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        val chiselRect = RectF()
         val grainMatrix = Matrix()
         val dabMatrix = Matrix()
         val imageRect = RectF()
@@ -2573,6 +2579,9 @@ class ZoomableCanvasView @JvmOverloads constructor(
         if (brush.spacingWorld > 0f) {
             scratch.strokeFillPaint.pathEffect = null
             scratch.strokeFillPaint.color = brush.color
+            val minWorldPx = (0.35f / passScale.coerceAtLeast(1e-4f)).coerceAtLeast(1e-5f)
+            val minStampRadius = minOf(brush.baseWidthWorld * 0.05f, minWorldPx).coerceAtLeast(1e-5f)
+            val step = brush.spacingWorld.coerceAtLeast(minStampRadius)
             val rnd = java.util.Random(0x5EEDL)
             fun stamp(x: Float, y: Float, r: Float, pressure: Float) {
                 val baseAlpha = (brush.alphaForPressure(pressure) * layerOpacity * 255f)
@@ -2584,7 +2593,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 val size = (0.6f + rnd.nextFloat() * 0.8f) * r
                 val alphaFactor = (0.5f + rnd.nextFloat() * 0.5f).coerceIn(0f, 1f)
                 scratch.strokeFillPaint.alpha = ((baseAlpha / 255f) * alphaFactor * 255f).toInt().coerceIn(0, 255)
-                val rStamp = size.coerceAtLeast(1f)
+                val rStamp = size.coerceAtLeast(minStampRadius)
                 canvas.save()
                 canvas.translate(x + if (brush.stampFlipX) -ox else ox, y + if (brush.stampFlipY) -oy else oy)
                 canvas.scale(if (brush.stampFlipX) -1f else 1f, if (brush.stampFlipY) -1f else 1f)
@@ -2613,21 +2622,21 @@ class ZoomableCanvasView @JvmOverloads constructor(
             }
             stamp(pts[0].x, pts[0].y,
                 brush.widthForPressure(pts[0].pressure01) * 0.5f, pts[0].pressure01)
-            var nextStamp = brush.spacingWorld.coerceAtLeast(0.01f)
+            var nextStamp = step
             for (i in 1 until pts.size) {
                 val a = pts[i - 1]
                 val b = pts[i]
                 val dx = b.x - a.x
                 val dy = b.y - a.y
                 val len = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                if (len < 1e-4f) continue
+                if (len < 1e-6f) continue
                 var t = nextStamp
                 while (t <= len) {
                     val f = t / len
                     val mid = a.pressure01 + (b.pressure01 - a.pressure01) * f
                     stamp(a.x + dx * f, a.y + dy * f,
                         brush.widthForPressure(mid) * 0.5f, mid)
-                    t += brush.spacingWorld.coerceAtLeast(0.01f)
+                    t += step
                 }
                 nextStamp = t - len
             }
@@ -2695,6 +2704,86 @@ class ZoomableCanvasView @JvmOverloads constructor(
     }
 
     /**
+     * Builds a closed variable-width outline path using full stylus dynamics and start/end taper,
+     * with round caps merged into [outPath] so overlapping areas never darken when filled once.
+     */
+    private fun buildDynamicOutlinePath(
+        pts: List<StrokePoint>,
+        brush: com.example.zoomart.model.BrushSpec,
+        cumLen: FloatArray,
+        totalLen: Float,
+        tStart: Float,
+        tEnd: Float,
+        outPath: Path,
+        capCirclePath: Path,
+    ): Boolean {
+        if (pts.size < 2) return false
+        fun taperAt(s: Float): Float {
+            if (totalLen < 1e-6f) return 1f
+            val frac = (s / totalLen).coerceIn(0f, 1f)
+            var m = 1f
+            if (tStart > 0.001f && frac < tStart) {
+                val u = (frac / tStart).coerceIn(0f, 1f)
+                m = minOf(m, Math.pow(u.toDouble(), (0.5 + brush.tipSharpness).toDouble()).toFloat())
+            }
+            if (tEnd > 0.001f && frac > 1f - tEnd) {
+                val u = ((1f - frac) / tEnd).coerceIn(0f, 1f)
+                m = minOf(m, Math.pow(u.toDouble(), (0.5 + brush.tipSharpness).toDouble()).toFloat())
+            }
+            return m.coerceIn(0.04f, 1f)
+        }
+        val left = ArrayList<FloatArray>(pts.size)
+        val right = ArrayList<FloatArray>(pts.size)
+        var lastNx = 0f
+        var lastNy = 1f
+        for (i in pts.indices) {
+            val prev = pts[maxOf(i - 1, 0)]
+            val next = pts[minOf(i + 1, pts.size - 1)]
+            val tx = next.x - prev.x
+            val ty = next.y - prev.y
+            val len = hypot(tx, ty)
+            val nx: Float
+            val ny: Float
+            if (len >= 1e-6f) {
+                nx = -ty / len
+                ny = tx / len
+                lastNx = nx
+                lastNy = ny
+            } else {
+                nx = lastNx
+                ny = lastNy
+            }
+            val pt = pts[i]
+            val half = brush.widthForDynamics(pt.pressure01, pt.tiltRad, pt.velocityPxPerSec) *
+                0.5f * taperAt(cumLen[i])
+            left.add(floatArrayOf(pt.x + nx * half, pt.y + ny * half))
+            right.add(floatArrayOf(pt.x - nx * half, pt.y - ny * half))
+        }
+        outPath.reset()
+        outPath.moveTo(left[0][0], left[0][1])
+        for (i in 1 until left.size) outPath.lineTo(left[i][0], left[i][1])
+        for (i in right.size - 1 downTo 0) outPath.lineTo(right[i][0], right[i][1])
+        outPath.close()
+
+        val rFirst = brush.widthForDynamics(pts[0].pressure01, pts[0].tiltRad, pts[0].velocityPxPerSec) *
+            0.5f * taperAt(0f)
+        val lastIdx = pts.lastIndex
+        val rLast = brush.widthForDynamics(pts[lastIdx].pressure01, pts[lastIdx].tiltRad, pts[lastIdx].velocityPxPerSec) *
+            0.5f * taperAt(cumLen[lastIdx])
+        if (rFirst > 1e-5f) {
+            capCirclePath.reset()
+            capCirclePath.addCircle(pts[0].x, pts[0].y, rFirst, Path.Direction.CW)
+            outPath.op(capCirclePath, Path.Op.UNION)
+        }
+        if (rLast > 1e-5f) {
+            capCirclePath.reset()
+            capCirclePath.addCircle(pts[lastIdx].x, pts[lastIdx].y, rLast, Path.Direction.CW)
+            outPath.op(capCirclePath, Path.Op.UNION)
+        }
+        return true
+    }
+
+    /**
      * Dual-texture Custom Brush Studio stamp renderer: thread-safe and allocation-free across dabs.
      */
     private fun drawStudioStampStroke(
@@ -2707,13 +2796,10 @@ class ZoomableCanvasView @JvmOverloads constructor(
     ) {
         val brush = stroke.brush
         val rnd = java.util.Random(0x5EEDL)
-        val spacing = if (brush.spacingWorld > 0f) {
-            brush.spacingWorld.coerceAtLeast(brush.baseWidthWorld * 0.04f).coerceAtLeast(0.05f)
-        } else {
-            (brush.baseWidthWorld * 0.16f).coerceAtLeast(0.1f)
-        }
+        val minWorldPx = (0.35f / passScale.coerceAtLeast(1e-4f)).coerceAtLeast(1e-5f)
+        val minRadius = minOf(brush.baseWidthWorld * 0.02f, minWorldPx).coerceAtLeast(1e-5f)
 
-        // Precompute cumulative arc length for start/end taper & paint load depletion
+        // Precompute cumulative arc length for start/end taper, spacing budget & paint load depletion
         val cumLen = FloatArray(pts.size)
         var totalLen = 0f
         for (i in 1 until pts.size) {
@@ -2724,7 +2810,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
         val tEnd = maxOf(brush.taperEnd, stroke.taper)
 
         fun taperAt(s: Float): Float {
-            if (totalLen < 1e-4f) return 1f
+            if (totalLen < 1e-6f) return 1f
             val frac = (s / totalLen).coerceIn(0f, 1f)
             var m = 1f
             if (tStart > 0.001f && frac < tStart) {
@@ -2738,24 +2824,49 @@ class ZoomableCanvasView @JvmOverloads constructor(
             return m.coerceIn(0.04f, 1f)
         }
 
-        val grainShader = if (brush.grainTexture != GrainTexture.NONE && brush.grainDepth > 0.01f) {
-            BrushTextureCache.createTintedGrainShader(
-                brush.grainTexture, brush.color, brush.grainDepth, brush.grainContrast
-            )?.also { sh ->
-                scratch.grainMatrix.reset()
-                val invScale = if (brush.grainWorldSpace) brush.grainScale
-                else brush.grainScale / passScale.coerceAtLeast(1e-4f)
-                scratch.grainMatrix.setScale(invScale, invScale)
-                sh.setLocalMatrix(scratch.grainMatrix)
-            }
-        } else null
+        val hasGrain = brush.grainTexture != GrainTexture.NONE && brush.grainDepth > 0.01f
+        val isScattered = brush.scatterWorld > brush.baseWidthWorld * 0.12f || brush.velocityToScatter > 0.05f
+        val isContinuousStroke = !isScattered && brush.customStampId.isEmpty() &&
+            (brush.spacingWorld <= 0f || brush.spacingWorld < brush.baseWidthWorld * 0.35f)
+
+        val rawSpacing = if (brush.spacingWorld > 0f) brush.spacingWorld else brush.baseWidthWorld * 0.12f
+        val targetSpacing = if (isContinuousStroke) {
+            val chiselRatio = if (brush.stampShape == com.example.zoomart.model.StampShape.CHISEL) 0.55f else 1f
+            val minorFactor = brush.roundness.coerceIn(0.15f, 1f) * chiselRatio
+            val continuousCap = (brush.baseWidthWorld * brush.minWidthRatio.coerceAtLeast(0.25f) * minorFactor * 0.22f)
+                .coerceAtLeast(minRadius * 0.5f)
+            minOf(rawSpacing, continuousCap)
+        } else {
+            rawSpacing
+        }
+        val budgetFloor = if (totalLen > 0f) totalLen / 2048f else 0f
+        val spacing = maxOf(
+            targetSpacing,
+            budgetFloor,
+            minOf(brush.baseWidthWorld * 0.025f, minWorldPx).coerceAtLeast(1e-5f),
+        )
+
+        val useContinuousRibbon = pts.size >= 2 &&
+            isContinuousStroke &&
+            brush.stampShape == com.example.zoomart.model.StampShape.ROUND &&
+            brush.roundness >= 0.90f &&
+            brush.scatterWorld <= brush.baseWidthWorld * 0.05f &&
+            brush.rotationJitterDeg <= 0.5f &&
+            brush.hueJitter <= 0.005f &&
+            brush.saturationJitter <= 0.005f &&
+            brush.brightnessJitter <= 0.005f &&
+            brush.hardness >= 0.60f &&
+            brush.paintLoad >= 0.99f
 
         val customBmp = if (brush.customStampId.isNotEmpty()) {
             BrushTextureCache.getCustomStamp(brush.customStampId)
         } else null
 
         val useGlazeLayer = brush.glazeMode && brush.opacity < 0.98f
-        if (useGlazeLayer) {
+        val useStrokeLayer = useGlazeLayer || hasGrain || useContinuousRibbon ||
+            (isContinuousStroke && brush.opacity < 0.98f)
+
+        if (useStrokeLayer) {
             var gMinX = Float.POSITIVE_INFINITY
             var gMinY = Float.POSITIVE_INFINITY
             var gMaxX = Float.NEGATIVE_INFINITY
@@ -2767,119 +2878,162 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 if (pt.x > gMaxX) gMaxX = pt.x
                 if (pt.y > gMaxY) gMaxY = pt.y
             }
-            val pad = maxOf(brush.baseWidthWorld * 2f, brush.baseWidthWorld + brush.scatterWorld * 2f) +
-                brush.baseWidthWorld * brush.velocityToScatter * 2f + 8f
+            val pad = maxOf(brush.baseWidthWorld * 2.2f, brush.baseWidthWorld + brush.scatterWorld * 2f) +
+                brush.baseWidthWorld * brush.velocityToScatter * 2f +
+                maxOf(minWorldPx * 8f, brush.baseWidthWorld * 0.5f)
             scratch.glazeBoundsRect.set(gMinX - pad, gMinY - pad, gMaxX + pad, gMaxY + pad)
+
+            val compositeAlpha = when {
+                useGlazeLayer -> brush.opacity * layerOpacity
+                useContinuousRibbon -> {
+                    var sum = 0f
+                    for (i in pts.indices) {
+                        sum += brush.alphaForDynamics(pts[i].pressure01, pts[i].tiltRad)
+                    }
+                    (sum / pts.size) * layerOpacity
+                }
+                !brush.pressureOpacity -> {
+                    val dilutionScale = if (brush.dilution > 0.001f) {
+                        (1f - brush.dilution * 0.55f).coerceAtLeast(0.08f)
+                    } else 1f
+                    brush.opacity * dilutionScale * layerOpacity
+                }
+                else -> layerOpacity
+            }
             scratch.layerBlendPaint.xfermode = null
             if (Build.VERSION.SDK_INT >= 29) scratch.layerBlendPaint.blendMode = BlendMode.SRC_OVER
-            scratch.layerBlendPaint.alpha = (brush.opacity * layerOpacity * 255f).toInt().coerceIn(1, 255)
+            scratch.layerBlendPaint.alpha = (compositeAlpha * 255f).toInt().coerceIn(1, 255)
             canvas.saveLayer(scratch.glazeBoundsRect, scratch.layerBlendPaint)
         }
 
-        fun depositDab(
-            x: Float,
-            y: Float,
-            pressure01: Float,
-            tiltRad: Float,
-            velocityPxPerSec: Float,
-            tangentDeg: Float,
-            arcDist: Float,
-        ) {
-            val taper = taperAt(arcDist)
-            val radius = (brush.widthForDynamics(pressure01, tiltRad, velocityPxPerSec) * 0.5f * taper)
-                .coerceAtLeast(0.25f)
-            val loadDepletion = if (brush.paintLoad < 0.99f && totalLen > 1e-3f) {
-                val frac = (arcDist / totalLen).coerceIn(0f, 1f)
-                (1f - frac * (1f - brush.paintLoad) * 0.7f).coerceAtLeast(0.15f)
-            } else 1f
-            val baseAlpha = if (useGlazeLayer) {
-                (brush.flow * loadDepletion).coerceIn(0.05f, 1f)
-            } else {
-                (brush.alphaForDynamics(pressure01, tiltRad) * layerOpacity * loadDepletion).coerceIn(0.01f, 1f)
-            }
-            val dabAlphaInt = (baseAlpha * 255f).toInt().coerceIn(1, 255)
-            val dabColor = BrushTextureCache.applyColorJitter(
-                brush.color, brush.hueJitter, brush.saturationJitter, brush.brightnessJitter, rnd
+        if (useContinuousRibbon && buildDynamicOutlinePath(
+                pts, brush, cumLen, totalLen, tStart, tEnd, scratch.scratchPath, scratch.capCirclePath
             )
-
-            val velScatter = if (brush.velocityToScatter > 0.001f) {
-                brush.baseWidthWorld * brush.velocityToScatter * (velocityPxPerSec / 1800f).coerceIn(0f, 1f)
-            } else 0f
-            val scatterR = (brush.scatterWorld + velScatter) * rnd.nextFloat()
-            val scatterAng = rnd.nextFloat() * 2f * Math.PI.toFloat()
-            val ox = cos(scatterAng) * scatterR
-            val oy = sin(scatterAng) * scatterR
-            val rot = (if (brush.followDirection) tangentDeg else 0f) +
-                brush.angleDeg +
-                (if (brush.rotationJitterDeg > 0.5f) (rnd.nextFloat() - 0.5f) * brush.rotationJitterDeg else 0f)
-
-            canvas.save()
-            canvas.translate(x + if (brush.stampFlipX) -ox else ox, y + if (brush.stampFlipY) -oy else oy)
-            canvas.scale(if (brush.stampFlipX) -1f else 1f, if (brush.stampFlipY) -1f else 1f)
-            if (rot != 0f) canvas.rotate(rot)
-            if (brush.roundness < 0.99f) canvas.scale(1f, brush.roundness.coerceIn(0.1f, 1f))
-
-            if (customBmp != null) {
-                scratch.studioStampPaint.shader = null
-                scratch.studioStampPaint.color = dabColor
-                scratch.studioStampPaint.alpha = dabAlphaInt
-                scratch.studioStampPaint.colorFilter = android.graphics.PorterDuffColorFilter(dabColor, PorterDuff.Mode.SRC_IN)
-                scratch.glazeBoundsRect.set(-radius, -radius, radius, radius)
-                canvas.drawBitmap(customBmp, null, scratch.glazeBoundsRect, scratch.studioStampPaint)
-                scratch.studioStampPaint.colorFilter = null
-            } else if (grainShader != null && brush.hardness >= 0.65f) {
-                scratch.studioStampPaint.shader = grainShader
-                scratch.studioStampPaint.alpha = dabAlphaInt
-                drawStampGeometry(canvas, brush.stampShape, radius, scratch.studioStampPaint, scratch.scratchPath)
-                scratch.studioStampPaint.shader = null
-            } else if (brush.hardness < 0.98f) {
-                val grad = BrushTextureCache.getSoftDabGradient(dabColor, dabAlphaInt, brush.hardness)
-                val rScale = radius.coerceAtLeast(0.5f)
-                scratch.dabMatrix.setScale(rScale, rScale)
-                grad.setLocalMatrix(scratch.dabMatrix)
-                scratch.studioStampPaint.shader = grad
-                scratch.studioStampPaint.alpha = 255
-                drawStampGeometry(canvas, brush.stampShape, radius, scratch.studioStampPaint, scratch.scratchPath)
-                scratch.studioStampPaint.shader = null
-            } else {
-                scratch.studioStampPaint.shader = null
-                scratch.studioStampPaint.color = dabColor
-                scratch.studioStampPaint.alpha = dabAlphaInt
-                drawStampGeometry(canvas, brush.stampShape, radius, scratch.studioStampPaint, scratch.scratchPath)
-            }
-            canvas.restore()
-        }
-
-        depositDab(pts[0].x, pts[0].y, pts[0].pressure01, pts[0].tiltRad, pts[0].velocityPxPerSec, 0f, 0f)
-        var nextStamp = spacing
-        for (i in 1 until pts.size) {
-            val a = pts[i - 1]
-            val b = pts[i]
-            val dx = b.x - a.x
-            val dy = b.y - a.y
-            val len = hypot(dx, dy)
-            if (len < 1e-4f) continue
-            val tangentDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
-            val dp = b.pressure01 - a.pressure01
-            val dt = b.tiltRad - a.tiltRad
-            val dv = b.velocityPxPerSec - a.velocityPxPerSec
-            var t = nextStamp
-            while (t <= len) {
-                val f = t / len
-                depositDab(
-                    x = a.x + dx * f,
-                    y = a.y + dy * f,
-                    pressure01 = a.pressure01 + dp * f,
-                    tiltRad = a.tiltRad + dt * f,
-                    velocityPxPerSec = a.velocityPxPerSec + dv * f,
-                    tangentDeg = tangentDeg,
-                    arcDist = cumLen[i - 1] + t,
+        ) {
+            scratch.studioStampPaint.shader = null
+            scratch.studioStampPaint.colorFilter = null
+            scratch.studioStampPaint.color = brush.color
+            scratch.studioStampPaint.alpha = 255
+            canvas.drawPath(scratch.scratchPath, scratch.studioStampPaint)
+        } else {
+            fun depositDab(
+                x: Float,
+                y: Float,
+                pressure01: Float,
+                tiltRad: Float,
+                velocityPxPerSec: Float,
+                tangentDeg: Float,
+                arcDist: Float,
+            ) {
+                val taper = taperAt(arcDist)
+                val radius = (brush.widthForDynamics(pressure01, tiltRad, velocityPxPerSec) * 0.5f * taper)
+                    .coerceAtLeast(minRadius)
+                val loadDepletion = if (brush.paintLoad < 0.99f && totalLen > 1e-6f) {
+                    val frac = (arcDist / totalLen).coerceIn(0f, 1f)
+                    (1f - frac * (1f - brush.paintLoad) * 0.7f).coerceAtLeast(0.15f)
+                } else 1f
+                val baseAlpha = when {
+                    useGlazeLayer && !brush.pressureOpacity -> loadDepletion.coerceIn(0.25f, 1f)
+                    useGlazeLayer -> (brush.flow * loadDepletion).coerceIn(0.05f, 1f)
+                    useStrokeLayer && !brush.pressureOpacity ->
+                        ((0.65f + 0.35f * brush.flow) * loadDepletion).coerceIn(0.2f, 1f)
+                    else -> (brush.alphaForDynamics(pressure01, tiltRad) *
+                        (if (useStrokeLayer) 1f else layerOpacity) * loadDepletion).coerceIn(0.01f, 1f)
+                }
+                val dabAlphaInt = (baseAlpha * 255f).toInt().coerceIn(1, 255)
+                val dabColor = BrushTextureCache.applyColorJitter(
+                    brush.color, brush.hueJitter, brush.saturationJitter, brush.brightnessJitter, rnd
                 )
-                t += spacing
+
+                val velScatter = if (brush.velocityToScatter > 0.001f) {
+                    brush.baseWidthWorld * brush.velocityToScatter * (velocityPxPerSec / 1800f).coerceIn(0f, 1f)
+                } else 0f
+                val scatterR = (brush.scatterWorld + velScatter) * rnd.nextFloat()
+                val scatterAng = rnd.nextFloat() * 2f * Math.PI.toFloat()
+                val ox = cos(scatterAng) * scatterR
+                val oy = sin(scatterAng) * scatterR
+                val rot = (if (brush.followDirection) tangentDeg else 0f) +
+                    brush.angleDeg +
+                    (if (brush.rotationJitterDeg > 0.5f) (rnd.nextFloat() - 0.5f) * brush.rotationJitterDeg else 0f)
+
+                canvas.save()
+                canvas.translate(x + if (brush.stampFlipX) -ox else ox, y + if (brush.stampFlipY) -oy else oy)
+                canvas.scale(if (brush.stampFlipX) -1f else 1f, if (brush.stampFlipY) -1f else 1f)
+                if (rot != 0f) canvas.rotate(rot)
+                if (brush.roundness < 0.99f) canvas.scale(1f, brush.roundness.coerceIn(0.1f, 1f))
+
+                if (customBmp != null) {
+                    scratch.studioStampPaint.shader = null
+                    scratch.studioStampPaint.color = dabColor
+                    scratch.studioStampPaint.alpha = dabAlphaInt
+                    scratch.studioStampPaint.colorFilter = android.graphics.PorterDuffColorFilter(dabColor, PorterDuff.Mode.SRC_IN)
+                    scratch.chiselRect.set(-radius, -radius, radius, radius)
+                    canvas.drawBitmap(customBmp, null, scratch.chiselRect, scratch.studioStampPaint)
+                    scratch.studioStampPaint.colorFilter = null
+                } else if (brush.hardness < 0.98f) {
+                    val grad = BrushTextureCache.getSoftDabGradient(dabColor, dabAlphaInt, brush.hardness)
+                    val rScale = radius.coerceAtLeast(1e-5f)
+                    scratch.dabMatrix.setScale(rScale, rScale)
+                    grad.setLocalMatrix(scratch.dabMatrix)
+                    scratch.studioStampPaint.shader = grad
+                    scratch.studioStampPaint.alpha = 255
+                    drawStampGeometry(canvas, brush.stampShape, radius, scratch.studioStampPaint, scratch.scratchPath, scratch.chiselRect)
+                    scratch.studioStampPaint.shader = null
+                } else {
+                    scratch.studioStampPaint.shader = null
+                    scratch.studioStampPaint.color = dabColor
+                    scratch.studioStampPaint.alpha = dabAlphaInt
+                    drawStampGeometry(canvas, brush.stampShape, radius, scratch.studioStampPaint, scratch.scratchPath, scratch.chiselRect)
+                }
+                canvas.restore()
             }
-            nextStamp = t - len
+
+            depositDab(pts[0].x, pts[0].y, pts[0].pressure01, pts[0].tiltRad, pts[0].velocityPxPerSec, 0f, 0f)
+            var nextStamp = spacing
+            for (i in 1 until pts.size) {
+                val a = pts[i - 1]
+                val b = pts[i]
+                val dx = b.x - a.x
+                val dy = b.y - a.y
+                val len = hypot(dx, dy)
+                if (len < 1e-6f) continue
+                val tangentDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                val dp = b.pressure01 - a.pressure01
+                val dt = b.tiltRad - a.tiltRad
+                val dv = b.velocityPxPerSec - a.velocityPxPerSec
+                var t = nextStamp
+                while (t <= len) {
+                    val f = t / len
+                    depositDab(
+                        x = a.x + dx * f,
+                        y = a.y + dy * f,
+                        pressure01 = a.pressure01 + dp * f,
+                        tiltRad = a.tiltRad + dt * f,
+                        velocityPxPerSec = a.velocityPxPerSec + dv * f,
+                        tangentDeg = tangentDeg,
+                        arcDist = cumLen[i - 1] + t,
+                    )
+                    t += spacing
+                }
+                nextStamp = t - len
+            }
         }
-        if (useGlazeLayer) canvas.restore()
+
+        if (useStrokeLayer && hasGrain) {
+            BrushTextureCache.createAlphaGrainShader(
+                brush.grainTexture, brush.grainDepth, brush.grainContrast
+            )?.let { alphaGrain ->
+                scratch.grainMatrix.reset()
+                val invScale = if (brush.grainWorldSpace) brush.grainScale
+                else brush.grainScale / passScale.coerceAtLeast(1e-4f)
+                scratch.grainMatrix.setScale(invScale, invScale)
+                alphaGrain.setLocalMatrix(scratch.grainMatrix)
+                scratch.grainMaskPaint.shader = alphaGrain
+                canvas.drawRect(scratch.glazeBoundsRect, scratch.grainMaskPaint)
+                scratch.grainMaskPaint.shader = null
+            }
+        }
+        if (useStrokeLayer) canvas.restore()
     }
 
     private fun drawStampGeometry(
@@ -2888,11 +3042,16 @@ class ZoomableCanvasView @JvmOverloads constructor(
         rStamp: Float,
         paint: Paint,
         path: Path,
+        chiselRect: RectF,
     ) {
         when (shape) {
             com.example.zoomart.model.StampShape.ROUND -> canvas.drawCircle(0f, 0f, rStamp, paint)
-            com.example.zoomart.model.StampShape.CHISEL ->
-                canvas.drawRect(-rStamp, -rStamp * 0.28f, rStamp, rStamp * 0.28f, paint)
+            com.example.zoomart.model.StampShape.CHISEL -> {
+                val halfH = rStamp * 0.55f
+                val cr = halfH * 0.45f
+                chiselRect.set(-rStamp, -halfH, rStamp, halfH)
+                canvas.drawRoundRect(chiselRect, cr, cr, paint)
+            }
             com.example.zoomart.model.StampShape.LEAF -> {
                 path.reset(); path.moveTo(-rStamp, 0f)
                 path.cubicTo(-rStamp * 0.3f, -rStamp, rStamp * 0.6f, -rStamp * 0.7f, rStamp, 0f)

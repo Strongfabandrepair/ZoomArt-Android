@@ -17,6 +17,7 @@ object SessionWriter {
     private data class QueuedWork(
         val snapshot: DocumentCodec.SessionData,
         val checkpointSeq: Long,
+        val useJournal: Boolean,
         val complete: (Throwable?) -> Unit,
     )
 
@@ -49,10 +50,11 @@ object SessionWriter {
         file: File,
         snapshot: DocumentCodec.SessionData,
         checkpointSeq: Long = SessionJournal.currentSeq(file),
+        useJournal: Boolean = true,
         complete: (Throwable?) -> Unit = {},
     ) {
         latest[file.absolutePath] = snapshot
-        pending[file.absolutePath] = QueuedWork(snapshot, checkpointSeq, complete)
+        pending[file.absolutePath] = QueuedWork(snapshot, checkpointSeq, useJournal, complete)
         if (running) return
         running = true
         executor.execute {
@@ -62,7 +64,9 @@ object SessionWriter {
                     if (entry == null) { running = false; null }
                     else (entry.key to entry.value).also { pending.remove(entry.key) }
                 } ?: break
-                val failure = runCatching { write(File(work.first), work.second.snapshot, work.second.checkpointSeq) }.exceptionOrNull()
+                val failure = runCatching {
+                    write(File(work.first), work.second.snapshot, work.second.checkpointSeq, work.second.useJournal)
+                }.exceptionOrNull()
                 synchronized(this) { if (failure == null && latest[work.first] === work.second.snapshot) latest.remove(work.first) }
                 runCatching { work.second.complete(failure) }
             }
@@ -73,12 +77,17 @@ object SessionWriter {
         file: File,
         snapshot: DocumentCodec.SessionData,
         checkpointSeq: Long = SessionJournal.currentSeq(file),
+        useJournal: Boolean = true,
     ) {
         val bytes = DocumentCodec.toJson(snapshot.document, snapshot.camera).toByteArray(Charsets.UTF_8)
-        SessionJournal.prepareCheckpoint(file, checkpointSeq, bytes)
-        writeBytes(file, bytes)
-        faultInjector?.afterAtomicMoveBeforeCompact?.invoke()
-        SessionJournal.compactUpTo(file, checkpointSeq, bytes)
+        if (useJournal) {
+            SessionJournal.prepareCheckpoint(file, checkpointSeq, bytes)
+            writeBytes(file, bytes)
+            faultInjector?.afterAtomicMoveBeforeCompact?.invoke()
+            SessionJournal.compactUpTo(file, checkpointSeq, bytes)
+        } else {
+            writeBytes(file, bytes)
+        }
     }
 
     fun writeBytes(file: File, bytes: ByteArray) {

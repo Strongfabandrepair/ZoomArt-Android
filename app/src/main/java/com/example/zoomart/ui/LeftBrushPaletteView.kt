@@ -1,9 +1,11 @@
 package com.example.zoomart.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -34,9 +36,13 @@ class LeftBrushPaletteView(
 ) : LinearLayout(context) {
 
     private val d = resources.displayMetrics.density
+    private val prefs = context.getSharedPreferences("zoomart_panels", Context.MODE_PRIVATE)
+    private val dragHandle: LinearLayout
     private val stripScroll: ScrollView
     private val strip: LinearLayout
     private var stripAllowedVisible: Boolean = true
+    private var drawerOnLeft: Boolean = false
+    private var lastDrawerShiftPx: Int = 0
     private val dividerView: View
     private val swatchFrame: FrameLayout
     private val slotViews = LinkedHashMap<BrushCategory, LinearLayout>()
@@ -90,8 +96,13 @@ class LeftBrushPaletteView(
             background = StudioOverlayTokens.verticalStripBackground(d)
             elevation = 8f * d
             val p = (6 * d).toInt()
-            setPadding(p, (8 * d).toInt(), p, (8 * d).toInt())
+            setPadding(p, (6 * d).toInt(), p, (8 * d).toInt())
         }
+
+        dragHandle = createDragHandle()
+        strip.addView(dragHandle, LayoutParams((48 * d).toInt(), (22 * d).toInt()).apply {
+            bottomMargin = (2 * d).toInt()
+        })
 
         val quickSlots = listOf(
             Triple(BrushCategory.PENCILS, "✎", context.getString(R.string.slot_pencil)),
@@ -265,6 +276,144 @@ class LeftBrushPaletteView(
         refreshSlotHighlight()
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private fun createDragHandle(): LinearLayout {
+        var downRawX = 0f
+        var downRawY = 0f
+        var startLeft = 0
+        var startTop = 0
+        var dragging = false
+        return LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            contentDescription = context.getString(R.string.panel_drag_handle)
+            val grip = View(context).apply {
+                background = GlassStyle.gripBackground(d)
+            }
+            addView(grip, LayoutParams((28 * d).toInt(), (4 * d).toInt()))
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        val lp = this@LeftBrushPaletteView.layoutParams as? FrameLayout.LayoutParams
+                        startLeft = if (lp != null && lp.gravity == (Gravity.TOP or Gravity.START)) lp.leftMargin else left
+                        startTop = if (lp != null && lp.gravity == (Gravity.TOP or Gravity.START)) lp.topMargin else top
+                        if (lp != null) {
+                            lp.gravity = Gravity.TOP or Gravity.START
+                            lp.leftMargin = startLeft
+                            lp.topMargin = startTop
+                            this@LeftBrushPaletteView.layoutParams = lp
+                        }
+                        dragging = true
+                        GlassStyle.pressTap(context)
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!dragging) return@setOnTouchListener false
+                        val lp = this@LeftBrushPaletteView.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener true
+                        val p = this@LeftBrushPaletteView.parent as? View
+                        val pw = p?.width ?: resources.displayMetrics.widthPixels
+                        val ph = p?.height ?: resources.displayMetrics.heightPixels
+                        val viewW = width.takeIf { it > 0 } ?: stripScroll.measuredWidth
+                        val viewH = height.takeIf { it > 0 } ?: stripScroll.measuredHeight
+                        val maxX = (pw - viewW).coerceAtLeast(0)
+                        val maxY = (ph - viewH).coerceAtLeast(0)
+                        lp.gravity = Gravity.TOP or Gravity.START
+                        lp.leftMargin = (startLeft + (event.rawX - downRawX).toInt()).coerceIn(0, maxX)
+                        lp.topMargin = (startTop + (event.rawY - downRawY).toInt()).coerceIn(0, maxY)
+                        this@LeftBrushPaletteView.layoutParams = lp
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (dragging) {
+                            dragging = false
+                            parent?.requestDisallowInterceptTouchEvent(false)
+                            clampToParent()
+                            saveCurrentPosition()
+                            v.performClick()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    internal fun dragHandleViewForTest(): View = dragHandle
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        post {
+            restorePosition()
+            clampToParent()
+        }
+    }
+
+    private fun restorePosition() {
+        val lp = layoutParams as? FrameLayout.LayoutParams ?: return
+        val savedX = prefs.getInt(PREF_LEFT_PALETTE_X, -1)
+        val savedY = prefs.getInt(PREF_LEFT_PALETTE_Y, -1)
+        val p = parent as? View ?: return
+        if (savedX >= 0 && savedY >= 0 && p.width > 0 && p.height > 0) {
+            val viewW = width.takeIf { it > 0 } ?: measuredWidth
+            val viewH = height.takeIf { it > 0 } ?: measuredHeight
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.leftMargin = savedX.coerceIn(0, (p.width - viewW).coerceAtLeast(0))
+            lp.topMargin = savedY.coerceIn(0, (p.height - viewH).coerceAtLeast(0))
+            layoutParams = lp
+        }
+    }
+
+    private fun saveCurrentPosition() {
+        val lp = layoutParams as? FrameLayout.LayoutParams ?: return
+        if (lp.gravity == (Gravity.TOP or Gravity.START)) {
+            val savedX = if (drawerOpen && drawerOnLeft) {
+                (lp.leftMargin + lastDrawerShiftPx).coerceAtLeast(0)
+            } else {
+                lp.leftMargin
+            }
+            prefs.edit()
+                .putInt(PREF_LEFT_PALETTE_X, savedX)
+                .putInt(PREF_LEFT_PALETTE_Y, lp.topMargin)
+                .apply()
+        }
+    }
+
+    fun clampToParent() {
+        val p = parent as? View ?: return
+        val pw = p.width
+        val ph = p.height
+        if (pw <= 0 || ph <= 0) return
+        val viewW = width.takeIf { it > 0 } ?: measuredWidth
+        val viewH = height.takeIf { it > 0 } ?: measuredHeight
+        val lp = layoutParams as? FrameLayout.LayoutParams
+        if (lp != null && lp.gravity == (Gravity.TOP or Gravity.START)) {
+            val maxX = (pw - viewW).coerceAtLeast(0)
+            val maxY = (ph - viewH).coerceAtLeast(0)
+            val cx = lp.leftMargin.coerceIn(0, maxX)
+            val cy = lp.topMargin.coerceIn(0, maxY)
+            if (cx != lp.leftMargin || cy != lp.topMargin) {
+                lp.leftMargin = cx
+                lp.topMargin = cy
+                layoutParams = lp
+            }
+        } else if (viewW > 0 && viewH > 0) {
+            val curLeft = left
+            val curTop = top
+            if (curLeft < 0 || curTop < 0 || curLeft + viewW > pw || curTop + viewH > ph) {
+                if (lp != null) {
+                    lp.gravity = Gravity.TOP or Gravity.START
+                    lp.leftMargin = curLeft.coerceIn(0, (pw - viewW).coerceAtLeast(0))
+                    lp.topMargin = curTop.coerceIn(0, (ph - viewH).coerceAtLeast(0))
+                    layoutParams = lp
+                }
+            }
+        }
+    }
+
     private fun categoryLabel(cat: BrushCategory): String = cat.displayName
 
     private fun computeDrawerWidth(viewportW: Int): Int {
@@ -285,6 +434,7 @@ class LeftBrushPaletteView(
             lp.height = targetH
             drawerScroll.layoutParams = lp
         }
+        clampToParent()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -319,16 +469,67 @@ class LeftBrushPaletteView(
     }
 
     fun setDrawerOpen(open: Boolean) {
+        val wasOpen = drawerOpen
         drawerOpen = open
+        val p = parent as? View
+        val pw = p?.width ?: 0
+        val frameLp = layoutParams as? FrameLayout.LayoutParams
+        val gap = (8 * d).toInt()
+        if (open && !wasOpen) {
+            val stripW = stripScroll.measuredWidth.takeIf { it > 0 } ?: (64 * d).toInt()
+            val curLeft = if (frameLp != null && frameLp.gravity == (Gravity.TOP or Gravity.START)) frameLp.leftMargin else left
+            val openLeftward = pw > 0 && (curLeft + stripW / 2) > pw / 2
+            drawerOnLeft = openLeftward
+            removeAllViews()
+            if (openLeftward) {
+                addView(drawerContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    rightMargin = gap
+                })
+                addView(stripScroll, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+                val drawerW = (drawerScroll.layoutParams?.width ?: computeDrawerWidth(pw)) + (20 * d).toInt()
+                val shift = drawerW + gap
+                lastDrawerShiftPx = shift
+                if (frameLp != null) {
+                    frameLp.gravity = Gravity.TOP or Gravity.START
+                    frameLp.leftMargin = (curLeft - shift).coerceAtLeast(0)
+                    frameLp.topMargin = if (frameLp.topMargin > 0) frameLp.topMargin else top
+                    layoutParams = frameLp
+                }
+            } else {
+                lastDrawerShiftPx = 0
+                addView(stripScroll, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+                addView(drawerContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = gap
+                })
+            }
+        } else if (!open && wasOpen && drawerOnLeft) {
+            drawerOnLeft = false
+            removeAllViews()
+            addView(stripScroll, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            addView(drawerContainer, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = gap
+            })
+            if (frameLp != null && frameLp.gravity == (Gravity.TOP or Gravity.START) && lastDrawerShiftPx > 0) {
+                val stripW = stripScroll.measuredWidth.takeIf { it > 0 } ?: (64 * d).toInt()
+                val maxX = if (pw > 0) (pw - stripW).coerceAtLeast(0) else Int.MAX_VALUE
+                frameLp.leftMargin = (frameLp.leftMargin + lastDrawerShiftPx).coerceIn(0, maxX)
+                layoutParams = frameLp
+            }
+            lastDrawerShiftPx = 0
+        }
         drawerContainer.visibility = if (open) VISIBLE else GONE
         stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
         applyDesiredVisibility()
         if (open) rebuildDrawer()
+        clampToParent()
         refreshSlotHighlight()
     }
 
     fun applyCustomization(config: com.example.zoomart.model.HudConfig) {
         strip.removeAllViews()
+        strip.addView(dragHandle, LayoutParams((48 * d).toInt(), (22 * d).toInt()).apply {
+            bottomMargin = (2 * d).toInt()
+        })
         var addedCategorySlot = false
         var addedUtilitySlot = false
         val lpSlot = { LayoutParams((52 * d).toInt(), (48 * d).toInt()).apply { bottomMargin = (4 * d).toInt() } }
@@ -375,7 +576,7 @@ class LeftBrushPaletteView(
                 null -> Unit
             }
         }
-        stripAllowedVisible = strip.childCount > 0 && config.leftPaletteVisible
+        stripAllowedVisible = (addedCategorySlot || addedUtilitySlot) && config.leftPaletteVisible
         stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
         applyDesiredVisibility()
         refreshSlotHighlight()
@@ -465,5 +666,10 @@ class LeftBrushPaletteView(
                 bottomMargin = (5 * d).toInt()
             })
         }
+    }
+
+    companion object {
+        private const val PREF_LEFT_PALETTE_X = "left_palette_x"
+        private const val PREF_LEFT_PALETTE_Y = "left_palette_y"
     }
 }

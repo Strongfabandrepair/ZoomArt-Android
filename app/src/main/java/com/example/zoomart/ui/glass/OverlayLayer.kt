@@ -115,6 +115,21 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
         addView(shell, lp)
     }
 
+    /** Replaces the dock shell (e.g., when dock orientation changes in Settings) while preserving child count. */
+    fun replaceDock(shell: FloatingPanel, gravity: Int, marginDp: Int = 10) {
+        val old = dock
+        val index = if (old != null) indexOfChild(old) else -1
+        if (old != null) {
+            removeView(old)
+        }
+        shell.onPanelTouched = { autoHide.panelTouched() }
+        dock = shell
+        val m = (resources.displayMetrics.density * marginDp).toInt()
+        val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, gravity)
+        lp.setMargins(m, m, m, m)
+        if (index >= 0) addView(shell, index, lp) else addView(shell, lp)
+    }
+
     /** Canvas reports stylus-stroke / pinch begin(true)/end(false). */
     fun onCanvasActivity(active: Boolean) {
         dock?.setAmbientPaused(active)

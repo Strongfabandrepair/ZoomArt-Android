@@ -96,6 +96,19 @@ object AppSettings {
         prefs(context).edit().putString(KEY_CUSTOM_PRESETS_JSON, json).apply()
     }
 
+    // ----- active saved project location (linked autosave) -----
+    private const val KEY_ACTIVE_PROJECT_PATH = "active_project_path"
+
+    fun getActiveProjectPath(context: Context): String? =
+        prefs(context).getString(KEY_ACTIVE_PROJECT_PATH, null)?.takeIf { it.isNotBlank() }
+
+    fun putActiveProjectPath(context: Context, path: String?) {
+        prefs(context).edit().apply {
+            if (path.isNullOrBlank()) remove(KEY_ACTIVE_PROJECT_PATH)
+            else putString(KEY_ACTIVE_PROJECT_PATH, path)
+        }.apply()
+    }
+
     // ----- resume eligibility -----
     /** Called by MainActivity on every successful save (quiet or not). */
     fun noteSessionSaved(context: Context) {

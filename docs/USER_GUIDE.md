@@ -41,7 +41,7 @@ ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop
   - Tap the center core to trigger your chosen **Center Tap Action** (Brush ↔ Eraser toggle by default).
   - Tap the top-left badge on the Puck to switch into **Color Puck** mode: scrub the outer ring for **Hue**, and drag horizontally/vertically inside for **Saturation** and **Luminance**.
   - Drag the top-right handle on the Puck to reposition it anywhere on screen; its position is remembered across sessions. You can also hide or show the Brush Puck in **Settings**.
-- **Left Floating Brush Palette:** Vertical strip on the left edge with customizable quick slots (**Pencil, Copic, Paint, Smudge, Studio**), an expandable categorized **Brush Library Drawer**, a direct gear button to edit any preset in **Custom Brush Studio**, and a bottom-pinned live **Color Swatch** plus **Colorless Blender** toggle.
+- **Left Floating Brush Palette:** Vertical strip on the left edge (drag its top grip handle to reposition anywhere in the window, with persisted coordinates and automatic drawer flip) featuring customizable quick slots (**Pencil, Copic, Paint, Smudge, Studio**), an expandable categorized **Brush Library Drawer**, a direct gear button to edit any preset in **Custom Brush Studio**, and a bottom-pinned live **Color Swatch** plus **Colorless Blender** toggle.
 
 By default, floating panels close immediately on stylus contact and stay closed until reopened, while the dock and HUD widgets auto-hide during active strokes and restore when you pause. Automatic hiding can be toggled in **Settings**.
 
@@ -116,7 +116,7 @@ Tap **Select** on the top pill to activate selection gestures (long-press or ope
 
 ZoomArt maintains a working session using incremental crash-safe journaling (`SessionJournal`) alongside the autosave interval selected in Settings and saving when the activity pauses. Atomic background commits keep your previous good save safe if an unexpected interruption occurs, though local autosave is still not a replacement for an external `.zoomart` backup.
 
-**Studio → Save copy** creates a named checkpoint of the current session. A checkpoint is a saved snapshot, not a continuously updated project tab. After editing an opened checkpoint, use Save copy again to retain another version.
+After your first manual save (**Studio → Save copy** or Lagoon **File → Save Session** / flick) or after opening a saved drawing from **Your studio**, subsequent 15s autosaves and pause saves continue updating that same saved project file alongside your working session so nothing gets lost. Choosing **Start New** unlinks the previous project so it stays intact, and **Studio → Save copy** lets you create an additional named snapshot anytime.
 
 The studio shows artwork thumbnails and modification dates. **Search projects** filters by name. Larger libraries use **Previous** and **Next** pages of up to 24 cards. Thumbnails fit the saved visible artwork on a white background and are cached locally. Recovery and trashed projects also receive previews.
 
@@ -153,7 +153,7 @@ ZoomArt supports **English**, **Spanish**, **French**, and **Arabic (RTL)** layo
 | Floating palettes are hidden | Tap the corner Lagoon **UI** wedge (or **Show tools**) to restore all palettes, or reset via **Settings → Customize Toolbars & HUD**. |
 | A tool disappeared from the top pill or HUD | Open **Customize Toolbars & HUD** (from **More → Customize**, Quick Tools gear, or **Settings**) to move items back to HUD or tap **Reset All**. |
 | The brush feels delayed | Reduce **Streamline** in Brush Studio, lower **Predictive Stroke** level, or reduce **Stabilizer** radius. |
-| A saved drawing seems unchanged | Checkpoints are snapshots; create a new Save copy after editing. |
+| A saved drawing seems unchanged | After your first manual save or opening a project from Your studio, autosave updates that linked project; use **Save copy** to create a separate branch snapshot. |
 | An image looks pixelated | Imported images have finite pixel resolution. |
 | Deep-zoom or heavy scene slows down | Asynchronous tile rasterization warms adjacent scale buckets in the background while compositing fallback tiles immediately; save a checkpoint if approaching the 200k-object / depth-512 safety ceiling. |
 

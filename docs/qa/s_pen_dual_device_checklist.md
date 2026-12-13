@@ -9,12 +9,12 @@
 
 | Field | Value |
 | :--- | :--- |
-| **Branch / Commit SHA** | `main` / `<commit-sha>` |
+| **Branch / Commit SHA** | `main` (`023f785` baseline; Tab S9 FE QA fixes applied on `main`) |
 | **Test Date** | `2026-12-13` |
 | **Tester(s)** | `ImDaTmOm89` |
-| **Build Variant** | `[✔️] Debug` &nbsp; `[ ] Release` |
-| **Galaxy Tab S9 FE (ADB Serial / OS)** | `<serial>` · Android 16 |
-| **Galaxy Note 8 (ADB Serial / OS)** | `<serial>` · Android 9 Pie (API 28) |
+| **Build Variant** | `[ ] Debug` &nbsp; `[✔️] Release` |
+| **Galaxy Tab S9 FE (ADB Serial / OS)** | `R52X200E6LK` · Android 16 |
+| **Galaxy Note 8 (ADB Serial / OS)** | `ce081718958624350c7e` · Android 9 Pie (API 28) |
 
 ---
 
@@ -46,7 +46,7 @@
 | **1.3** | **Tilt & azimuth shading** *(Tab Primary)*: Angle S Pen to ~30° with Charcoal or Pastel. Stroke width and grain respond fluidly to tilt without jittering or snapping back to 90°. | `[✔️] P` `[ ] F` | `[ ] P` `[ ] F` | |
 | **1.4** | **Barrel button while hovering:** Hover nib inside digitizer range and hold the side button. Mapped action (eraser/eyedropper/shortcut) triggers cleanly without invoking Samsung Air Command over ZoomArt. | `[✔️] P` `[ ] F` | `[ ] P` `[ ] F` | |
 | **1.5** | **Palm rejection + pinch-zoom handoff:** Rest palm firmly on glass while drawing, lift pen, then two-finger pinch-zoom/rotate. Zero stray palm dots and zero stuck strokes across transitions. | `[✔️] P` `[ ] F` | `[ ] P` `[ ] F` | |
-| **1.6** | **Copic glaze & dual-texture rendering:** Layer overlapping strokes with Copic Blending Marker and textured Wet Oil brush. Glaze builds smoothly without banding or hard square stamp artifacts. | `[ ] P` `[✔️] F` | `[ ] P` `[ ] F` | |
+| **1.6** | **Copic glaze & dual-texture rendering:** Layer overlapping strokes with Copic Blending Marker and textured Wet Oil brush. Glaze builds smoothly without banding or hard square stamp artifacts. | `[ ] P` `[✔️] F` | `[ ] P` `[ ] F` | **Fixed on `main` (pending S Pen re-check):** stroke-level world-space `DST_IN` grain masking, band-free Copic glaze layer compositing, rounded chisel dab geometry, and seamless canvas weave. |
 
 ---
 
@@ -109,10 +109,10 @@
 
 | Benchmark Workload | Pre-Refactor Tab Baseline (p50 / p95) | New Tab S9 FE (p50 / p95) | New Galaxy Note 8 (p50 / p95) |
 | :--- | :--- | :--- | :--- |
-| **1,000** strokes / 40,000 pts (hw pan/zoom) | `9.64–12.86 ms` / `65.18–70.92 ms` | `___ ms` / `___ ms` | `___ ms` / `___ ms` |
-| **10,000** strokes / 400,000 pts (hw pan/zoom) | `6.46–8.88 ms` / `12.48–18.38 ms` | `___ ms` / `___ ms` | `___ ms` / `___ ms` |
-| **1,000** mixed dual-texture/glaze strokes | `5.59–5.90 ms` / `10.23–10.40 ms` | `___ ms` / `___ ms` | `___ ms` / `___ ms` |
-| **5,000** mixed dual-texture/glaze strokes | `8.37–8.74 ms` / `1,162.35–1,168.45 ms` | `___ ms` / `___ ms` | `___ ms` / `___ ms` |
+| **1,000** strokes / 40,000 pts (hw pan/zoom) | `9.64–12.86 ms` / `65.18–70.92 ms` | `6.92 ms` / `10.08 ms` | `7.00 ms` / `14.88 ms` |
+| **10,000** strokes / 400,000 pts (hw pan/zoom) | `6.46–8.88 ms` / `12.48–18.38 ms` | `5.51 ms` / `9.29 ms` | `6.98 ms` / `14.63 ms` |
+| **1,000** mixed dual-texture/glaze strokes | `5.59–5.90 ms` / `10.23–10.40 ms` | `6.58 ms` / `9.30 ms` | `7.92 ms` / `13.96 ms` |
+| **5,000** mixed dual-texture/glaze strokes | `8.37–8.74 ms` / `1,162.35–1,168.45 ms` | `8.23 ms` / `11.75 ms` | `3.89 ms` / `5.04 ms` |
 
 ### Quick Instrumentation Commands
 
@@ -132,14 +132,17 @@ adb -s <SERIAL> shell am instrument -w com.example.zoomart.test/androidx.test.ru
 
 ### Issues, Edge Cases, or Polish Follow-Ups
 
-- while zooming in the hb pencils and other brushes show circles even when scatter is all the way down to 0
-- if vertical option for the dock in settings is going to be a option the look needs to be polished, wrap the hide tools button and the card should be responsive so it scales to fit the number of buttons displayed and needs to stop after the last button without extra empty space. Also the left floating toolbar needs to be able to be repositioned in the view window.
-- after first time being saved manually the 15s autosave needs to be stored in same location so nothing gets lost.
+- **Implemented:** while zooming in the hb pencils and other brushes show circles even when scatter is all the way down to 0
+  - *Resolution:* Added a continuous variable-width vector ribbon path (`buildDynamicOutlinePath`) for zero/low-scatter round brushes, replaced hardcoded world-space stamp radius/spacing clamps with `passScale`-aware minimums, and defaulted `HB Pencil` `scatterWorld` to `0f`.
+- **Implemented:** if vertical option for the dock in settings is going to be a option the look needs to be polished, wrap the hide tools button and the card should be responsive so it scales to fit the number of buttons displayed and needs to stop after the last button without extra empty space. Also the left floating toolbar needs to be able to be repositioned in the view window.
+  - *Resolution:* Wrapped `Hide tools` / `Show tools` (2-line max) and styled the vertical dock toggle, replaced the fixed `0.62 * height` container with a content-hugging `ScrollView` capped by `HudResponsivePolicy.maxVerticalDockStripHeightPx`, removed trailing empty space, and rebuilt the dock automatically when orientation changes in Settings. Added a top grip handle to `LeftBrushPaletteView` with drag repositioning, `SharedPreferences` position persistence (`left_palette_x` / `left_palette_y`), viewport clamping, and automatic leftward drawer flip when placed on the right half.
+- **Implemented:** after first time being saved manually the 15s autosave needs to be stored in same location so nothing gets lost.
+  - *Resolution:* Linked `AppSettings.getActiveProjectPath` on first manual save (Studio `Save copy` or Lagoon `File -> Save Session` / flick) and when opening a library project; `MainActivity` 15s autosave and pause saves now update that linked project file alongside `zoomart_session.json`, while **Start New** or deleting/trashing the project clears the link.
 
 ### Overall Dual-Device Verdict
 
 - [ ] **PASS** — Ready for `main` / Play Internal Track
-- [✔️] **PASS w/ Minor Notes** — Non-blocking polish logged above
+- [✔️] **PASS w/ Minor Notes** — Non-blocking polish logged above (all 3 Section 7 items + 1.6 fixed on `main`; ready for S Pen re-check on Tab S9 FE and full Note 8 checklist run)
 - [ ] **BLOCKED** — Critical regression found (do not ship)
 
-**Sign-Off:** `<name>` &nbsp;|&nbsp; **Date:** `YYYY-MM-DD`
+**Sign-Off:** `ImDaTmOm89` &nbsp;|&nbsp; **Date:** `2026-12-13`

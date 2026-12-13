@@ -17,7 +17,7 @@ Ouvrez le **Guide d'utilisation** depuis l'écran d'accueil pour lire ces instru
 - **Barre flottante supérieure (personnalisable) :** Comporte par défaut **Masquer/Afficher**, **Outils rapides**, **Annuler**, **Rétablir**, **Sélectionner**, **Calques**, **Supprimer** contextuel (en mode Sélection) et **Plus**. Sur téléphone compact ou écran scindé, la barre défile horizontalement sans couper les boutons.
 - **Pop-up Outils rapides & Favoris :** Touchez **Outils rapides** pour ouvrir la carte flottante : épinglez vos brosses préférées avec ☆/★, réordonnez-les par glisser-déposer (`≡`) ou via ↑/↓, réglez le nombre d'outils récents/fréquents (**4 à 8** avec −/+), et accédez d'un geste à **Modifier / Brush Studio** ou au bouton d'engrenage de personnalisation.
 - **Feuille de personnalisation des barres & HUD :** Accessible via **Paramètres → Personnaliser barres et HUD**, **Plus → Personnaliser**, l'engrenage Outils rapides ou un appui long. Configurez **Barre supérieure**, **Palette gauche**, **Lagon** et **Brush Puck** : placement (**HUD**, **Modale** ou **Masqué** avec garde anti-verrouillage), réorganisation par glisser ou ↑/↓, **Action au centre du Puck**, visibilité de la palette gauche et réinitialisation par onglet ou globale.
-- **Lagon radial et Brush Puck double anneau :** Six quartiers tactiles et gestuels (inversibles à droite dans les Paramètres pour les gauchers) ainsi qu'un sélecteur Couleur TSL intégré au Puck.
+- **Lagon radial, Palette gauche déplaçable et Brush Puck double anneau :** Six quartiers tactiles et gestuels (inversibles à droite dans les Paramètres pour les gauchers), une poignée supérieure sur la **Palette gauche** pour la déplacer partout dans la fenêtre, ainsi qu'un sélecteur Couleur TSL intégré au Puck.
 
 ## Navigation, stylet et limites de zoom profond
 
@@ -36,7 +36,7 @@ ZoomArt enregistre les traits dans des repères locaux imbriqués (`LevelTree` /
 
 ## Enregistrement, sauvegardes et export
 
-Les sessions s'appuient sur une journalisation CRC32 (`SessionJournal`) et des écritures atomiques. **Votre studio** gère les jalons nommés (**Enregistrer copie**), la corbeille, le nettoyage des médias inutilisés et l'export/import d'archives portables `.zoomart` en tâche de fond (**Exporter une archive portable**). **Plus → PNG** et **Plus → Vidéo** génèrent des rendus exacts sans guides ni traits en cours.
+Les sessions s'appuient sur une journalisation CRC32 (`SessionJournal`) et des écritures atomiques. Après une première sauvegarde manuelle (**Votre studio → Enregistrer copie** ou Lagon **Fichier → Enregistrer la session**) ou l'ouverture d'un dessin, l'enregistrement automatique toutes les 15 s met à jour ce même projet pour éviter toute perte ; **Nouveau** détache le projet précédent. **Votre studio** gère les jalons nommés (**Enregistrer copie**), la corbeille, le nettoyage des médias inutilisés et l'export/import d'archives portables `.zoomart` en tâche de fond (**Exporter une archive portable**). **Plus → PNG** et **Plus → Vidéo** génèrent des rendus exacts sans guides ni traits en cours.
 
 ## Paramètres, accessibilité et dépannage
 

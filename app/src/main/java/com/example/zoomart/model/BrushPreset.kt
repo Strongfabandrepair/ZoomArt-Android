@@ -381,7 +381,7 @@ object BrushLibraryCatalog {
             spec = BrushSpec(
                 baseWidthWorld = 4.5f, pressureResponse = 1.1f, minWidthRatio = 0.55f,
                 opacity = 0.78f, pressureOpacity = true, minOpacity = 0.16f,
-                hardness = 0.82f, spacingWorld = 1.1f, scatterWorld = 0.45f,
+                hardness = 0.82f, spacingWorld = 0.55f, scatterWorld = 0f,
                 grainTexture = GrainTexture.ROUGH_TOOTH, grainDepth = 0.52f, grainScale = 1.0f,
                 tiltToSize = 0.55f, tiltToOpacity = 0.25f,
             ),
@@ -510,7 +510,7 @@ object BrushLibraryCatalog {
             spec = BrushSpec(
                 baseWidthWorld = 24f, pressureResponse = 0.8f, minWidthRatio = 0.55f,
                 opacity = 0.36f, flow = 0.48f, hardness = 0.86f, roundness = 0.42f,
-                angleDeg = 28f, stampShape = StampShape.CHISEL, spacingWorld = 2.4f,
+                angleDeg = 28f, stampShape = StampShape.CHISEL, spacingWorld = 1.2f,
                 grainTexture = GrainTexture.MARKER_BLEED, grainDepth = 0.32f,
                 wetMix = 0.25f, glazeMode = true,
             ),
@@ -561,7 +561,7 @@ object BrushLibraryCatalog {
             spec = BrushSpec(
                 baseWidthWorld = 28f, pressureResponse = 1.3f, minWidthRatio = 0.35f,
                 opacity = 0.9f, flow = 0.82f, hardness = 0.76f, roundness = 0.55f,
-                followDirection = true, spacingWorld = 3.2f,
+                followDirection = true, spacingWorld = 1.8f,
                 grainTexture = GrainTexture.CANVAS, grainDepth = 0.58f,
                 wetMix = 0.62f, paintLoad = 0.85f, dilution = 0.25f,
                 hueJitter = 0.02f, brightnessJitter = 0.05f,

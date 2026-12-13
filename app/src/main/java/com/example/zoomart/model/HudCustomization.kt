@@ -451,6 +451,16 @@ data class HudConfig(
 }
 
 object HudResponsivePolicy {
+    fun maxVerticalDockStripHeightPx(
+        viewportHeightPx: Int,
+        density: Float,
+        toggleHeightPx: Int,
+    ): Int {
+        val marginReserve = (48f * density).roundToInt()
+        val available = (viewportHeightPx - toggleHeightPx - marginReserve).coerceAtLeast((96f * density).roundToInt())
+        return minOf(available, (viewportHeightPx * 0.72f).roundToInt().coerceAtLeast((96f * density).roundToInt()))
+    }
+
     fun maxDockStripWidthPx(
         viewportWidthPx: Int,
         density: Float,

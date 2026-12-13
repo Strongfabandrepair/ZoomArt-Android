@@ -17,7 +17,7 @@ Abre la **Guía de uso** desde la pantalla de título para leer estas instruccio
 - **Barra flotante superior (personalizable):** Incluye por defecto **Ocultar/Mostrar herramientas**, **Herramientas rápidas**, **Deshacer**, **Rehacer**, **Seleccionar**, **Capas**, **Eliminar** contextual (visible en modo Selección) y **Más**. En pantallas compactas o divididas se desplaza suavemente sin recortar botones.
 - **Panel de Herramientas rápidas y Favoritos:** Toca **Herramientas rápidas** en la barra superior para ver tus **Favoritos fijados** (fija con ☆/★, reordena arrastrando `≡` o con ↑/↓) y los **Recientes y frecuentes** ordenados por frecuencia y decaimiento temporal (**4 a 8** herramientas configurables con −/+), además de acceso directo a **Editar / Brush Studio** y al engranaje de personalización.
 - **Personalización completa del HUD:** Disponible desde **Ajustes → Personalizar barras y HUD**, **Más → Personalizar**, el icono de engranaje en Herramientas rápidas o pulsación larga en la barra/paleta. Personaliza **Barra superior**, **Paleta izquierda**, **Laguna** y **Brush Puck** (colocación en **HUD**, **Modal** u **Oculto** con protección antibloqueo, reordenación arrastrando o con ↑/↓, acción central del Puck y botón **Restablecer** por pestaña o global).
-- **Laguna radial de esquina y Brush Puck dual:** La Laguna ofrece 6 sectores táctiles y por gesto de lanzamiento rápido (reflejable a la derecha para zurdos en Ajustes); el Brush Puck dual permite ajustar tamaño, opacidad, tono/saturación/luminancia y reubicarse por toda la pantalla.
+- **Laguna radial de esquina, Paleta izquierda móvil y Brush Puck dual:** La Laguna ofrece 6 sectores táctiles y por gesto de lanzamiento rápido (reflejable a la derecha para zurdos en Ajustes); la **Paleta izquierda** puede arrastrarse desde su asa superior a cualquier lugar de la ventana (conservando su posición), y el Brush Puck dual permite ajustar tamaño, opacidad, tono/saturación/luminancia y reubicarse por toda la pantalla.
 
 ## Navegar, dibujar y límites de zoom profundo
 
@@ -36,7 +36,7 @@ Abre **Custom Brush Studio** para ajustar 4 pestañas (**Propiedades**, **Textur
 
 ## Guardar, reabrir, respaldar y exportar
 
-La sesión activa guarda incrementos seguros ante cierres (`SessionJournal`) y puntos de control atómicos. Desde **Tu estudio** puedes abrir, renombrar, duplicar, enviar a la papelera, exportar/importar archivos portables `.zoomart` en segundo plano o pulsar **Limpiar sin usar**. **Más → PNG** exporta vistas o el dibujo completo de forma síncrona exacta, y **Más → Vídeo** genera recorridos MP4 entre marcadores.
+La sesión activa guarda incrementos seguros ante cierres (`SessionJournal`) y puntos de control atómicos. Tras guardar manualmente por primera vez (con **Tu estudio → Guardar copia** o Laguna **Archivo → Guardar sesión**) o al abrir un dibujo desde **Tu estudio**, el autoguardado de 15 s sigue actualizando esa misma ubicación para no perder cambios; **Empezar nuevo** desvincula el proyecto anterior. Desde **Tu estudio** puedes abrir, renombrar, duplicar, enviar a la papelera, exportar/importar archivos portables `.zoomart` en segundo plano o pulsar **Limpiar sin usar**. **Más → PNG** exporta vistas o el dibujo completo de forma síncrona exacta, y **Más → Vídeo** genera recorridos MP4 entre marcadores.
 
 ## Ajustes, accesibilidad y resolución de problemas
 

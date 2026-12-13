@@ -8,7 +8,8 @@
 - [Workspace tools](WORKSPACE_TOOLS.md) — Top Pill + Quick Tools popover, 4-surface HUD customization, gallery/export previews, resumable `.zoomart` archive jobs, orphan cleanup, interactive drawing guides, predictive stroke, symmetry, flood fill, and stabilization.
 - [Brand guide](BRAND_GUIDE.md) — orbital identity, palette, WCAG AA contrast tokens, semantic HUD overlay tokens, original vector icons and adaptive launcher.
 - [Studio theme](STUDIO_THEME.md) — ambient animation and lifecycle behavior.
-- [Release hardening](RELEASE_HARDENING.md) — implementation status, `326` passing unit tests across `42` suites, lint/release verification, async zoom-tiling & deep-zoom safeguard architecture, and dual-device USB verification checklist.
+- [Release hardening](RELEASE_HARDENING.md) — implementation status, `332` passing unit tests across `43` suites, lint/signed release verification, async zoom-tiling & deep-zoom safeguard architecture, and dual-device USB verification results.
+- [Dual-Device S Pen QA Checklist](qa/s_pen_dual_device_checklist.md) — Tab S9 FE & Note 8 hardware verification checklist and benchmark comparison.
 - [Repository README](../README.md) — setup, signing/build, and architecture overview.
 - [Changelog](../CHANGELOG.md) — development snapshot history.
 
@@ -20,4 +21,4 @@ Local device screenshots, recordings and artwork backups are deliberately not pu
 
 ## Current evidence
 
-On branch `feat/hud-customization-and-async-zoom-tiling`, **`326` local unit & Robolectric tests across `42` suites**, `lintDebug`, `lintRelease`, `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`, and `bundleRelease` pass with zero failures and zero lint errors (plus `-PrequireReleaseSigning=true` fast-fail verification). The offline guide is packaged in 4 locales (`USER_GUIDE.md`, `USER_GUIDE_es.md`, `USER_GUIDE_fr.md`, `USER_GUIDE_ar.md`) and checked alongside full resource parity (`524` strings + `2` arrays per locale). Physical USB dual-device execution (`13` tests across `DeviceSmokeTest` and `DrawingFrameProfileTest` on Samsung Galaxy Tab S9 FE and Galaxy Note 8) was run by the maintainer on both USB devices after the tile-cache fix (cache engaged on all workloads); results and one open `10,000`-stroke p50 follow-up are recorded in [Release hardening](RELEASE_HARDENING.md).
+On `main`, **`332` local unit & Robolectric tests across `43` suites**, `lintDebug`, `lintRelease`, signed `assembleRelease`, and signed `bundleRelease` (`-PrequireReleaseSigning=true`) pass with zero failures and zero lint errors. The offline guide is packaged in 4 locales (`USER_GUIDE.md`, `USER_GUIDE_es.md`, `USER_GUIDE_fr.md`, `USER_GUIDE_ar.md`) and checked alongside full resource parity (`524` strings + `2` arrays per locale). Physical USB dual-device instrumentation (`13` tests across `DeviceSmokeTest` and `DrawingFrameProfileTest`) and signed release monkey verification on **Samsung Galaxy Tab S9 FE** and **Samsung Galaxy Note 8** are recorded in [Release hardening](RELEASE_HARDENING.md) and the [Dual-Device S Pen QA Checklist](qa/s_pen_dual_device_checklist.md).

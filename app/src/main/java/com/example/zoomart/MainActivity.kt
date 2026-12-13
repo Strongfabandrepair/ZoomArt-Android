@@ -127,6 +127,7 @@ class MainActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var exportRunning = false
     private var crashHandler: Thread.UncaughtExceptionHandler? = null
+    private lateinit var backdropSnapshotter: BackdropSnapshotter
 
     private val sessionFile: File
         get() = File(filesDir, "zoomart_session.json")
@@ -219,6 +220,7 @@ class MainActivity : AppCompatActivity() {
         WindowInsetsSupport.apply(content)
 
         val snapshotter = BackdropSnapshotter(canvasView)
+        backdropSnapshotter = snapshotter
 
         buildToolStrip(snapshotter)
         buildHybridStudioHud()
@@ -252,6 +254,7 @@ class MainActivity : AppCompatActivity() {
         // and the persisted user settings before loading the canvas state.
         val entryMode = intent.getStringExtra("zoomart.mode")
         if (entryMode == "new" && savedInstanceState == null) {
+            AppSettings.putActiveProjectPath(this, null)
             // Keep a recoverable copy before replacing the current project.
             com.example.zoomart.model.SessionWriter.awaitIdle()
             com.example.zoomart.model.SessionJournal.flush(500L)
@@ -287,14 +290,26 @@ class MainActivity : AppCompatActivity() {
                 com.example.zoomart.model.SessionWriter.awaitIdle()
                 com.example.zoomart.model.SessionJournal.flush(500L)
                 val library = com.example.zoomart.model.ProjectLibrary(filesDir)
-                val selected = library.read(com.example.zoomart.model.ProjectLibrary.Entry(File(projectPath), "Drawing"))
-                if (sessionFile.exists()) library.save("Before opening another drawing",
-                    DocumentCodec.fromJson(AtomicFile(sessionFile).openRead().bufferedReader().use { it.readText() }))
+                val selectedFile = File(projectPath)
+                val selected = library.read(com.example.zoomart.model.ProjectLibrary.Entry(selectedFile, "Drawing"))
+                val prevLinked = resolveActiveProjectFile()
+                if (prevLinked != null && sessionFile.exists()) {
+                    val prevSession = DocumentCodec.fromJson(AtomicFile(sessionFile).openRead().bufferedReader().use { it.readText() })
+                    com.example.zoomart.model.SessionWriter.write(prevLinked, prevSession, 0L, useJournal = false)
+                } else if (sessionFile.exists()) {
+                    library.save("Before opening another drawing",
+                        DocumentCodec.fromJson(AtomicFile(sessionFile).openRead().bufferedReader().use { it.readText() }))
+                }
                 if (crashFile.exists()) {
                     val backup = File(filesDir, "project_backups").apply { mkdirs() }
                     crashFile.copyTo(File(backup, "${System.currentTimeMillis()}_recovery.json"))
                 }
                 canvasView.viewModel.restore(selected)
+                if (library.isOwnedProjectFile(selectedFile)) {
+                    AppSettings.putActiveProjectPath(this, selectedFile.canonicalPath)
+                } else {
+                    AppSettings.putActiveProjectPath(this, null)
+                }
                 com.example.zoomart.model.SessionWriter.clearLatest(sessionFile)
                 com.example.zoomart.model.SessionJournal.clear(sessionFile)
                 if (saveSession(quiet = true)) AtomicFile(crashFile).delete()
@@ -313,12 +328,28 @@ class MainActivity : AppCompatActivity() {
 
     /** Builds the customizable pill dock + the six draggable panel shells. */
     private fun buildToolStrip(snapshotter: BackdropSnapshotter) {
+        createDockShell(snapshotter, replaceExisting = false)
+
+        // ----- the six panel shells: drag + persist + auto-hide unchanged -----
+        panelShell("BrushPanel", brushPanel, Gravity.BOTTOM or Gravity.START, light = true, snapshotter = snapshotter)
+        panelShell("ShapesPanel", shapesPanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
+        panelShell("BlendPanel", blendPanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
+        panelShell("LayersPanel", layersPanel, Gravity.END or Gravity.CENTER_VERTICAL, snapshotter = snapshotter)
+        panelShell("ImagePanel", imagePanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
+        panelShell("PinsPanel", pinsPanel, Gravity.TOP or Gravity.END, snapshotter = snapshotter)
+
+        rebuildToolStrip()
+        updateStripStates()
+    }
+
+    private fun createDockShell(snapshotter: BackdropSnapshotter, replaceExisting: Boolean) {
         val density = resources.displayMetrics.density
+        val fontScale = resources.configuration.fontScale
         val vertical = AppSettings.getDockOrientation(this) == 1
         toolStripVertical = vertical
         toolStripRow = LinearLayout(this).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         }
 
         val preferences = getSharedPreferences("workspace_ui", MODE_PRIVATE)
@@ -328,10 +359,40 @@ class MainActivity : AppCompatActivity() {
         val toggle = android.widget.Button(this).apply {
             isAllCaps = false
             minHeight = (48 * density).toInt()
+            minimumHeight = (48 * density).toInt()
+            gravity = Gravity.CENTER
+            background = StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 10f)
+            setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+            textSize = if (vertical) 10.5f else 12f
+            if (vertical) {
+                val colW = HudResponsivePolicy.computeChipWidthPx(density, fontScale) + (8 * density).toInt()
+                isSingleLine = false
+                maxLines = 2
+                maxWidth = colW
+                minWidth = (48 * density).toInt()
+                minimumWidth = (48 * density).toInt()
+                val hPad = (6 * density).toInt()
+                setPadding(hPad, hPad, hPad, hPad)
+            } else {
+                val hPad = (10 * density).toInt()
+                setPadding(hPad, (4 * density).toInt(), hPad, (4 * density).toInt())
+            }
             fun update() {
                 setText(if (collapsed) R.string.show_tools else R.string.hide_tools)
                 contentDescription = text
                 toolsContainer?.visibility = if (collapsed) View.GONE else View.VISIBLE
+                val tlp = layoutParams as? LinearLayout.LayoutParams
+                if (tlp != null) {
+                    val gap = if (!collapsed) (4 * density).toInt() else 0
+                    if (vertical) {
+                        tlp.bottomMargin = gap
+                        tlp.rightMargin = 0
+                    } else {
+                        tlp.rightMargin = gap
+                        tlp.bottomMargin = 0
+                    }
+                    layoutParams = tlp
+                }
             }
             update()
             setOnClickListener {
@@ -339,6 +400,10 @@ class MainActivity : AppCompatActivity() {
                 preferences.edit().putBoolean("dock_collapsed", collapsed).apply()
                 update()
                 Springs.pulse(this)
+                if (::dockPanel.isInitialized) {
+                    dockPanel.requestLayout()
+                    dockPanel.post { dockPanel.reclampToParent() }
+                }
             }
             setOnLongClickListener {
                 openHudCustomize(HudSurface.TOP_PILL)
@@ -347,13 +412,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         val container = if (vertical) {
-            android.widget.ScrollView(this).apply {
+            object : android.widget.ScrollView(this) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val parentH = (this@MainActivity.overlay.height.takeIf { it > 0 }
+                        ?: resources.displayMetrics.heightPixels)
+                    val toggleH = toggle.measuredHeight.takeIf { it > 0 } ?: (48 * density).toInt()
+                    val maxH = HudResponsivePolicy.maxVerticalDockStripHeightPx(parentH, density, toggleH)
+                    val cappedSpec = when (MeasureSpec.getMode(heightMeasureSpec)) {
+                        MeasureSpec.AT_MOST ->
+                            MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(heightMeasureSpec), maxH), MeasureSpec.AT_MOST)
+                        MeasureSpec.UNSPECIFIED ->
+                            MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST)
+                        else -> heightMeasureSpec
+                    }
+                    super.onMeasure(widthMeasureSpec, cappedSpec)
+                }
+            }.apply {
                 isVerticalFadingEdgeEnabled = true
-                addView(toolStripRow)
-                layoutParams = FrameLayout.LayoutParams(
+                isVerticalScrollBarEnabled = false
+                addView(toolStripRow, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
-                    (resources.displayMetrics.heightPixels * 0.72f).toInt(),
-                )
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ))
             }
         } else {
             object : android.widget.HorizontalScrollView(this) {
@@ -387,31 +467,30 @@ class MainActivity : AppCompatActivity() {
             kind = FloatingPanel.Kind.DOCK,
         )
         dockPanel = dock
+        if (vertical) {
+            val hPad = (6 * density).toInt()
+            dock.content.setPadding(hPad, (4 * density).toInt(), hPad, (6 * density).toInt())
+        }
         val dockContent = LinearLayout(this).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         }
-        dockContent.addView(toggle, LinearLayout.LayoutParams(-2, -2))
-        dockContent.addView(
-            container,
-            LinearLayout.LayoutParams(-2, if (vertical) (resources.displayMetrics.heightPixels * 0.62f).toInt() else -2),
-        )
+        val toggleLp = LinearLayout.LayoutParams(
+            if (vertical) HudResponsivePolicy.computeChipWidthPx(density, fontScale) + (8 * density).toInt() else -2,
+            -2,
+        ).apply {
+            val gap = if (!collapsed) (4 * density).toInt() else 0
+            if (vertical) bottomMargin = gap else rightMargin = gap
+        }
+        dockContent.addView(toggle, toggleLp)
+        dockContent.addView(container, LinearLayout.LayoutParams(-2, -2))
         dock.setContent(dockContent)
-        overlay.setDock(
-            dock,
-            if (vertical) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-        )
-
-        // ----- the six panel shells: drag + persist + auto-hide unchanged -----
-        panelShell("BrushPanel", brushPanel, Gravity.BOTTOM or Gravity.START, light = true, snapshotter = snapshotter)
-        panelShell("ShapesPanel", shapesPanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
-        panelShell("BlendPanel", blendPanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
-        panelShell("LayersPanel", layersPanel, Gravity.END or Gravity.CENTER_VERTICAL, snapshotter = snapshotter)
-        panelShell("ImagePanel", imagePanel, Gravity.BOTTOM or Gravity.START, snapshotter = snapshotter)
-        panelShell("PinsPanel", pinsPanel, Gravity.TOP or Gravity.END, snapshotter = snapshotter)
-
-        rebuildToolStrip()
-        updateStripStates()
+        val dockGravity = if (vertical) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        if (replaceExisting) {
+            overlay.replaceDock(dock, dockGravity)
+        } else {
+            overlay.setDock(dock, dockGravity)
+        }
     }
 
     private fun rebuildToolStrip() {
@@ -997,7 +1076,7 @@ class MainActivity : AppCompatActivity() {
         when (wedge) {
             LagoonMenuView.Wedge.FILE_CANVAS -> {
                 if (flick) {
-                    saveSession(quiet = false)
+                    manualSaveProject(promptIfNew = false)
                 } else {
                     androidx.appcompat.app.AlertDialog.Builder(this)
                         .setTitle(R.string.lagoon_file_title)
@@ -1012,7 +1091,7 @@ class MainActivity : AppCompatActivity() {
                         )) { _, which ->
                             when (which) {
                                 0 -> confirmClearLayer()
-                                1 -> saveSession(quiet = false)
+                                1 -> manualSaveProject(promptIfNew = true)
                                 2 -> previewPng(entireDrawing = false)
                                 3 -> previewPng(entireDrawing = true)
                                 4 -> exportVideo()
@@ -1497,7 +1576,11 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(
                 HudResponsivePolicy.computeChipWidthPx(density, fontScale),
                 HudResponsivePolicy.computeChipHeightPx(density, fontScale),
-            ),
+            ).apply {
+                if (toolStripVertical && row.childCount > 0) {
+                    topMargin = (2 * density).toInt()
+                }
+            },
         )
         stripChips[desc] = icon
         stripDots[desc] = dot
@@ -1941,6 +2024,65 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun resolveActiveProjectFile(): File? {
+        val path = AppSettings.getActiveProjectPath(this) ?: return null
+        val file = File(path)
+        return if (com.example.zoomart.model.ProjectLibrary(filesDir).isOwnedProjectFile(file)) {
+            file
+        } else {
+            AppSettings.putActiveProjectPath(this, null)
+            null
+        }
+    }
+
+    internal fun saveCurrentProjectForTest(name: String): File {
+        val snapshot = com.example.zoomart.model.SessionWriter.capture(
+            canvasView.viewModel.document,
+            canvasView.viewModel.camera,
+        )
+        val entry = com.example.zoomart.model.ProjectLibrary(filesDir).save(name, snapshot)
+        AppSettings.putActiveProjectPath(this, entry.file.absolutePath)
+        saveSession(quiet = true)
+        return entry.file
+    }
+
+    private fun manualSaveProject(promptIfNew: Boolean) {
+        if (resolveActiveProjectFile() != null) {
+            saveSession(quiet = false)
+            return
+        }
+        if (!promptIfNew) {
+            try {
+                saveCurrentProjectForTest(getString(R.string.untitled_project))
+                toast(getString(R.string.session_saved_toast))
+            } catch (t: Throwable) {
+                Log.e(TAG, "Project save failed", t)
+                toast(getString(R.string.save_failed_msg_toast, t.message ?: ""))
+            }
+            return
+        }
+        val input = android.widget.EditText(this).apply {
+            setText(getString(R.string.untitled_project))
+            isSingleLine = true
+            selectAll()
+            filters = arrayOf(android.text.InputFilter.LengthFilter(80))
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.project_name)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.save_checkpoint) { _, _ ->
+                try {
+                    saveCurrentProjectForTest(input.text.toString())
+                    toast(getString(R.string.session_saved_toast))
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Project save failed", t)
+                    toast(getString(R.string.save_failed_msg_toast, t.message ?: ""))
+                }
+            }
+            .show()
+    }
+
     private fun queueSessionSave() {
         if (!::canvasView.isInitialized) return
         val checkpointSeq = com.example.zoomart.model.SessionJournal.currentSeq(sessionFile)
@@ -1952,6 +2094,16 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post { if (!isDestroyed) toast(getString(R.string.background_save_failed_toast)) }
             }
         }
+        resolveActiveProjectFile()?.let { linkedProject ->
+            com.example.zoomart.model.SessionWriter.enqueue(
+                linkedProject,
+                snapshot,
+                checkpointSeq = 0L,
+                useJournal = false,
+            ) { error ->
+                if (error != null) Log.e(TAG, "Linked project autosave failed", error)
+            }
+        }
     }
 
     private fun saveSession(quiet: Boolean): Boolean {
@@ -1960,6 +2112,14 @@ class MainActivity : AppCompatActivity() {
             val snapshot = com.example.zoomart.model.SessionWriter.capture(
                 canvasView.viewModel.document, canvasView.viewModel.camera)
             com.example.zoomart.model.SessionWriter.write(sessionFile, snapshot, seq)
+            resolveActiveProjectFile()?.let { linkedProject ->
+                com.example.zoomart.model.SessionWriter.write(
+                    linkedProject,
+                    snapshot,
+                    checkpointSeq = 0L,
+                    useJournal = false,
+                )
+            }
             // v0.7.0: record that a session exists so the title page can offer Resume.
             AppSettings.noteSessionSaved(this)
             if (!quiet) toast(getString(R.string.session_saved_toast))
@@ -2016,6 +2176,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val wantVertical = AppSettings.getDockOrientation(this) == 1
+        if (wantVertical != toolStripVertical && ::backdropSnapshotter.isInitialized && ::overlay.isInitialized) {
+            getSharedPreferences("zoomart_panels", MODE_PRIVATE).edit()
+                .remove("Dock.x")
+                .remove("Dock.y")
+                .apply()
+            createDockShell(backdropSnapshotter, replaceExisting = true)
+            rebuildToolStrip()
+            updateStripStates()
+        }
         val latestHud = HudPreferencesStore.load(this)
         if (latestHud != hudConfig) {
             applyHudConfig(latestHud, persist = false)

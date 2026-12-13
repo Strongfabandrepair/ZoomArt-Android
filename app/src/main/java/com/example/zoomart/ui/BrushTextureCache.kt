@@ -145,6 +145,13 @@ object BrushTextureCache {
         }
     }
 
+    /** Returns a cached REPEAT BitmapShader tinted white with [depth] and [contrast] for stroke-level DST_IN masking. */
+    fun createAlphaGrainShader(
+        texture: GrainTexture,
+        depth: Float,
+        contrast: Float,
+    ): BitmapShader? = createTintedGrainShader(texture, Color.WHITE, depth, contrast)
+
     /** Returns a cached REPEAT BitmapShader tinted to [color] with [depth] and [contrast]. */
     fun createTintedGrainShader(
         texture: GrainTexture,
@@ -263,7 +270,8 @@ object BrushTextureCache {
                     GrainTexture.CANVAS -> {
                         val warp = 0.5f + 0.5f * sin(u * 2f * PI * 16f).toFloat()
                         val weft = 0.5f + 0.5f * cos(v * 2f * PI * 16f).toFloat()
-                        val weave = if (((x / 4) + (y / 4)) % 2 == 0) warp * 0.7f + weft * 0.3f else weft * 0.7f + warp * 0.3f
+                        val cross = 0.5f + 0.5f * sin(u * 2f * PI * 8f).toFloat() * cos(v * 2f * PI * 8f).toFloat()
+                        val weave = warp * 0.42f + weft * 0.42f + cross * 0.16f
                         (weave * 0.72f + n * 0.28f).coerceIn(0f, 1f)
                     }
                     GrainTexture.COLD_PRESS_WATERCOLOR -> {

@@ -387,11 +387,18 @@ class MainActivity : AppCompatActivity() {
     private fun createDockShell(snapshotter: BackdropSnapshotter, replaceExisting: Boolean) {
         val density = resources.displayMetrics.density
         val fontScale = resources.configuration.fontScale
+        val compact = com.example.zoomart.model.HudResponsivePolicy.isCompactFormFactor(
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels,
+            density,
+        )
         val vertical = AppSettings.getDockOrientation(this) == 1
         toolStripVertical = vertical
         toolStripRow = LinearLayout(this).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
 
         val preferences = getSharedPreferences("workspace_ui", MODE_PRIVATE)
@@ -403,8 +410,9 @@ class MainActivity : AppCompatActivity() {
             minHeight = (48 * density).toInt()
             minimumHeight = (48 * density).toInt()
             gravity = Gravity.CENTER
-            background = StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 10f)
+            background = StudioOverlayTokens.sculptedPillBackground(density, ornate = !compact, cornerDp = 11f)
             setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+            Springs.attachPressFeedback(this)
             textSize = if (vertical) 10.5f else 12f
             if (vertical) {
                 val colW = HudResponsivePolicy.computeChipWidthPx(density, fontScale) + (8 * density).toInt()
@@ -525,6 +533,8 @@ class MainActivity : AppCompatActivity() {
         val dockContent = LinearLayout(this).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         val toggleLp = LinearLayout.LayoutParams(
             if (vertical) HudResponsivePolicy.computeChipWidthPx(density, fontScale) + (8 * density).toInt() else -2,
@@ -939,11 +949,11 @@ class MainActivity : AppCompatActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
             gravity = Gravity.CENTER
-            val hPad = (10 * d).toInt()
-            val vPad = (5 * d).toInt()
+            val hPad = (12 * d).toInt()
+            val vPad = (6 * d).toInt()
             setPadding(hPad, vPad, hPad, vPad)
-            elevation = 8f * d
-            background = StudioOverlayTokens.chipBackground(d, active = false, cornerDp = 12f)
+            GlassStyle.applySpatialElevation(this, GlassStyle.Z_DOCKED_HUD, cornerRadiusDp = 12f)
+            background = StudioOverlayTokens.sculptedPillBackground(d, ornate = false, cornerDp = 12f)
             setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
@@ -1655,6 +1665,11 @@ class MainActivity : AppCompatActivity() {
     ): ImageButton {
         val density = resources.displayMetrics.density
         val fontScale = resources.configuration.fontScale
+        val compact = HudResponsivePolicy.isCompactFormFactor(
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels,
+            density,
+        )
         val chip = FrameLayout(this)
         val labelHeight = (16 * density * fontScale.coerceIn(0.85f, 2.2f)).toInt()
         val label = displayLabel
@@ -1684,20 +1699,28 @@ class MainActivity : AppCompatActivity() {
         }
         chip.addView(icon, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val labelTv = TextView(this).apply {
-            text = when (desc) {
-                getString(R.string.project_library) -> getString(R.string.studio_short)
-                getString(R.string.more_tools) -> getString(R.string.more_short)
-                else -> label
-            }
+        val shownLabel = when (desc) {
+            getString(R.string.project_library) -> getString(R.string.studio_short)
+            getString(R.string.more_tools) -> getString(R.string.more_short)
+            else -> label
+        }
+        val labelTv = androidx.appcompat.widget.AppCompatTextView(this).apply {
+            text = shownLabel
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            textSize = 9f
+            ellipsize = if (compact) android.text.TextUtils.TruncateAt.END else null
+            textSize = 9.5f
             setTextColor(GlassStyle.TEXT_PRIMARY)
             gravity = Gravity.CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         chip.addView(labelTv, FrameLayout.LayoutParams(-1, labelHeight, Gravity.BOTTOM))
+        val valBaseW = HudResponsivePolicy.computeChipWidthPx(density, fontScale)
+        val chipW = if (!toolStripVertical && !compact) {
+            val measuredTextW = kotlin.math.ceil(labelTv.paint.measureText(shownLabel) + 12f * density).toInt()
+            maxOf(valBaseW, measuredTextW)
+        } else {
+            valBaseW
+        }
         val dot = View(this).apply {
             background = GradientDrawable().apply {
                 setColor(GlassStyle.ACCENT)
@@ -1713,7 +1736,7 @@ class MainActivity : AppCompatActivity() {
         row.addView(
             chip,
             LinearLayout.LayoutParams(
-                HudResponsivePolicy.computeChipWidthPx(density, fontScale),
+                chipW,
                 HudResponsivePolicy.computeChipHeightPx(density, fontScale),
             ).apply {
                 if (toolStripVertical && row.childCount > 0) {
@@ -1762,10 +1785,13 @@ class MainActivity : AppCompatActivity() {
                 icon.setColorFilter(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
                 icon.alpha = if (icon.isEnabled) 1f else 0.35f
                 stripLabels[desc]?.setTextColor(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
-                stripChipContainers[desc]?.background = if (on) {
-                    StudioOverlayTokens.chipBackground(density, active = true, cornerDp = 10f)
-                } else {
-                    null
+                stripChipContainers[desc]?.let { container ->
+                    container.background = if (on) {
+                        StudioOverlayTokens.chipBackground(density, active = true, cornerDp = 10f)
+                    } else {
+                        null
+                    }
+                    Springs.setRestTranslationZ(container, if (on) 2f * density else 0f)
                 }
                 stripDots[desc]?.visibility = if (on) View.VISIBLE else View.INVISIBLE
             }
@@ -1779,7 +1805,11 @@ class MainActivity : AppCompatActivity() {
             val accented = effective != ZoomableCanvasView.Tool.DRAW || vm.predictiveStrokeLevel > 0
             activeModeBadge.text = modeText
             activeModeBadge.contentDescription = getString(R.string.active_mode_a11y, modeText)
-            activeModeBadge.background = StudioOverlayTokens.chipBackground(density, active = accented, cornerDp = 12f)
+            activeModeBadge.background = if (accented || effective == ZoomableCanvasView.Tool.DRAW) {
+                StudioOverlayTokens.chipBackground(density, active = accented, cornerDp = 12f)
+            } else {
+                StudioOverlayTokens.sculptedPillBackground(density, ornate = false, cornerDp = 12f)
+            }
             activeModeBadge.setTextColor(
                 if (effective != ZoomableCanvasView.Tool.DRAW) StudioOverlayTokens.ACCENT_AMBER
                 else StudioOverlayTokens.TEXT_PRIMARY

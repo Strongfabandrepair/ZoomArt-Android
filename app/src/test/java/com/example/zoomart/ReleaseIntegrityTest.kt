@@ -119,6 +119,7 @@ class ReleaseIntegrityTest {
             R.drawable.ic_studio_mark, R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_monochrome,
             R.drawable.launcher_background, R.drawable.studio_menu_background,
             R.drawable.zoomart_icon_512, R.drawable.zoomart_icon_180,
+            R.drawable.zoomart_hero_nebula, R.drawable.zoomart_wordmark,
             R.drawable.studio_impasto_backdrop, R.drawable.hud_puck_medallion_bezel,
             R.drawable.hud_lagoon_astrolabe_trim,
         )

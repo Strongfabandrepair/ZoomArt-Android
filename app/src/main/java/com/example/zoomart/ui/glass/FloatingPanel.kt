@@ -118,13 +118,12 @@ class FloatingPanel(
             resources.displayMetrics.widthPixels,
             resources.displayMetrics.heightPixels,
         )
-        elevation = GlassStyle.ELEVATION_DP * density
-        clipToOutline = true
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, width, height, cornerPx)
-            }
-        }
+        GlassStyle.applySpatialElevation(
+            this,
+            if (kind == Kind.DOCK) GlassStyle.Z_DOCKED_HUD else GlassStyle.Z_FLOATING_PANEL,
+            cornerRadiusDp = GlassStyle.CORNER_DP,
+            clipToOutline = true,
+        )
 
         addView(backdrop, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))

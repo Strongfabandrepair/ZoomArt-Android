@@ -2,10 +2,22 @@
 
 Full-screen navigation pages (`TitleActivity`, `ProjectLibraryActivity`, `SettingsActivity`) render `StudioBackdrop(impasto = true)`: the matte-obsidian impasto gold/copper/peacock-teal paint backdrop (`studio_impasto_backdrop.webp` drawn via aspect-preserving `CENTER_CROP` matrix scaling) layered with subtle animated gold/cyan/copper stardust particles. Canvas HUD chrome uses deep teal-slate enamel (`#0E2D33` / `#16424A`) framed in burnished brass (`#D9A441` / `#F3CF7A`) via `AtelierChromeDrawable`, while pale reading surfaces (`Brush Atelier`) use warm parchment (`#F5EFE4`) so ink previews and controls remain crisp.
 
+## 3-Plane Title Parallax & Cross-API Frosted Glass
+
+- **3 Spatial Planes (`TitleActivity`, `StudioBackdrop.loadImpastoBitmap`, `AtelierBlur`):**
+  - **Plane 1 (Far, `Z=0dp`):** Matte-obsidian impasto backdrop (`studio_impasto_backdrop.webp`) rendered via `CENTER_CROP` with subtle Reduce-Motion-aware scroll parallax separation.
+  - **Plane 2 (Mid, `Z=10dp`):** `FrostedCardLayout` crops and downscales (`1/4` resolution) the exact screen-aligned impasto region once per layout change via `AtelierBlur.buildFrostedCardBackdrop(...)` (pure-Kotlin API 26–36 StackBlur), clips it under a warm smoked-charcoal tint (`#AB141210`) + radial amber center glow, and finishes the rim with a 315° gold specular catchlight and AGSL Fresnel sheen on API 33+ (never blurring child controls or recomputing per frame).
+  - **Plane 3 (Near, `Z=14dp`):** Floating infinity-pencil emblem + swirling gold/cyan stardust nebula (`zoomart_hero_nebula.webp`), sculpted brushed-gold `ZoomArt` wordmark (`AtelierWordmarkView` rendering `zoomart_wordmark.webp` with `SRC_ATOP` AGSL metallic sheen on API 33+), lighter warm-ivory `#D6CBB8` tagline, and sleek `9dp` rounded frosted teal-glass action buttons.
+
+## API-Tiered GPU Shaders & Fallback (`AtelierShaders`)
+
+- **Android 13+ (API 33+):** `AtelierShaders` creates cached AGSL `RuntimeShader` passes (`createBrassSheenShader`, `createFrostedGlassRimShader`) with strict premultiplied alpha (`half4(rgb * a, a)`) and linear-space gamma (`2.2` <-> `1/2.2`) lighting across brass rims, wordmark highlights, and frosted glass edges. `OverlayLayer` sets `AtelierShaders.strokeActive = true` while a canvas stroke is active so dynamic uniform updates freeze immediately during drawing.
+- **Android 9–12 (API 28–32):** `AtelierShaders` returns `null` cleanly; chrome falls back seamlessly to multi-stop 315° `LinearGradient` brass bevels (`AtelierChromeDrawable`), `ViewOutlineProvider` shadows, and cached `AtelierBlur` StackBlur bitmaps without frame drops or shader errors.
+
 ## Motion and interaction
 
 - **Tactile Physics (`Springs.kt`):** Uses AndroidX `SpringAnimation` / `DynamicAnimation` with transient `View.LAYER_TYPE_HARDWARE` applied strictly while a spring is active (released back to `LAYER_TYPE_NONE` on settle/detach) for zero idle memory overhead:
-  - Button/pill press feedback: `0.94f` scale down on `ACTION_DOWN` + `CLOCK_TICK` haptic, crisp `0.68f` damping spring rebound on release.
+  - Button/pill press feedback & Z-axis lift: physical `0.95f` scale down + `-2dp` `translationZ` drop (`PRESS_SCALE`, `PRESS_Z_DROP_DP`) on `ACTION_DOWN` + `CLOCK_TICK` haptic, crisp `0.68f` damping spring rebound to `restZ` (`setRestTranslationZ`, `springTranslationZ`) on release, and `+2dp` elevated `translationZ` on active tools.
   - Anchor-vector popovers & panels (`showPopFromAnchor`): spring scale/alpha/translation from the triggering toolbar button (`FloatingPanel.show(anchor)`), fully interruptible when switching tools rapidly.
   - Tool icon nudges (`nudgeIcon`: `TILT`, `SPIN_CCW`, `SPIN_CW`, `PULSE`), tint crossfade (`crossfadeTint`, `170ms`), dock collapse springs, staggered card/menu entrances (`staggeredEntrance`, `35ms` step), and zoom-level crossing highlight pulses (`ZoomableCanvasView`).
 - **Backdrop Scheduling & Zero Canvas Cost:**

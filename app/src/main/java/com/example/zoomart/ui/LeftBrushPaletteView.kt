@@ -91,8 +91,13 @@ class LeftBrushPaletteView(
     var colorlessBlenderActive: Boolean = false
         set(value) {
             field = value
-            blenderChip.background = StudioOverlayTokens.chipBackground(d, value, cornerDp = 8f)
+            blenderChip.background = if (value) {
+                StudioOverlayTokens.chipBackground(d, true, cornerDp = 10f)
+            } else {
+                StudioOverlayTokens.recessedWellBackground(d, cornerDp = 10f)
+            }
             blenderChip.setTextColor(if (value) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_SECONDARY)
+            Springs.setRestTranslationZ(blenderChip, if (value) 2f * d else 0f)
         }
 
     var activeToolIsBrushMode: Boolean = true
@@ -107,10 +112,13 @@ class LeftBrushPaletteView(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         clipChildren = false
+        clipToPadding = false
 
         // ----- Left vertical strip inside ScrollView so split-screen / short heights remain reachable -----
         stripScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
+            clipChildren = false
+            clipToPadding = false
         }
         strip = object : LinearLayout(context) {
             override fun onHoverEvent(event: MotionEvent): Boolean = visibility == VISIBLE
@@ -118,10 +126,12 @@ class LeftBrushPaletteView(
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
+            clipChildren = false
+            clipToPadding = false
             background = StudioOverlayTokens.verticalStripBackground(d)
-            elevation = 8f * d
+            GlassStyle.applySpatialElevation(this, GlassStyle.Z_DOCKED_HUD, cornerRadiusDp = 16f)
             val p = (6 * d).toInt()
-            setPadding(p, (6 * d).toInt(), p, (8 * d).toInt())
+            setPadding(p, (8 * d).toInt(), p, (8 * d).toInt())
         }
 
         dragHandle = createDragHandle()
@@ -218,7 +228,7 @@ class LeftBrushPaletteView(
         swatchFrame.addView(colorDot, FrameLayout.LayoutParams((28 * d).toInt(), (28 * d).toInt(), Gravity.CENTER))
         strip.addView(swatchFrame, LayoutParams((48 * d).toInt(), (48 * d).toInt()))
 
-        // Colorless / Transparent Blender Toggle (48dp target)
+        // Colorless / Transparent Blender Toggle (48dp target, recessed enamel well)
         blenderChip = TextView(context).apply {
             text = "∅"
             textSize = 14f
@@ -226,7 +236,7 @@ class LeftBrushPaletteView(
             minimumWidth = (48 * d).toInt()
             minimumHeight = (48 * d).toInt()
             contentDescription = context.getString(R.string.colorless_blender_toggle)
-            background = StudioOverlayTokens.chipBackground(d, false, cornerDp = 8f)
+            background = StudioOverlayTokens.recessedWellBackground(d, cornerDp = 10f)
             setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
             Springs.attachPressFeedback(this)
             setOnClickListener {
@@ -253,7 +263,7 @@ class LeftBrushPaletteView(
             orientation = VERTICAL
             isClickable = true
             background = StudioOverlayTokens.studioModalBackground(d)
-            elevation = 10f * d
+            GlassStyle.applySpatialElevation(this, GlassStyle.Z_FLOATING_PANEL, cornerRadiusDp = 18f)
             val p = (10 * d).toInt()
             setPadding(p, p, p, p)
             visibility = GONE
@@ -772,7 +782,12 @@ class LeftBrushPaletteView(
         val currentCat = BrushLibraryCatalog.byId(activePresetId, customPresets)?.category ?: activeCategory
         for ((cat, slot) in slotViews) {
             val active = (drawerOpen && cat == activeCategory) || (!drawerOpen && activeToolIsBrushMode && cat == currentCat)
-            slot.background = StudioOverlayTokens.chipBackground(d, active, cornerDp = 10f)
+            slot.background = if (active) {
+                StudioOverlayTokens.chipBackground(d, true, cornerDp = 10f)
+            } else {
+                StudioOverlayTokens.recessedWellBackground(d, cornerDp = 10f)
+            }
+            Springs.setRestTranslationZ(slot, if (active) 2f * d else 0f)
             val glyphTv = slot.getChildAt(0) as? TextView
             val labelTv = slot.getChildAt(1) as? TextView
             glyphTv?.setTextColor(if (active) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY)

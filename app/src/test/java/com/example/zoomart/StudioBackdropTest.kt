@@ -70,4 +70,44 @@ class StudioBackdropTest {
             controller.pause().stop().destroy()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    fun atelierBlurPreBlursAndCachesImpastoCardBackdropWithoutSelfBlurringChildren() {
+        com.example.zoomart.ui.glass.AtelierBlur.clearCacheForTest()
+        val src = android.graphics.Bitmap.createBitmap(240, 420, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(src)
+        val p = android.graphics.Paint()
+        p.color = 0xFF0D0C0B.toInt()
+        c.drawRect(0f, 0f, 240f, 420f, p)
+        p.color = 0xFFF3CF7A.toInt()
+        c.drawRect(60f, 100f, 180f, 220f, p)
+
+        val b1 = com.example.zoomart.ui.glass.AtelierBlur.buildFrostedCardBackdrop(
+            source = src, cardLeft = 80, cardTop = 160, cardW = 400, cardH = 720, rootW = 720, rootH = 1280, blurRadius = 18,
+        )
+        assertNotNull(b1)
+        val b2 = com.example.zoomart.ui.glass.AtelierBlur.buildFrostedCardBackdrop(
+            source = src, cardLeft = 80, cardTop = 160, cardW = 400, cardH = 720, rootW = 720, rootH = 1280, blurRadius = 18,
+        )
+        assertSame("Cached frosted backdrop bitmap must be reused when layout bounds are unchanged", b1, b2)
+
+        val controller = Robolectric.buildActivity(TitleActivity::class.java).setup()
+        try {
+            val title = controller.get()
+            val decor = title.window.decorView
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, 720, 1280)
+            val frame = android.graphics.Bitmap.createBitmap(720, 1280, android.graphics.Bitmap.Config.ARGB_8888)
+            decor.draw(android.graphics.Canvas(frame))
+            assertTrue("Title frosted card must produce blurred backdrop bitmap", title.frostedCard.hasFrostedBitmapForTest)
+            frame.recycle()
+        } finally {
+            controller.pause().stop().destroy()
+            src.recycle()
+        }
+    }
 }

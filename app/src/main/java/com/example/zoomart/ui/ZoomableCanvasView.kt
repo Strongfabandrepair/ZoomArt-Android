@@ -210,30 +210,38 @@ class ZoomableCanvasView @JvmOverloads constructor(
         textSize = 13.5f * resources.displayMetrics.density
     }
 
-    /** Deep teal enamel HUD capsule fill. */
-    private val hudChipPaint = Paint().apply {
-        isAntiAlias = true
-        color = 0xEE0E2D33.toInt()
+    private val hudShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0x55050D10
     }
-    private val hudBorderPaint = Paint().apply {
-        isAntiAlias = true
+    private val hudChipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xF20B2126.toInt()
+    }
+    private val hudBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = (1.5f * resources.displayMetrics.density).coerceAtLeast(1.2f)
+        strokeWidth = (2.2f * resources.displayMetrics.density).coerceAtLeast(1.6f)
         color = 0xFFD9A441.toInt()
     }
-    private val hudInnerBorderPaint = Paint().apply {
-        isAntiAlias = true
+    private val hudInnerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 0.8f * resources.displayMetrics.density
-        color = 0x661CA7B8
+        strokeWidth = 1.0f * resources.displayMetrics.density
+        color = 0x6E5C3A16
+    }
+    private val hudSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.9f * resources.displayMetrics.density
+        color = 0x6EFCE4A6
     }
     private val hudDiamondPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFFF3CF7A.toInt()
+        color = 0xFFFCE4A6.toInt()
     }
     private val hudDiamondPath = Path()
     private val hudChipRect = RectF()
+    private val hudShadowRect = RectF()
     private val hudInnerRect = RectF()
+    private var hudBevelShaderW = -1f
+    private var hudBevelShaderH = -1f
     private var lastZoomPulseDepth = -1
     private var zoomPulseUntilMs = 0L
 
@@ -1665,8 +1673,8 @@ class ZoomableCanvasView @JvmOverloads constructor(
         val pulseT = if (pulsing) ((zoomPulseUntilMs - now) / 320f).coerceIn(0f, 1f) else 0f
 
         val d = resources.displayMetrics.density
-        val padH = 14f * d
-        val padV = 6f * d
+        val padH = 16f * d
+        val padV = 6.5f * d
         val split = text.lastIndexOf(' ')
         val label = text.substring(0, split + 1)
         val number = text.substring(split + 1)
@@ -1674,23 +1682,48 @@ class ZoomableCanvasView @JvmOverloads constructor(
         val numberW = readoutAccentPaint.measureText(number)
         val chipW = labelW + numberW + padH * 2f
         val chipH = readoutPaint.textSize + padV * 2f
-        val margin = 12f * d
+        val margin = 14f * d
         val left = (width - chipW - margin).coerceAtLeast(margin)
         val top = (height - chipH - margin).coerceAtLeast(margin)
         hudChipRect.set(left, top, left + chipW, top + chipH)
         val radius = chipH * 0.48f
+
+        // Grounded ambient + contact shadow underneath elevated brass capsule
+        hudShadowRect.set(left - 1f * d, top + 2f * d, left + chipW + 1.5f * d, top + chipH + 4.5f * d)
+        canvas.drawRoundRect(hudShadowRect, radius, radius, hudShadowPaint)
+
+        // Recessed slate-teal glass center
         canvas.drawRoundRect(hudChipRect, radius, radius, hudChipPaint)
-        val inset = 2.2f * d
+
+        val inset = 2.4f * d
         hudInnerRect.set(left + inset, top + inset, left + chipW - inset, top + chipH - inset)
         canvas.drawRoundRect(hudInnerRect, (radius - inset).coerceAtLeast(2f * d), (radius - inset).coerceAtLeast(2f * d), hudInnerBorderPaint)
-        hudBorderPaint.color = if (pulsing) 0xFFF3CF7A.toInt() else 0xFFD9A441.toInt()
-        hudBorderPaint.strokeWidth = (1.5f + pulseT * 1.1f) * d
+
+        // Upper-left 315° specular catchlight
+        val padX = radius * 0.65f
+        if (chipW > padX * 2f) {
+            canvas.drawLine(left + padX, top + inset, left + chipW - padX, top + inset, hudSheenPaint)
+        }
+
+        // Multi-stop 3D double-beveled burnished brass rim
+        if (hudBevelShaderW != chipW || hudBevelShaderH != chipH || hudBorderPaint.shader == null) {
+            hudBevelShaderW = chipW
+            hudBevelShaderH = chipH
+            hudBorderPaint.shader = LinearGradient(
+                left, top, left + chipW, top + chipH,
+                intArrayOf(0xFFFCE4A6.toInt(), 0xFFC9923B.toInt(), 0xFF5C3A16.toInt(), 0xFFD9A441.toInt()),
+                floatArrayOf(0f, 0.38f, 0.78f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        hudBorderPaint.strokeWidth = (2.1f + pulseT * 1.1f) * d
         canvas.drawRoundRect(hudChipRect, radius, radius, hudBorderPaint)
-        // Left & right brass diamond finials on the capsule rim
+
+        // Prominent 3D faceted brass diamond end-caps on left & right capsule tips
         val cy = top + chipH * 0.5f
-        val dr = 2.6f * d
-        drawCapsuleDiamond(canvas, left + 1f * d, cy, dr)
-        drawCapsuleDiamond(canvas, left + chipW - 1f * d, cy, dr)
+        val dr = 4.2f * d
+        drawCapsuleDiamond(canvas, left + 0.5f * d, cy, dr)
+        drawCapsuleDiamond(canvas, left + chipW - 0.5f * d, cy, dr)
         val baseline = top + padV + readoutPaint.textSize * 0.8f
         canvas.drawText(label, left + padH, baseline, readoutPaint)
         canvas.drawText(number, left + padH + labelW, baseline, readoutAccentPaint)
@@ -1698,11 +1731,33 @@ class ZoomableCanvasView @JvmOverloads constructor(
     }
 
     private fun drawCapsuleDiamond(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        hudDiamondPaint.color = 0xFFFCE4A6.toInt()
+        hudDiamondPath.rewind()
+        hudDiamondPath.moveTo(cx, cy - r)
+        hudDiamondPath.lineTo(cx, cy)
+        hudDiamondPath.lineTo(cx - r, cy)
+        hudDiamondPath.close()
+        canvas.drawPath(hudDiamondPath, hudDiamondPaint)
+
+        hudDiamondPaint.color = 0xFFC9923B.toInt()
         hudDiamondPath.rewind()
         hudDiamondPath.moveTo(cx, cy - r)
         hudDiamondPath.lineTo(cx + r, cy)
+        hudDiamondPath.lineTo(cx, cy)
+        hudDiamondPath.close()
+        canvas.drawPath(hudDiamondPath, hudDiamondPaint)
+        hudDiamondPath.rewind()
+        hudDiamondPath.moveTo(cx - r, cy)
+        hudDiamondPath.lineTo(cx, cy)
         hudDiamondPath.lineTo(cx, cy + r)
-        hudDiamondPath.lineTo(cx - r, cy)
+        hudDiamondPath.close()
+        canvas.drawPath(hudDiamondPath, hudDiamondPaint)
+
+        hudDiamondPaint.color = 0xFF5C3A16.toInt()
+        hudDiamondPath.rewind()
+        hudDiamondPath.moveTo(cx + r, cy)
+        hudDiamondPath.lineTo(cx, cy + r)
+        hudDiamondPath.lineTo(cx, cy)
         hudDiamondPath.close()
         canvas.drawPath(hudDiamondPath, hudDiamondPaint)
     }

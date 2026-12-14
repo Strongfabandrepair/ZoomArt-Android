@@ -147,19 +147,25 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
         }
         private val gapPaint = Paint().apply {
             isAntiAlias = true
-            color = 0xFF0E2D33.toInt() // deep teal enamel behind ring+swatch
+            color = 0xFF0E2D33.toInt()
         }
         private val bezelPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            color = 0xFFD9A441.toInt() // burnished brass astrolabe bezel
+            color = 0xFFD9A441.toInt()
+        }
+        private val innerOcclusionPaint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.STROKE
+            color = 0x88040B0D.toInt()
         }
         private val swatchBorderPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            strokeWidth = 2.5f
+            strokeWidth = 3f
             color = 0xFFD9A441.toInt()
         }
+        private var lastBevelSide = -1
         private val swatchPaint = Paint().apply { isAntiAlias = true }
         private val markerPaint = Paint().apply {
             isAntiAlias = true
@@ -223,11 +229,24 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
             // the muted hue annulus
             ringPaint.strokeWidth = outer - inner
             canvas.drawCircle(cx, cy, mid, ringPaint)
-            // burnished brass astrolabe outer bezel + 12 tick notches
             val d = resources.displayMetrics.density
-            bezelPaint.strokeWidth = 1.8f * d
-            canvas.drawCircle(cx, cy, outer + 1.5f * d, bezelPaint)
-            canvas.drawCircle(cx, cy, inner - 1f * d, bezelPaint)
+            if (lastBevelSide != width) {
+                lastBevelSide = width
+                val bevelGrad = android.graphics.LinearGradient(
+                    0f, 0f, width.toFloat(), height.toFloat(),
+                    intArrayOf(0xFFFCE4A6.toInt(), 0xFFC9923B.toInt(), 0xFF5C3A16.toInt(), 0xFFD9A441.toInt()),
+                    floatArrayOf(0f, 0.35f, 0.78f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+                bezelPaint.shader = bevelGrad
+                swatchBorderPaint.shader = bevelGrad
+            }
+            bezelPaint.strokeWidth = 2.4f * d
+            canvas.drawCircle(cx, cy, outer + 1.8f * d, bezelPaint)
+            canvas.drawCircle(cx, cy, inner - 1.2f * d, bezelPaint)
+            innerOcclusionPaint.strokeWidth = 1.1f * d
+            canvas.drawCircle(cx, cy, outer - 0.5f * d, innerOcclusionPaint)
+            canvas.drawCircle(cx, cy, inner + 0.5f * d, innerOcclusionPaint)
             bezelPaint.strokeWidth = 1.2f * d
             for (i in 0 until 12) {
                 val rad = Math.toRadians(i * 30.0)
@@ -236,15 +255,17 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
                 canvas.drawLine(
                     cx + cosA * (outer - 1f * d),
                     cy + sinA * (outer - 1f * d),
-                    cx + cosA * (outer + 4f * d),
-                    cy + sinA * (outer + 4f * d),
+                    cx + cosA * (outer + 4.5f * d),
+                    cy + sinA * (outer + 4.5f * d),
                     bezelPaint,
                 )
             }
-            // center swatch: the CURRENT color (true V from the slider)
+            // center swatch: the CURRENT color (true V from the slider) with recessed collar
             val swatchR = outer * WheelGeometry.CENTER_SWATCH_FRACTION
             swatchPaint.color = swatchGetter()
             canvas.drawCircle(cx, cy, swatchR, swatchPaint)
+            canvas.drawCircle(cx, cy, swatchR - 1f * d, innerOcclusionPaint)
+            swatchBorderPaint.strokeWidth = 2.2f * d
             canvas.drawCircle(cx, cy, swatchR, swatchBorderPaint)
 
             // marker: crisp white dot with obsidian border at (hue, sat)

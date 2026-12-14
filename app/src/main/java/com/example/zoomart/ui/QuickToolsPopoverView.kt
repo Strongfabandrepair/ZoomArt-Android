@@ -69,7 +69,7 @@ class QuickToolsPopoverView(
         card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = StudioOverlayTokens.studioModalBackground(d)
-            elevation = 14f * d
+            GlassStyle.applySpatialElevation(this, GlassStyle.Z_FLOATING_PANEL, cornerRadiusDp = 18f)
             val p = (12 * d).toInt()
             setPadding(p, (10 * d).toInt(), p, (10 * d).toInt())
             isClickable = true

@@ -258,6 +258,8 @@ class StudioBackdrop(
         private var cachedImpasto: Bitmap? = null
         private var impastoAttempted = false
 
+        internal fun loadImpastoBitmap(context: Context): Bitmap? = loadImpastoArt(context)
+
         private fun loadImpastoArt(context: Context): Bitmap? {
             cachedImpasto?.let { return it }
             if (impastoAttempted) return null

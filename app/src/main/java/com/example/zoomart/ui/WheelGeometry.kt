@@ -74,4 +74,20 @@ object WheelGeometry {
         val wrapped = if (angleError > PI) 2 * PI - angleError else angleError
         return wrapped < 1e-3
     }
+
+    /** Normalized radius inside a Lagoon pie wedge where the vector glyph sits cleanly centered. */
+    fun lagoonIconRadius(innerRadius: Float, wedgeOuterRadius: Float): Float {
+        if (wedgeOuterRadius <= innerRadius) return innerRadius
+        return innerRadius + (wedgeOuterRadius - innerRadius) * 0.56f
+    }
+
+    /**
+     * Radial distance from the Lagoon origin where external sector labels render strictly
+     * outside [bezelOuterRadius], guaranteeing `[labelRadius - labelHalfHeight >= bezelOuterRadius + clearance]`.
+     */
+    fun lagoonLabelRadius(
+        bezelOuterRadius: Float,
+        labelHalfHeight: Float,
+        clearance: Float,
+    ): Float = bezelOuterRadius + clearance.coerceAtLeast(0f) + labelHalfHeight.coerceAtLeast(0f)
 }

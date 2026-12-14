@@ -85,4 +85,22 @@ class WheelGeometryTest {
         assertTrue("inner ring must clear the center swatch",
             WheelGeometry.RING_INNER_FRACTION > WheelGeometry.CENTER_SWATCH_FRACTION * 2f)
     }
+
+    @Test
+    fun lagoonSectorLabelsStrictlyClearBrassBezelOuterRadius() {
+        val innerR = 34f
+        val wedgeOuterR = 92f
+        val iconR = WheelGeometry.lagoonIconRadius(innerR, wedgeOuterR)
+        assertTrue("Icon radius $iconR must sit inside wedge [$innerR, $wedgeOuterR]",
+            iconR > innerR + 4f && iconR < wedgeOuterR - 4f)
+
+        val bezelOuterR = 136.5f
+        val labelHalfH = 7.25f
+        val clearance = 4.5f
+        val labelR = WheelGeometry.lagoonLabelRadius(bezelOuterR, labelHalfH, clearance)
+        assertTrue(
+            "Label inner edge (${labelR - labelHalfH}) must clear bezel outer edge ($bezelOuterR) by >= $clearance",
+            labelR - labelHalfH >= bezelOuterR + clearance - 1e-3f,
+        )
+    }
 }

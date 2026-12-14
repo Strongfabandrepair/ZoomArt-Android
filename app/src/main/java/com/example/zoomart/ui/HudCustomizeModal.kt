@@ -78,7 +78,7 @@ class HudCustomizeContentView(
     init {
         orientation = VERTICAL
         background = StudioOverlayTokens.studioModalBackground(d)
-        elevation = 16f * d
+        GlassStyle.applySpatialElevation(this, GlassStyle.Z_MODAL, cornerRadiusDp = 18f)
         val p = (14 * d).toInt()
         setPadding(p, (12 * d).toInt(), p, (12 * d).toInt())
         isClickable = true

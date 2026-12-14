@@ -3,9 +3,12 @@ package com.example.zoomart.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.KeyEvent
@@ -79,10 +82,12 @@ class LagoonMenuView(
         }
 
     private val d = resources.displayMetrics.density
-    private val outerRadiusPx = 114f * d
-    private val innerRadiusPx = 38f * d
+    private val innerRadiusPx = 34f * d
+    private val outerRadiusPx = 92f * d
+    private val trimSpanPx = outerRadiusPx / 0.647f
+    private val bezelOuterRadiusPx = trimSpanPx * 0.960f
     private val flickThresholdPx = 128f * d
-    private val viewSizePx = (144f * d).toInt()
+    private val viewSizePx = (180f * d).toInt()
 
     private var activeWedge: Wedge? = null
     private var isFlicking: Boolean = false
@@ -90,6 +95,8 @@ class LagoonMenuView(
 
     private val outerArcRect = RectF()
     private val innerArcRect = RectF()
+    private val shadowArcRect = RectF()
+    private val labelCapsuleRect = RectF()
     private val trimRect = RectF()
     private val trimBitmap: android.graphics.Bitmap? by lazy {
         runCatching {
@@ -99,16 +106,35 @@ class LagoonMenuView(
     }
     private val trimPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = android.graphics.Color.TRANSPARENT
+    }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val activeWedgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val idleWedgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.4f * d
+        strokeWidth = 2.0f * d
         color = StudioOverlayTokens.LAGOON_BORDER
     }
-    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val spokeHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1f * d
-        color = StudioOverlayTokens.LAGOON_DIVIDER
+        strokeWidth = 1.0f * d
+        color = 0x7CFCE4A6
+    }
+    private val spokeShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f * d
+        color = 0x995C3A16.toInt()
+    }
+    private val rivetGoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFFFCE4A6.toInt()
+    }
+    private val rivetShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFF5C3A16.toInt()
     }
     private val accentArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -122,10 +148,20 @@ class LagoonMenuView(
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         color = StudioOverlayTokens.TEXT_PRIMARY
     }
+    private val labelCapsuleBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xE2081B20.toInt()
+    }
+    private val labelCapsuleBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.9f * d
+        color = 0x99D9A441.toInt()
+    }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        textSize = 8.5f * d
-        color = StudioOverlayTokens.TEXT_SECONDARY
+        textSize = 9.2f * d
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        color = StudioOverlayTokens.TEXT_PRIMARY
     }
     private val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -133,6 +169,8 @@ class LagoonMenuView(
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         color = StudioOverlayTokens.ACCENT_AMBER
     }
+    private var shaderOriginX = -1f
+    private var shaderOriginY = -1f
 
     private val accessHelper = LagoonExploreHelper()
 
@@ -174,7 +212,7 @@ class LagoonMenuView(
         val dy = oy - y
         val r = hypot(dx, dy)
         val horiz = if (mirrored) -dx else dx
-        return r <= outerRadiusPx + 6f * d && horiz >= -4f * d && dy >= -4f * d
+        return r <= bezelOuterRadiusPx + 6f * d && horiz >= -4f * d && dy >= -4f * d
     }
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
@@ -228,6 +266,34 @@ class LagoonMenuView(
     override fun onDraw(canvas: Canvas) {
         val ox = originX()
         val oy = originY()
+        if (shaderOriginX != ox || shaderOriginY != oy) {
+            shaderOriginX = ox
+            shaderOriginY = oy
+            shadowPaint.shader = RadialGradient(
+                ox, oy, bezelOuterRadiusPx + 6f * d,
+                intArrayOf(0x4C050D10, 0x36050D10, 0x00050D10),
+                floatArrayOf(0f, (outerRadiusPx / (bezelOuterRadiusPx + 6f * d)).coerceIn(0.4f, 0.85f), 1f),
+                Shader.TileMode.CLAMP,
+            )
+            idleWedgePaint.shader = RadialGradient(
+                ox, oy, outerRadiusPx,
+                intArrayOf(0xF0081B20.toInt(), 0xEE0E2F37.toInt(), 0xF2143E47.toInt()),
+                floatArrayOf(0.25f, 0.72f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            activeWedgePaint.shader = RadialGradient(
+                ox, oy, outerRadiusPx,
+                intArrayOf(0xF47D3010.toInt(), 0xF5C8652B.toInt(), 0xF6F29D46.toInt()),
+                floatArrayOf(0.25f, 0.65f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+
+        // Grounded directional shadow under quarter-circle astrolabe assembly
+        val shadowR = bezelOuterRadiusPx + 4f * d
+        shadowArcRect.set(ox - shadowR + (if (mirrored) -3f * d else 3f * d), oy - shadowR + 3f * d, ox + shadowR + (if (mirrored) -3f * d else 3f * d), oy + shadowR + 3f * d)
+        canvas.drawArc(shadowArcRect, if (mirrored) 180f else 270f, 90f, true, shadowPaint)
+
         outerArcRect.set(ox - outerRadiusPx, oy - outerRadiusPx, ox + outerRadiusPx, oy + outerRadiusPx)
         innerArcRect.set(ox - innerRadiusPx, oy - innerRadiusPx, ox + innerRadiusPx, oy + innerRadiusPx)
 
@@ -235,7 +301,7 @@ class LagoonMenuView(
         val baseStart = if (mirrored) 180f else 270f
         val wedgeSweep = 90f / wedges.size.coerceAtLeast(1)
 
-        // Draw each visible wedge
+        // 1. Draw recessed 3D teal-enamel wedges + beveled spoke dividers + inner rivets + centered icons
         wedges.forEachIndexed { idx, wedge ->
             val startDeg = if (mirrored) {
                 270f - (idx + 1) * wedgeSweep
@@ -243,49 +309,93 @@ class LagoonMenuView(
                 baseStart + idx * wedgeSweep
             }
             val selected = wedge == activeWedge || (wedge == Wedge.UI_TOGGLE && uiHiddenState)
-            fillPaint.color = when {
-                wedge == activeWedge && isFlicking -> StudioOverlayTokens.ACCENT_AMBER_DEEP
-                selected -> StudioOverlayTokens.LAGOON_WEDGE_HOVER
-                else -> StudioOverlayTokens.LAGOON_WEDGE_IDLE
+            val wPaint = when {
+                wedge == activeWedge && isFlicking -> {
+                    fillPaint.color = StudioOverlayTokens.ACCENT_AMBER_DEEP
+                    fillPaint
+                }
+                selected -> activeWedgePaint
+                else -> idleWedgePaint
             }
-            canvas.drawArc(outerArcRect, startDeg, wedgeSweep, true, fillPaint)
-            canvas.drawArc(outerArcRect, startDeg, wedgeSweep, true, dividerPaint)
+            canvas.drawArc(outerArcRect, startDeg, wedgeSweep, true, wPaint)
+
+            // Beveled gold spoke divider along wedge boundary
+            val startRad = Math.toRadians(startDeg.toDouble())
+            val sx1 = ox + cos(startRad).toFloat() * innerRadiusPx
+            val sy1 = oy + sin(startRad).toFloat() * innerRadiusPx
+            val sx2 = ox + cos(startRad).toFloat() * outerRadiusPx
+            val sy2 = oy + sin(startRad).toFloat() * outerRadiusPx
+            canvas.drawLine(sx1 + 0.7f * d, sy1 + 0.7f * d, sx2 + 0.7f * d, sy2 + 0.7f * d, spokeShadowPaint)
+            canvas.drawLine(sx1, sy1, sx2, sy2, spokeHighlightPaint)
 
             if (selected) {
                 canvas.drawArc(outerArcRect, startDeg + 1f, wedgeSweep - 2f, false, accentArcPaint)
             }
 
-            // Icon glyph + micro label positioned at mid-radius of wedge
+            // Icon glyph centered inside each wedge + small collar rivet
             val midDeg = startDeg + wedgeSweep * 0.5f
             val midRad = Math.toRadians(midDeg.toDouble())
-            val iconR = (innerRadiusPx + outerRadiusPx) * 0.56f
+            val iconR = WheelGeometry.lagoonIconRadius(innerRadiusPx, outerRadiusPx)
             val lx = ox + cos(midRad).toFloat() * iconR
             val ly = oy + sin(midRad).toFloat() * iconR
             glyphPaint.color = if (selected) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY
-            canvas.drawText(wedge.glyph, lx, ly + 2f * d, glyphPaint)
-            val labelR = (innerRadiusPx + outerRadiusPx) * 0.78f
-            val tx = ox + cos(midRad).toFloat() * labelR
-            val ty = oy + sin(midRad).toFloat() * labelR
-            labelPaint.color = if (selected) StudioOverlayTokens.TEXT_PRIMARY else StudioOverlayTokens.TEXT_SECONDARY
-            canvas.drawText(wedgeLabel(wedge), tx, ty + 3f * d, labelPaint)
+            canvas.drawText(wedge.glyph, lx, ly + 4.5f * d, glyphPaint)
+
+            val rivetR = innerRadiusPx + 5.5f * d
+            val rx = ox + cos(midRad).toFloat() * rivetR
+            val ry = oy + sin(midRad).toFloat() * rivetR
+            canvas.drawCircle(rx + 0.5f * d, ry + 0.5f * d, 1.8f * d, rivetShadowPaint)
+            canvas.drawCircle(rx, ry, 1.5f * d, rivetGoldPaint)
         }
 
-        // Outer brass astrolabe trim (bitmap or clean vector fallback)
+        // 2. Sculpted 3D brass astrolabe rim outside the wedges
         val trim = trimBitmap
         if (trim != null) {
             canvas.save()
             if (mirrored) {
                 canvas.scale(-1f, 1f, width * 0.5f, 0f)
             }
-            val span = outerRadiusPx / 0.85f
-            trimRect.set(0f, oy - span, span, oy)
+            trimRect.set(0f, oy - trimSpanPx, trimSpanPx, oy)
             canvas.drawBitmap(trim, null, trimRect, trimPaint)
             canvas.restore()
         } else {
             canvas.drawArc(outerArcRect, if (mirrored) 180f else 270f, 90f, false, strokePaint)
         }
 
-        // Inner anchor quarter-disc (UI quick-toggle / status indicator)
+        // 3. Draw every full sector label cleanly OUTSIDE the brass rim on scrim halo capsules (zero collision!)
+        val fm = labelPaint.fontMetrics
+        val labelH = fm.descent - fm.ascent
+        val labelHalfH = labelH * 0.5f
+        val padH = 5.5f * d
+        val padV = 2.5f * d
+        val pillH = labelH + padV * 2f
+        val labelR = WheelGeometry.lagoonLabelRadius(bezelOuterRadiusPx, labelHalfH + padV, 4.5f * d)
+        val edgePad = 3f * d
+        wedges.forEachIndexed { idx, wedge ->
+            val startDeg = if (mirrored) {
+                270f - (idx + 1) * wedgeSweep
+            } else {
+                baseStart + idx * wedgeSweep
+            }
+            val selected = wedge == activeWedge || (wedge == Wedge.UI_TOGGLE && uiHiddenState)
+            val midDeg = startDeg + wedgeSweep * 0.5f
+            val midRad = Math.toRadians(midDeg.toDouble())
+            val text = wedgeLabel(wedge)
+            val pillW = labelPaint.measureText(text) + padH * 2f
+            val rawCx = ox + cos(midRad).toFloat() * labelR
+            val rawCy = oy + sin(midRad).toFloat() * labelR
+            val pillLeft = (rawCx - pillW * 0.5f).coerceIn(edgePad, (width - pillW - edgePad).coerceAtLeast(edgePad))
+            val pillTop = (rawCy - pillH * 0.5f).coerceIn(edgePad, (height - pillH - edgePad).coerceAtLeast(edgePad))
+            labelCapsuleRect.set(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH)
+            canvas.drawRoundRect(labelCapsuleRect, pillH * 0.45f, pillH * 0.45f, labelCapsuleBgPaint)
+            labelCapsuleBorderPaint.color = if (selected) 0xFFFCE4A6.toInt() else 0x88C9923B.toInt()
+            canvas.drawRoundRect(labelCapsuleRect, pillH * 0.45f, pillH * 0.45f, labelCapsuleBorderPaint)
+            labelPaint.color = if (selected) 0xFFFCE4A6.toInt() else StudioOverlayTokens.TEXT_PRIMARY
+            val baseline = pillTop + padV - fm.ascent
+            canvas.drawText(text, labelCapsuleRect.centerX(), baseline, labelPaint)
+        }
+
+        // 4. Inner anchor quarter-disc (UI quick-toggle / status indicator)
         fillPaint.color = StudioOverlayTokens.LAGOON_SURFACE
         canvas.drawArc(innerArcRect, if (mirrored) 180f else 270f, 90f, true, fillPaint)
         canvas.drawArc(innerArcRect, if (mirrored) 180f else 270f, 90f, false, accentArcPaint)

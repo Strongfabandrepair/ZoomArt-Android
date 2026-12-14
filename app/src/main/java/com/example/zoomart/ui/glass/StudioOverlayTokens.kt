@@ -89,6 +89,22 @@ object StudioOverlayTokens {
             cornerDp = cornerDp,
         )
 
+    fun recessedWellBackground(density: Float, cornerDp: Float = 10f): Drawable =
+        AtelierChromeDrawable(
+            AtelierChromeDrawable.Style.RECESSED_WELL,
+            density,
+            isOrnate = false,
+            cornerDp = cornerDp,
+        )
+
+    fun sculptedPillBackground(density: Float, ornate: Boolean = true, cornerDp: Float = 11f): Drawable =
+        AtelierChromeDrawable(
+            AtelierChromeDrawable.Style.SCULPTED_PILL,
+            density,
+            isOrnate = ornate,
+            cornerDp = cornerDp,
+        )
+
     fun primaryActionBackground(density: Float): GradientDrawable =
         GradientDrawable().apply {
             orientation = GradientDrawable.Orientation.LEFT_RIGHT

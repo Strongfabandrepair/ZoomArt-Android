@@ -121,4 +121,34 @@ class CompactLayoutTest {
             SessionWriter.awaitIdle()
         }
     }
+
+    @Test
+    @Config(qualifiers="w720dp-h1152dp-mdpi")
+    fun tabletTopActionBarRendersQuickToolsAndAllLabelsWithoutEllipsis() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = activity.findViewById<View>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1152, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 720, 1152)
+
+            val dock = children(activity.overlay).filterIsInstance<FloatingPanel>().first { it.key == "Dock" }
+            val labels = children(dock).filterIsInstance<androidx.appcompat.widget.AppCompatTextView>().filter { it.isShown }
+            val quickToolsLabel = labels.firstOrNull { it.text?.toString() == activity.getString(R.string.dock_quick_tools) }
+            assertNotNull("Tablet top bar must contain full 'Quick Tools' label", quickToolsLabel)
+            for (tv in labels) {
+                assertNull("Tablet top bar label '${tv.text}' must not ellipsize", tv.ellipsize)
+                val innerW = (tv.width - tv.paddingLeft - tv.paddingRight).toFloat()
+                assertTrue("Top bar label '${tv.text}' width=$innerW collapsed", innerW > 0f)
+                val measured = tv.paint.measureText(tv.text.toString())
+                assertTrue("Top bar label '${tv.text}' measured=$measured exceeds innerW=$innerW", measured <= innerW + 1.5f)
+            }
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
 }

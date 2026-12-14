@@ -151,11 +151,11 @@ class BrushPuckView(
 
     private val hsv = floatArrayOf(210f, 0.8f, 0.9f)
     private val d = resources.displayMetrics.density
-    private val sizePx = (114 * d).toInt()
+    private val sizePx = (132 * d).toInt()
     private val outerR = 48f * d
     private val innerR = 32f * d
-    private val coreR = 17f * d
-    private val badgeR = 12f * d
+    private val coreR = 15.5f * d
+    private val badgeR = 13f * d
     private var lastTickStep = -1
     private val bezelBitmap: android.graphics.Bitmap? by lazy {
         runCatching {
@@ -241,6 +241,7 @@ class BrushPuckView(
     init {
         isFocusable = true
         contentDescription = context.getString(R.string.brush_puck_a11y)
+        GlassStyle.applySpatialElevation(this, GlassStyle.Z_MEDALLION, isCircle = true)
         Color.colorToHSV(activeColor, hsv)
         updateA11yState()
         ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
@@ -407,25 +408,23 @@ class BrushPuckView(
     override fun onDraw(canvas: Canvas) {
         val cx = width * 0.5f
         val cy = height * 0.5f
+        val apertureR = (width * 0.285f).coerceAtLeast(28f * d)
+        val gaugeOuterR = (apertureR - 5f * d).coerceAtLeast(22f * d)
+        val gaugeInnerR = (apertureR - 12.5f * d).coerceAtLeast(16f * d)
 
-        // Base dark enamel disc + ornate brass astrolabe medallion bezel
-        canvas.drawCircle(cx, cy, outerR + 3f * d, bgPaint)
-        val bezel = bezelBitmap
-        if (bezel != null) {
-            val r = outerR + 8f * d
-            bezelRect.set(cx - r, cy - r, cx + r, cy + r)
-            canvas.drawBitmap(bezel, null, bezelRect, bezelPaint)
-        } else {
-            canvas.drawCircle(cx, cy, outerR + 3f * d, brassRimPaint)
-        }
-        canvas.drawCircle(cx, cy, outerR + 1.5f * d, borderPaint)
+        // Recessed dark enamel aperture disc behind transparent astrolabe center
+        canvas.drawCircle(cx, cy, apertureR + 2f * d, bgPaint)
 
-        outerRect.set(cx - outerR + 4f * d, cy - outerR + 4f * d, cx + outerR - 4f * d, cy + outerR - 4f * d)
-        innerRect.set(cx - innerR + 2f * d, cy - innerR + 2f * d, cx + innerR - 2f * d, cy + innerR - 2f * d)
+        outerRect.set(cx - gaugeOuterR, cy - gaugeOuterR, cx + gaugeOuterR, cy + gaugeOuterR)
+        innerRect.set(cx - gaugeInnerR, cy - gaugeInnerR, cx + gaugeInnerR, cy + gaugeInnerR)
 
         if (mode == PuckMode.BRUSH) {
-            // Outer ring: Size
-            canvas.drawCircle(cx, cy, outerR - 4f * d, ringTrackPaint)
+            ringTrackPaint.strokeWidth = 4.6f * d
+            outerArcPaint.strokeWidth = 4.0f * d
+            innerArcPaint.strokeWidth = 3.6f * d
+
+            // Outer ring: Brush Size
+            canvas.drawCircle(cx, cy, gaugeOuterR, ringTrackPaint)
             val sizeSweep = ((brushSizePx - 1f) / 159f).coerceIn(0.03f, 1f) * 320f
             canvas.drawArc(outerRect, 110f, sizeSweep, false, outerArcPaint)
 
@@ -444,7 +443,7 @@ class BrushPuckView(
             canvas.drawText(sizeLabel, cx, cy - 1f * d, textPaint)
             canvas.drawText("${(brushOpacity * 100).toInt()}%", cx, cy + 9.5f * d, subTextPaint)
         } else {
-            // Color Puck mode: Hue sweep ring + Sat/Lum center fill
+            hueRingPaint.strokeWidth = 5.0f * d
             if (hueRingPaint.shader == null) {
                 hueRingPaint.shader = SweepGradient(
                     cx, cy,
@@ -452,28 +451,24 @@ class BrushPuckView(
                     null,
                 )
             }
-            canvas.drawCircle(cx, cy, outerR - 5f * d, hueRingPaint)
-            // Inner luminance arc
+            canvas.drawCircle(cx, cy, gaugeOuterR, hueRingPaint)
             val lumSweep = hsv[2].coerceIn(0.05f, 1f) * 320f
             canvas.drawArc(innerRect, 110f, lumSweep, false, outerArcPaint)
 
             corePaint.color = activeColor
             corePaint.alpha = 255
-            canvas.drawCircle(cx, cy, coreR + 2f * d, corePaint)
-            canvas.drawCircle(cx, cy, coreR + 2f * d, borderPaint)
+            canvas.drawCircle(cx, cy, coreR + 1.5f * d, corePaint)
+            canvas.drawCircle(cx, cy, coreR + 1.5f * d, borderPaint)
             canvas.drawText("HSL", cx, cy + 3.5f * d, textPaint)
         }
 
-        orderedBadges.forEachIndexed { idx, badgeId ->
-            val (bx, by) = badgeCenter(idx, cx, cy)
-            canvas.drawCircle(bx, by, badgeR, badgeBgPaint)
-            canvas.drawCircle(bx, by, badgeR, borderPaint)
-            val glyph = when (badgeId) {
-                com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE -> if (mode == PuckMode.BRUSH) "◐" else "✎"
-                com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE -> "✥"
-                com.example.zoomart.model.BrushPuckItemId.QUICK_MENU -> "★"
-            }
-            canvas.drawText(glyph, bx, by + 3.5f * d, textPaint)
+        // 3D sculpted astrolabe compass bezel wraps cleanly over the dial edge (integrated corner lugs, zero detached blobs)
+        val bezel = bezelBitmap
+        if (bezel != null) {
+            bezelRect.set(0f, 0f, width.toFloat(), height.toFloat())
+            canvas.drawBitmap(bezel, null, bezelRect, bezelPaint)
+        } else {
+            canvas.drawCircle(cx, cy, apertureR, brassRimPaint)
         }
     }
 

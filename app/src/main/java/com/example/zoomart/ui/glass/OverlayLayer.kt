@@ -30,6 +30,11 @@ import android.widget.FrameLayout
  */
 class OverlayLayer(context: Context) : FrameLayout(context) {
 
+    init {
+        clipChildren = false
+        clipToPadding = false
+    }
+
     private val shells = ArrayList<FloatingPanel>()
     private var dock: FloatingPanel? = null
     private data class HudEntry(val view: View, val keepVisibleOnUiHide: Boolean)
@@ -132,6 +137,7 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
 
     /** Canvas reports stylus-stroke / pinch begin(true)/end(false). */
     fun onCanvasActivity(active: Boolean) {
+        AtelierShaders.strokeActive = active
         dock?.setAmbientPaused(active)
         shells.forEach { it.setAmbientPaused(active) }
         autoHide.canvasActivity(active)

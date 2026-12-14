@@ -82,10 +82,54 @@ object GlassStyle {
     const val CORNER_DP = 14f
 
     /** Panel elevation. */
-    const val ELEVATION_DP = 8f
+    const val ELEVATION_DP = 14f
+
+    /** Stratified spatial Z-elevation hierarchy (dp). */
+    const val Z_CANVAS = 0f
+    const val Z_DOCKED_HUD = 6f
+    const val Z_MEDALLION = 10f
+    const val Z_FLOATING_PANEL = 14f
+    const val Z_MODAL = 20f
+
+    /** Deep obsidian-teal elevation shadow hues for API 28+ outlines. */
+    const val SHADOW_AMBIENT = 0xCC061013.toInt()
+    const val SHADOW_SPOT = 0xE6050D10.toInt()
 
     /** Backdrop blur radius (API 31+ subtle depth cue). */
     const val BLUR_DP = 5f
+
+    /**
+     * Applies stratified Z-elevation, crisp outline silhouettes, and tinted obsidian-teal
+     * ambient/spot shadows (API 28+) so HUD chrome floats physically over the canvas.
+     */
+    fun applySpatialElevation(
+        view: View,
+        elevationDp: Float,
+        cornerRadiusDp: Float = CORNER_DP,
+        isCircle: Boolean = false,
+        clipToOutline: Boolean = false,
+    ) {
+        val d = view.resources.displayMetrics.density
+        view.elevation = elevationDp * d
+        view.clipToOutline = clipToOutline
+        view.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                if (v.width <= 0 || v.height <= 0) return
+                if (isCircle) {
+                    val side = minOf(v.width, v.height)
+                    val left = (v.width - side) / 2
+                    val top = (v.height - side) / 2
+                    outline.setOval(left, top, left + side, top + side)
+                } else {
+                    outline.setRoundRect(0, 0, v.width, v.height, cornerRadiusDp * d)
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            view.outlineAmbientShadowColor = SHADOW_AMBIENT
+            view.outlineSpotShadowColor = SHADOW_SPOT
+        }
+    }
 
     /** Deep teal-slate enamel rounded panel background with responsive brass framing. */
     fun panelBackground(density: Float, ornate: Boolean = true): Drawable =

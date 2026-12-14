@@ -131,7 +131,7 @@ class BrushStudioModal(
         card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = StudioOverlayTokens.studioModalBackground(d)
-            elevation = 14f * d
+            GlassStyle.applySpatialElevation(this, GlassStyle.Z_MODAL, cornerRadiusDp = 18f)
             val p = (16 * d).toInt()
             setPadding(p, (14 * d).toInt(), p, (14 * d).toInt())
             isClickable = true

@@ -638,4 +638,52 @@ class GlassPanelTest {
             SessionWriter.awaitIdle()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun stratifiedElevationTiersShaderFallbackAndRecessedStylesWorkCleanly() {
+        clearPanelPrefs()
+        val prevTier = com.example.zoomart.ui.glass.AtelierShaders.forceTierForTest
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val d = activity.resources.displayMetrics.density
+            val dock = (0 until activity.overlay.childCount)
+                .map { activity.overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "Dock" }
+            val panel = (0 until activity.overlay.childCount)
+                .map { activity.overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "LayersPanel" }
+
+            assertFalse("OverlayLayer must not clip elevated shadows", activity.overlay.clipChildren)
+            assertEquals(com.example.zoomart.ui.glass.GlassStyle.Z_DOCKED_HUD * d, dock.elevation, 0.5f)
+            assertEquals(com.example.zoomart.ui.glass.GlassStyle.Z_MEDALLION * d, activity.brushPuck.elevation, 0.5f)
+            assertEquals(com.example.zoomart.ui.glass.GlassStyle.Z_FLOATING_PANEL * d, panel.elevation, 0.5f)
+
+            // Fallback path (API 28-32) returns null shader cleanly without throwing, then AGSL path can restore
+            com.example.zoomart.ui.glass.AtelierShaders.forceTierForTest = false
+            assertNull(com.example.zoomart.ui.glass.AtelierShaders.createBrassSheenShader(120f, 48f))
+            assertNull(com.example.zoomart.ui.glass.AtelierShaders.createFrostedGlassRimShader(300f, 480f, 20f))
+
+            // Overlay stroke activity freezes shader uniforms during active strokes
+            activity.overlay.onCanvasActivity(true)
+            assertTrue(com.example.zoomart.ui.glass.AtelierShaders.strokeActive)
+            activity.overlay.onCanvasActivity(false)
+            assertFalse(com.example.zoomart.ui.glass.AtelierShaders.strokeActive)
+
+            // Render each 3D AtelierChromeDrawable style onto offscreen Canvas to verify zero exceptions
+            val canvas = android.graphics.Canvas(Bitmap.createBitmap(240, 80, Bitmap.Config.ARGB_8888))
+            for (style in com.example.zoomart.ui.glass.AtelierChromeDrawable.Style.entries) {
+                val drawable = com.example.zoomart.ui.glass.AtelierChromeDrawable(style, d, isOrnate = true, cornerDp = 12f)
+                drawable.setBounds(0, 0, 240, 80)
+                drawable.draw(canvas)
+            }
+        } finally {
+            com.example.zoomart.ui.glass.AtelierShaders.forceTierForTest = prevTier
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
 }

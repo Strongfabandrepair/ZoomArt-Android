@@ -14,7 +14,8 @@ import com.example.zoomart.R
 object Springs {
     const val STIFFNESS = SpringForce.STIFFNESS_MEDIUM
     const val DAMPING = 0.82f
-    const val PRESS_SCALE = 0.94f
+    const val PRESS_SCALE = 0.95f
+    const val PRESS_Z_DROP_DP = -2f
 
     /** Unit-test override to exercise Reduce Motion instant-snap paths deterministically. */
     internal var forceDisabledForTest: Boolean? = null
@@ -101,8 +102,18 @@ object Springs {
 
     fun springTranslationX(view: View, target: Float) = animate(view, DynamicAnimation.TRANSLATION_X, target)
     fun springTranslationY(view: View, target: Float) = animate(view, DynamicAnimation.TRANSLATION_Y, target)
+    fun springTranslationZ(view: View, target: Float, stiffness: Float = 520f, damping: Float = 0.78f) =
+        animate(view, DynamicAnimation.TRANSLATION_Z, target, stiffness, damping)
     fun springRotation(view: View, target: Float, stiffness: Float = 420f, damping: Float = 0.68f) =
         animate(view, DynamicAnimation.ROTATION, target, stiffness, damping)
+
+    fun setRestTranslationZ(view: View, zPx: Float) {
+        view.setTag(R.id.motion_rest_z, zPx)
+        springTranslationZ(view, zPx)
+    }
+
+    private fun restTranslationZ(view: View): Float =
+        (view.getTag(R.id.motion_rest_z) as? Float) ?: 0f
 
     fun showPop(view: View, settleY: Float = 0f) {
         if (!enabled()) {
@@ -243,14 +254,19 @@ object Springs {
     // Return false: View's normal event handling performs the accessible click exactly once.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     fun attachPressFeedback(view: View) {
+        val density = view.resources.displayMetrics.density
         view.setOnTouchListener { v, event ->
+            val restZ = restTranslationZ(v)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> if (v.isEnabled) {
                     tick(v)
                     springScale(v, PRESS_SCALE, stiffness = 650f, damping = 0.78f)
+                    springTranslationZ(v, restZ + PRESS_Z_DROP_DP * density, stiffness = 650f, damping = 0.78f)
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     springScale(v, 1f, stiffness = 500f, damping = 0.68f)
+                    springTranslationZ(v, restZ, stiffness = 500f, damping = 0.68f)
+                }
             }
             false
         }

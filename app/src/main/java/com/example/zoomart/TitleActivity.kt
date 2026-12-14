@@ -2,37 +2,39 @@ package com.example.zoomart
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.LinearGradient
+import android.graphics.Outline
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
+import com.example.zoomart.ui.StudioBackdrop
+import com.example.zoomart.ui.glass.AtelierChromeDrawable
 import com.example.zoomart.ui.glass.Brand
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 
 /**
- * v0.7.0 title page — the app's new entry point. Replaces MainActivity as
- * the launcher. Offers three paths:
- *
- *   • **Resume** — loads the most recent session (if one exists) and opens
- *     the canvas mid-drawing.
- *   • **Start New** — opens a fresh canvas.
- *   • **Settings** — opens [SettingsActivity] to configure brush defaults,
- *     auto-hide, autosave interval, etc. before entering the canvas.
- *
- * Visual language: dark glass panel centered on screen, spring show-in,
- * press-scale feedback on every button, ≥48dp touch targets. The canvas
- * (MainActivity) is launched with an intent extra telling it whether to
- * resume or start fresh.
+ * Atelier Obsidian & Burnished Brass Title screen.
+ * Hosts the impasto paint-splash backdrop, smoked frosted-glass card, hero
+ * infinity-pencil emblem, brushed-gold wordmark, tagline, and 5 staggered
+ * frosted teal-glass pill actions.
  */
 class TitleActivity : AppCompatActivity() {
 
@@ -45,71 +47,87 @@ class TitleActivity : AppCompatActivity() {
 
         val density = resources.displayMetrics.density
         val screenW = resources.displayMetrics.widthPixels
-        val screenH = resources.displayMetrics.heightPixels
 
         val root = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+                FrameLayout.LayoutParams.MATCH_PARENT,
             )
             setBackgroundColor(Brand.BACKGROUND)
         }
 
-        root.addView(com.example.zoomart.ui.StudioBackdrop(this), FrameLayout.LayoutParams(-1, -1))
+        root.addView(StudioBackdrop(this, impasto = true), FrameLayout.LayoutParams(-1, -1))
 
-        // Centered branded glass card. Caps width at 520dp so it stays
-        // readable on both the Note 8 (1440 wide) and Tab S9 FE (2304 wide).
-        val cardW = minOf((screenW * 0.85f).toInt(), (density * 520).toInt())
+        val cardCornerDp = 22f
+        val cardW = minOf((screenW * 0.86f).toInt(), (density * 460).toInt())
         val card = FrameLayout(this).apply {
-            val pad = (density * 24).toInt()
-            setPadding(pad, pad, pad, pad)
-            background = GlassStyle.panelBackground(density)
-            foreground = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = GlassStyle.CORNER_DP * density
-                setStroke(maxOf(1, density.toInt()), GlassStyle.BORDER)
-            }
-            elevation = GlassStyle.ELEVATION_DP * density
+            val hPad = (density * 24).toInt()
+            val vPad = (density * 26).toInt()
+            setPadding(hPad, vPad, hPad, vPad)
+            background = AtelierChromeDrawable(
+                AtelierChromeDrawable.Style.FROSTED_CARD,
+                density,
+                isOrnate = false,
+                cornerDp = cardCornerDp,
+            )
+            elevation = (12f * density)
             clipToOutline = true
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, width, height, GlassStyle.CORNER_DP * density)
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, width, height, cardCornerDp * density)
                 }
             }
-            val lp = FrameLayout.LayoutParams(cardW, FrameLayout.LayoutParams.WRAP_CONTENT)
-            lp.gravity = Gravity.CENTER
-            layoutParams = lp
+            layoutParams = FrameLayout.LayoutParams(cardW, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER
+            }
         }
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setGravity(Gravity.CENTER)
+            gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        // ---- Brand icon (large, top of card) ----
+        // Hero infinity-pencil emblem (Nano Banana 3 transparent asset)
         val brandIcon = ImageView(this).apply {
-            setImageResource(R.drawable.ic_studio_mark)
+            setImageResource(R.drawable.zoomart_icon_512)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = getString(R.string.studio_mark_a11y)
-            val iconSize = (density * 110).toInt()
-            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
-            setPadding(0, 0, 0, (density * 16).toInt())
+            val iconW = (density * 184).toInt()
+            val iconH = (density * 136).toInt()
+            layoutParams = LinearLayout.LayoutParams(iconW, iconH).apply {
+                bottomMargin = (density * 8).toInt()
+            }
         }
         col.addView(brandIcon)
 
         val title = TextView(this).apply {
             text = getString(R.string.app_name)
             textSize = 40f
-            setTextColor(Brand.WHITE)
-            typeface = android.graphics.Typeface.create(
-                android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-            setPadding(0, 0, 0, (density * 8).toInt())
+            gravity = Gravity.CENTER
+            setTextColor(StudioOverlayTokens.ACCENT_GOLD)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.02f
+            setShadowLayer(6f * density, 0f, 2f * density, 0xCC000000.toInt())
+            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.height > 0 && v is TextView) {
+                    v.paint.shader = LinearGradient(
+                        0f, 0f, 0f, v.height.toFloat(),
+                        intArrayOf(0xFFFBE6A8.toInt(), StudioOverlayTokens.ACCENT_BRASS, 0xFF9E6E2B.toInt()),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                }
+            }
+            setPadding(0, 0, 0, (density * 4).toInt())
         }
         col.addView(title)
 
         val subtitle = TextView(this).apply {
             text = getString(R.string.brand_tagline)
-            textSize = 15f
+            textSize = 14.5f
+            gravity = Gravity.CENTER
             setTextColor(GlassStyle.TEXT_SECONDARY)
-            setPadding(0, 0, 0, (density * 30).toInt())
+            setPadding(0, 0, 0, (density * 24).toInt())
         }
         col.addView(subtitle)
 
@@ -129,61 +147,99 @@ class TitleActivity : AppCompatActivity() {
         }
         val settingsBtn = brandButton(getString(R.string.settings_title), R.drawable.ic_settings) {
             startActivity(Intent(this, SettingsActivity::class.java))
+            applyFadeTransition()
         }
-
-        for (b in listOf(resumeBtn, newBtn, settingsBtn)) {
-            col.addView(b, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (resources.displayMetrics.density * 10).toInt() })
-        }
-
-        col.addView(brandButton(getString(R.string.project_library), R.drawable.ic_studio) {
+        val studioBtn = brandButton(getString(R.string.project_library), R.drawable.ic_studio) {
             startActivity(Intent(this, ProjectLibraryActivity::class.java))
-        })
-        col.addView(brandButton(getString(R.string.user_guide), R.drawable.ic_guide) {
+            applyFadeTransition()
+        }
+        val guideBtn = brandButton(getString(R.string.user_guide), R.drawable.ic_guide) {
             startActivity(Intent(this, UserGuideActivity::class.java))
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=(density*10).toInt() })
-        // Disable resume when there's nothing to resume.
+            applyFadeTransition()
+        }
+
+        val menuButtons = listOf(resumeBtn, newBtn, settingsBtn, studioBtn, guideBtn)
+        menuButtons.forEachIndexed { idx, b ->
+            col.addView(
+                b,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (idx > 0) topMargin = (density * 10).toInt()
+                },
+            )
+        }
+
         resumeBtn.isEnabled = AppSettings.hasResumeableSession(this)
         resumeBtn.alpha = if (resumeBtn.isEnabled) 1f else 0.5f
 
         card.addView(col)
         root.addView(card)
-        val page=android.widget.ScrollView(this).apply { isFillViewport=true;addView(root) }
+        val page = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
         setContentView(page)
         WindowInsetsSupport.apply(page)
 
-        // Spring the card in on show.
+        // Spring the card & stagger the 5 frosted pill buttons in smoothly
         mainHandler.postDelayed({
             Springs.showPop(card)
-        }, 60L)
+            Springs.staggeredEntrance(menuButtons, stepMs = 35L, offsetDp = 12f)
+        }, 50L)
     }
 
-    /** Branded button: navy fill, white icon + label, brand-blue when active. */
+    /** Frosted teal-obsidian pill button with warm brushed-gold icon & brass hairline. */
     private fun brandButton(label: String, iconRes: Int, onClick: () -> Unit): Button =
         Button(this).apply {
+            val density = resources.displayMetrics.density
             text = label
-            textSize = 16f
-            setCompoundDrawablesRelativeWithIntrinsicBounds(
-                resources.getDrawable(iconRes), null, null, null)
-            setCompoundDrawablePadding((resources.displayMetrics.density * 8).toInt())
-            GlassStyle.button(this)
+            textSize = 15.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            isAllCaps = false
+            gravity = Gravity.CENTER
+            setTextColor(GlassStyle.TEXT_PRIMARY)
+            backgroundTintList = null
+            background = AtelierChromeDrawable(
+                AtelierChromeDrawable.Style.FROSTED_PILL,
+                density,
+                isOrnate = false,
+                cornerDp = 24f,
+            )
+            val rawIcon = ContextCompat.getDrawable(this@TitleActivity, iconRes)?.mutate()
+            if (rawIcon != null) {
+                DrawableCompat.setTint(rawIcon, StudioOverlayTokens.ACCENT_GOLD)
+                val sz = (density * 22).toInt()
+                rawIcon.setBounds(0, 0, sz, sz)
+                setCompoundDrawablesRelative(rawIcon, null, null, null)
+                compoundDrawablePadding = (density * 10).toInt()
+            }
+            val hPad = (density * 18).toInt()
+            val vPad = (density * 10).toInt()
+            setPadding(hPad, vPad, hPad, vPad)
+            minHeight = (density * 52).toInt()
+            minimumHeight = (density * 52).toInt()
             Springs.attachPressFeedback(this)
-            setOnClickListener { Springs.pulse(this); onClick() }
-            minHeight = (resources.displayMetrics.density * 50).toInt()
-            setAllCaps(false)
-            setTextColor(Brand.WHITE)
+            setOnClickListener {
+                Springs.pulse(this)
+                onClick()
+            }
         }
 
+    private fun applyFadeTransition() {
+        overridePendingTransition(
+            if (Springs.enabled()) android.R.anim.fade_in else 0,
+            if (Springs.enabled()) android.R.anim.fade_out else 0,
+        )
+    }
+
     private fun openResume() {
-        // Load the existing session then hand off to the canvas.
         val intent = Intent(this, MainActivity::class.java)
         intent.putExtra("zoomart.mode", "resume")
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         startActivity(intent)
-        overridePendingTransition(if (Springs.enabled()) android.R.anim.fade_in else 0,
-            if (Springs.enabled()) android.R.anim.fade_out else 0)
+        applyFadeTransition()
     }
 
     override fun onResume() {
@@ -204,8 +260,7 @@ class TitleActivity : AppCompatActivity() {
         intent.putExtra("zoomart.mode", if (resume) "resume" else "new")
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         startActivity(intent)
-        overridePendingTransition(if (Springs.enabled()) android.R.anim.fade_in else 0,
-            if (Springs.enabled()) android.R.anim.fade_out else 0)
+        applyFadeTransition()
     }
 
     @SuppressLint("SetTextI18n")

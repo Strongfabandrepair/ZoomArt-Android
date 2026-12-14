@@ -644,7 +644,7 @@ class HudCustomizeModal(
     init {
         visibility = GONE
         isClickable = true
-        setBackgroundColor(0x660B101C)
+        setBackgroundColor(0x660D0C0B)
         setOnClickListener { cancelAndClose() }
 
         contentView = HudCustomizeContentView(
@@ -672,6 +672,7 @@ class HudCustomizeModal(
         val pw = (parent as? View)?.width ?: width
         val ph = (parent as? View)?.height ?: height
         if (pw > 0 && ph > 0) adaptToViewport(pw, ph)
+        Springs.showPop(contentView)
     }
 
     fun close() {

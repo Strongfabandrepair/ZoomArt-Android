@@ -126,7 +126,7 @@ class BrushStudioModal(
     init {
         visibility = GONE
         isClickable = true // Scrim blocks touches behind modal when open
-        setBackgroundColor(0x660B101C)
+        setBackgroundColor(0x660D0C0B)
 
         card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -339,10 +339,7 @@ class BrushStudioModal(
         refreshTabs()
         rebuildTabContent()
         visibility = VISIBLE
-        alpha = 0f
-        scaleX = 0.94f
-        scaleY = 0.94f
-        animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180L).start()
+        Springs.showPop(card)
     }
 
     fun close() {

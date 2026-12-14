@@ -42,4 +42,32 @@ class StudioBackdropTest {
         assertFalse(view.isClickable);assertFalse(view.isFocusable)
         controller.pause().stop().destroy()
     }
+
+    @Test fun impastoModeDrawsAndReduceMotionStopsAmbientScheduling() {
+        val prev = com.example.zoomart.ui.glass.Springs.forceDisabledForTest
+        com.example.zoomart.ui.glass.Springs.forceDisabledForTest = true
+        val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val host = FrameLayout(activity)
+            val view = StudioBackdrop(activity, impasto = true)
+            activity.setContentView(host)
+            host.addView(view, FrameLayout.LayoutParams(400, 720))
+            val attachInfo = org.robolectric.util.ReflectionHelpers.getField<Any>(view, "mAttachInfo")
+            org.robolectric.util.ReflectionHelpers.setField(attachInfo, "mWindowVisibility", View.VISIBLE)
+            view.dispatchWindowVisibilityChanged(View.VISIBLE)
+            controller.windowFocusChanged(true)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+            assertFalse("Reduce Motion must never schedule ambient frames", view.motionScheduled)
+            assertEquals(0L, view.motionFrames)
+            val bmp = android.graphics.Bitmap.createBitmap(400, 720, android.graphics.Bitmap.Config.ARGB_8888)
+            view.layout(0, 0, 400, 720)
+            view.draw(android.graphics.Canvas(bmp))
+            bmp.recycle()
+            host.removeView(view)
+        } finally {
+            com.example.zoomart.ui.glass.Springs.forceDisabledForTest = prev
+            controller.pause().stop().destroy()
+        }
+    }
 }

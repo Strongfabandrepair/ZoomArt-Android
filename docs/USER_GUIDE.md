@@ -12,13 +12,13 @@ Open **User Guide** on the title screen to read these instructions offline in **
 4. Drag the floating **Brush Puck** horizontally to scrub brush size or vertically to scrub opacity, or tap its center core to run its configurable quick action (Eraser toggle by default).
 5. Open **Studio → Save copy** (or flick the **File** wedge on the corner **Lagoon**) to save a named checkpoint. For a backup outside the app, export that checkpoint as a portable `.zoomart` archive.
 
-**Resume Project** opens the working session. **Your studio** opens saved checkpoints. **Settings** controls drawing, Lagoon orientation, Brush Puck visibility, navigation, and **Customize Toolbars & HUD**. The animated orbital background is decorative; it is not added to your drawing or exports.
+**Resume Project** opens the working session. **Your Studio** opens saved checkpoints. **Settings** controls drawing, Lagoon orientation, Brush Puck visibility, navigation, and **Customize Toolbars & HUD**. The impasto obsidian backdrop and subtle stardust motion are decorative; they are not added to your drawing or exports.
 
 ## Hybrid workspace: Top Pill, Quick Tools and HUD customization
 
-ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop tactile controls on top of its orbital dark-glass theme:
+ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop tactile controls on top of its deep teal-enamel and burnished-brass theme:
 
-- **Top floating pill toolbar & Active Mode indicator (customizable):** Centered at the top of the canvas with **Hide/Show tools**, **Quick Tools**, **Undo**, **Redo**, **Select**, **Layers**, contextual **Delete** (visible in Selection mode), and **More** (**Drawing aids**, **Pick**, **Shapes**, **Blend**, **Lazy**, **Image**, **Pins**, **Import**, **Text**, **Clear**, **Zoom out/in**, **PNG**, **Video**, **Demo**, **Customize**, **Settings**). Selected tools highlight with an amber fill and border, and a persistent **Active Mode** pill (above the zoom readout) keeps your current mode (such as **Brush**, **Shape · Star**, or **Select · Lasso**) visible even when panels or docks are collapsed. On compact phone or split-screen widths, the pill scrolls smoothly horizontally within the viewport bounds without clipping buttons.
+- **Top floating pill toolbar & Active Mode indicator (customizable):** Centered at the top of the canvas with **Hide/Show tools**, **Quick Tools**, **Undo**, **Redo**, **Select**, **Layers**, contextual **Delete** (visible in Selection mode), and **More** (**Drawing aids**, **Pick**, **Shapes**, **Blend**, **Lazy**, **Image**, **Pins**, **Import**, **Text**, **Clear**, **Zoom out/in**, **PNG**, **Video**, **Demo**, **Customize**, **Settings**). Selected tools illuminate with a warm copper-amber glow and brushed-gold rim, and a persistent **Active Mode** pill (above the zoom capsule) keeps your current mode (such as **Brush**, **Shape · Star**, or **Select · Lasso**) visible even when panels or docks are collapsed. On compact phone or split-screen widths, the pill scrolls smoothly horizontally within the viewport bounds without clipping buttons.
 - **Quick Tools & Favorites Popover:** Tap **Quick Tools** on the top pill (or the Brush Puck's quick badge) to open the floating Quick Tools card:
   - **Pinned Favorites:** Star (`☆` / `★`) any brush to pin it to the top shelf, long-press `≡` to drag-reorder or use the accessible `↑` / `↓` buttons, and tap any favorite to activate it immediately.
   - **Recent & Frequent:** Ranks brushes dynamically using persisted usage frequency with recency decay, with a `−` / `+` stepper letting you display **4 to 8** recent tools.
@@ -116,7 +116,7 @@ Tap **Select** on the top pill to activate selection gestures (long-press or ope
 
 ZoomArt maintains a working session using incremental crash-safe journaling (`SessionJournal`) alongside the autosave interval selected in Settings and saving when the activity pauses. Atomic background commits keep your previous good save safe if an unexpected interruption occurs, though local autosave is still not a replacement for an external `.zoomart` backup.
 
-After your first manual save (**Studio → Save copy** or Lagoon **File → Save Session** / flick) or after opening a saved drawing from **Your studio**, subsequent 15s autosaves and pause saves continue updating that same saved project file alongside your working session so nothing gets lost. Choosing **Start New** unlinks the previous project so it stays intact, and **Studio → Save copy** lets you create an additional named snapshot anytime.
+After your first manual save (**Studio → Save copy** or Lagoon **File → Save Session** / flick) or after opening a saved drawing from **Your Studio**, subsequent 15s autosaves and pause saves continue updating that same saved project file alongside your working session so nothing gets lost. Choosing **Start New** unlinks the previous project so it stays intact, and **Studio → Save copy** lets you create an additional named snapshot anytime.
 
 The studio shows artwork thumbnails and modification dates. **Search projects** filters by name. Larger libraries use **Previous** and **Next** pages of up to 24 cards. Thumbnails fit the saved visible artwork on a white background and are cached locally. Recovery and trashed projects also receive previews.
 
@@ -130,7 +130,7 @@ Tap a checkpoint card to choose:
 | Export portable archive | Queue a background `.zoomart` export containing the document and referenced images. |
 | Trash | Move the checkpoint into recoverable local trash after confirmation. |
 
-Portable `.zoomart` archive imports and exports run via a resumable background queue with live progress, **Retry**, **Cancel**, and **Dismiss** controls in **Your studio**. Use **Clean unused** in **Your studio** to safely reclaim unreferenced imported image files that are no longer used by your active session, checkpoints, recovery backups, or Trash.
+Portable `.zoomart` archive imports and exports run via a resumable background queue with live progress, **Retry**, **Cancel**, and **Dismiss** controls in **Your Studio**. Use **Clean unused** in **Your Studio** to safely reclaim unreferenced imported image files that are no longer used by your active session, checkpoints, recovery backups, or Trash.
 
 Use **Trash** at the top of the library to restore trashed projects. To move a drawing to another device, export a portable `.zoomart` archive and use **Studio → Import** on the destination device. Uninstalling the app or clearing app data removes local sessions, checkpoints, trash, and device-local custom brush presets.
 
@@ -142,7 +142,7 @@ Use **Trash** at the top of the library to restore trashed projects. To move a d
 
 ## Settings, motion and troubleshooting
 
-Settings includes default brush, automatic panel hiding, finger drawing, autosave interval, dock orientation, **Mirror Lagoon to bottom-right (left-handed)**, **Show floating Brush Puck**, and **Customize Toolbars & HUD**. Android's animation setting and Battery Saver pause ambient orbital motion without affecting your drawing.
+Settings includes default brush, automatic panel hiding, finger drawing, autosave interval, dock orientation, **Mirror Lagoon to bottom-right (left-handed)**, **Show floating Brush Puck**, and **Customize Toolbars & HUD**. Android's animation setting (Reduce Motion) and Battery Saver freeze ambient backdrop particles and snap HUD spring transitions instantaneously without affecting your drawing.
 
 ZoomArt supports **English**, **Spanish**, **French**, and **Arabic (RTL)** layouts (including this offline User Guide), adapts HUD panels and drawers when resizing across split-screen or portrait/landscape transitions, responds cleanly to Android memory-trim signals, and provides TalkBack and Switch Access support across the top pill, Quick Tools popover, HUD customization sheet, corner Lagoon, floating Brush Puck, Dynamics curves, and Layer opacity scrubber.
 
@@ -153,7 +153,7 @@ ZoomArt supports **English**, **Spanish**, **French**, and **Arabic (RTL)** layo
 | Floating palettes are hidden | Tap the corner Lagoon **UI** wedge (or **Show tools**) to restore all palettes, or reset via **Settings → Customize Toolbars & HUD**. |
 | A tool disappeared from the top pill or HUD | Open **Customize Toolbars & HUD** (from **More → Customize**, Quick Tools gear, or **Settings**) to move items back to HUD or tap **Reset All**. |
 | The brush feels delayed | Reduce **Streamline** in Brush Studio, lower **Predictive Stroke** level, or reduce **Stabilizer** radius. |
-| A saved drawing seems unchanged | After your first manual save or opening a project from Your studio, autosave updates that linked project; use **Save copy** to create a separate branch snapshot. |
+| A saved drawing seems unchanged | After your first manual save or opening a project from Your Studio, autosave updates that linked project; use **Save copy** to create a separate branch snapshot. |
 | An image looks pixelated | Imported images have finite pixel resolution. |
 | Deep-zoom or heavy scene slows down | Asynchronous tile rasterization warms adjacent scale buckets in the background while compositing fallback tiles immediately; save a checkpoint if approaching the 200k-object / depth-512 safety ceiling. |
 

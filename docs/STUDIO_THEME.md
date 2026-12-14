@@ -1,17 +1,19 @@
-# Orbital studio theme
+# Atelier studio theme & motion
 
-The title uses an animated particle field with perspective scale, depth-based brightness, tilted orbital paths and a lavender/teal/amber palette. This is a projected Canvas effect, not a separate OpenGL surface. The transparent orbital brand mark uses the same colors.
-
-Floating docks and all shared panel shells use a quieter version of the same background. The Atelier uses a pale variant so ink previews and controls remain readable. Dialogs and popup menus share a static gradient; Settings and Your studio use the animated full-page backdrop. Toolbar icons now distinguish the studio library and More menu.
+Full-screen navigation pages (`TitleActivity`, `ProjectLibraryActivity`, `SettingsActivity`) render `StudioBackdrop(impasto = true)`: the matte-obsidian impasto gold/copper/peacock-teal paint backdrop (`studio_impasto_backdrop.webp` drawn via aspect-preserving `CENTER_CROP` matrix scaling) layered with subtle animated gold/cyan/copper stardust particles. Canvas HUD chrome uses deep teal-slate enamel (`#0E2D33` / `#16424A`) framed in burnished brass (`#D9A441` / `#F3CF7A`) via `AtelierChromeDrawable`, while pale reading surfaces (`Brush Atelier`) use warm parchment (`#F5EFE4`) so ink previews and controls remain crisp.
 
 ## Motion and interaction
 
-- Display-synchronized scheduling, capped at roughly 30 updates/second for full-page backgrounds and 15 for small surfaces (actual cadence depends on display refresh).
-- Hidden, detached and unfocused backgrounds stop scheduling frames. Decorative views neither accept touch nor receive accessibility focus.
-- Canvas activity pauses ambient motion, including when automatic toolbar hiding is disabled.
-- System animation disabling and Battery Saver produce a still background. Battery Saver changes are observed while attached; observers are removed on detach.
-- No particles are rendered on the artwork or into exports. Background updates invalidate their own View and do not request a canvas repaint or backdrop snapshot.
-- Atmospheric shading is cached in a 256×256 texture per surface. Orbit segments reuse a float buffer; particle points are batched by tint and depth. Paint and buffers are reused without per-frame object-list allocation.
+- **Tactile Physics (`Springs.kt`):** Uses AndroidX `SpringAnimation` / `DynamicAnimation` with transient `View.LAYER_TYPE_HARDWARE` applied strictly while a spring is active (released back to `LAYER_TYPE_NONE` on settle/detach) for zero idle memory overhead:
+  - Button/pill press feedback: `0.94f` scale down on `ACTION_DOWN` + `CLOCK_TICK` haptic, crisp `0.68f` damping spring rebound on release.
+  - Anchor-vector popovers & panels (`showPopFromAnchor`): spring scale/alpha/translation from the triggering toolbar button (`FloatingPanel.show(anchor)`), fully interruptible when switching tools rapidly.
+  - Tool icon nudges (`nudgeIcon`: `TILT`, `SPIN_CCW`, `SPIN_CW`, `PULSE`), tint crossfade (`crossfadeTint`, `170ms`), dock collapse springs, staggered card/menu entrances (`staggeredEntrance`, `35ms` step), and zoom-level crossing highlight pulses (`ZoomableCanvasView`).
+- **Backdrop Scheduling & Zero Canvas Cost:**
+  - Display-synchronized scheduling, capped at roughly 30 updates/second for full-page backdrops and 15 for subdued surfaces.
+  - Hidden, detached, and unfocused backgrounds cancel callbacks immediately. Decorative backdrop views neither accept touch nor receive accessibility focus.
+  - Active stylus/touch drawing pauses ambient backdrop animation via `setMotionPaused(true)` so frame pacing remains uninterrupted during strokes.
+  - **Reduce Motion & Battery Saver (`Springs.enabled()`):** When `ValueAnimator.areAnimatorsEnabled()` is false (`ANIMATOR_DURATION_SCALE = 0`) or Battery Saver is active, ambient particles freeze into a still frame and all `Springs` transitions snap instantaneously to target states.
+  - Decorative particles and impasto paint never render into drawing exports (`RetainedTileCache` / PNG / `.zoomart`).
 
 ## Earlier theme verification
 

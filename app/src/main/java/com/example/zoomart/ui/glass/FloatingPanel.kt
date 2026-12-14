@@ -75,6 +75,12 @@ class FloatingPanel(
     private val density = resources.displayMetrics.density
     private val cornerPx = GlassStyle.CORNER_DP * density
     private val blurRadiusPx = GlassStyle.BLUR_DP * density
+    internal var isOrnateChromeForTest: Boolean = !com.example.zoomart.model.HudResponsivePolicy.isCompactFormFactor(
+        resources.displayMetrics.widthPixels,
+        resources.displayMetrics.heightPixels,
+        density,
+    )
+        private set
 
     // ----- children (bottom to top) -----
     private val backdrop = ImageView(context).apply {
@@ -108,16 +114,10 @@ class FloatingPanel(
     private var savedRest: IntArray? = null
 
     init {
-        background = if (light) GlassStyle.lightPanelBackground(density)
-            else GlassStyle.panelBackground(density)
-        // the hairline must draw ABOVE the backdrop/scrim children, so it
-        // lives on the foreground layer (the background's own stroke is
-        // covered by the fill children)
-        foreground = GradientDrawable().apply {
-            cornerRadius = cornerPx
-            setStroke(maxOf(1, density.toInt()),
-                if (light) GlassStyle.LIGHT_BORDER else GlassStyle.BORDER)
-        }
+        applyChromeStyle(
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels,
+        )
         elevation = GlassStyle.ELEVATION_DP * density
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
@@ -145,6 +145,32 @@ class FloatingPanel(
         // panels start hidden until their toolbar button toggles them;
         // the dock starts visible (it IS the toolbar)
         visibility = if (kind == Kind.PANEL) GONE else VISIBLE
+    }
+
+    private fun applyChromeStyle(viewportW: Int, viewportH: Int) {
+        val ornate = !light && !com.example.zoomart.model.HudResponsivePolicy.isCompactFormFactor(
+            viewportW.coerceAtLeast(1),
+            viewportH.coerceAtLeast(1),
+            density,
+        )
+        isOrnateChromeForTest = ornate
+        background = if (light) GlassStyle.lightPanelBackground(density)
+        else GlassStyle.panelBackground(density, ornate = ornate)
+        // Border/filigree draws ABOVE backdrop & scrim children on the foreground layer.
+        foreground = if (light) {
+            GradientDrawable().apply {
+                cornerRadius = cornerPx
+                setStroke(maxOf(1, density.toInt()), GlassStyle.LIGHT_BORDER)
+            }
+        } else {
+            AtelierChromeDrawable(
+                AtelierChromeDrawable.Style.ENAMEL_CONTAINER,
+                density,
+                isOrnate = ornate,
+                cornerDp = GlassStyle.CORNER_DP,
+                borderOnly = true,
+            )
+        }
     }
 
     fun setCloseContentDescription(desc: CharSequence) {
@@ -211,6 +237,14 @@ class FloatingPanel(
         val host=parent as? View ?: return
         val resized=host.width!=lastParentWidth || host.height!=lastParentHeight
         lastParentWidth=host.width;lastParentHeight=host.height
+        if (resized && host.width > 0 && host.height > 0) {
+            val wantOrnate = !light && !com.example.zoomart.model.HudResponsivePolicy.isCompactFormFactor(
+                host.width, host.height, density,
+            )
+            if (wantOrnate != isOrnateChromeForTest) {
+                applyChromeStyle(host.width, host.height)
+            }
+        }
         if (!dragging && !autoHidden && host.width>0 && host.height>0 && (resized || kind==Kind.DOCK)) {
             val safeWidth=width.coerceAtLeast((48*density).toInt())
             val safeHeight=height.coerceAtLeast(((if(kind==Kind.DOCK) 96 else 64)*density).toInt())
@@ -225,7 +259,10 @@ class FloatingPanel(
     // ----- show / hide with springs -----
 
     /** Spring entrance: alpha 0->1, scale 0.9->1; snapshots the backdrop. */
-    fun show() {
+    fun show() = show(null)
+
+    /** Anchor-aware spring entrance from the triggering toolbar button. */
+    fun show(anchor: View?) {
         explicitlyDismissed = false
         if (!Springs.enabled()) {
             springs.values.toList().forEach { it.cancel() }; springs.clear()
@@ -236,16 +273,29 @@ class FloatingPanel(
         cancel(DynamicAnimation.ALPHA)
         if (visibility != VISIBLE) {
             visibility = VISIBLE
-            translationX = 0f
-            translationY = 0f
             autoHidden = false
             alpha = 0f
-            scaleX = 0.92f
-            scaleY = 0.92f
+            scaleX = 0.90f
+            scaleY = 0.90f
+            if (anchor != null && anchor.isAttachedToWindow && isAttachedToWindow) {
+                val aLoc = IntArray(2)
+                val pLoc = IntArray(2)
+                anchor.getLocationInWindow(aLoc)
+                getLocationInWindow(pLoc)
+                val dx = ((aLoc[0] + anchor.width * 0.5f) - (pLoc[0] + width * 0.5f)).coerceIn(-24f * density, 24f * density)
+                val dy = ((aLoc[1] + anchor.height * 0.5f) - (pLoc[1] + height * 0.5f)).coerceIn(-24f * density, 24f * density)
+                translationX = dx
+                translationY = dy
+            } else {
+                translationX = 0f
+                translationY = 10f * density
+            }
         }
         spring(DynamicAnimation.ALPHA, 1f)
         spring(DynamicAnimation.SCALE_X, 1f)
         spring(DynamicAnimation.SCALE_Y, 1f)
+        spring(DynamicAnimation.TRANSLATION_X, 0f)
+        spring(DynamicAnimation.TRANSLATION_Y, 0f)
         refreshBackdrop()
     }
 

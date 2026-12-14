@@ -165,7 +165,7 @@ class LayersPanel(
 
         addView(listContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        // P5 gap: long-press drag reorder for layers.
+        // P5 gap: long-press drag reorder for layers with tactile lift spring.
         listContainer.setOnDragListener { _, event ->
             when (event.action) {
                 DragEvent.ACTION_DROP -> {
@@ -179,7 +179,16 @@ class LayersPanel(
                     }
                     true
                 }
-                DragEvent.ACTION_DRAG_ENDED -> true
+                DragEvent.ACTION_DRAG_ENDED -> {
+                    for (i in 0 until listContainer.childCount) {
+                        val child = listContainer.getChildAt(i)
+                        if (child.scaleX != 1f || child.elevation != 0f) {
+                            Springs.springScale(child, 1f)
+                            child.elevation = 0f
+                        }
+                    }
+                    true
+                }
                 else -> true
             }
         }
@@ -318,9 +327,12 @@ class LayersPanel(
                 rightMargin = (8 * d).toInt()
             })
 
-            // P5 gap: long-press on a row starts a drag reorder.
+            // P5 gap: long-press on a row starts a drag reorder with tactile lift.
             row.setOnLongClickListener {
                 row.tag = index
+                Springs.tick(row)
+                Springs.springScale(row, 1.03f, stiffness = 520f, damping = 0.72f)
+                row.elevation = 6f * d
                 val clip = ClipData("layer", arrayOf("text/plain"), ClipData.Item(""))
                 row.startDragAndDrop(clip, View.DragShadowBuilder(row), index, 0)
                 true
@@ -488,8 +500,8 @@ class LayersPanel(
         private val layer: LayerData,
     ) : View(context) {
         private val d = resources.displayMetrics.density
-        private val checkerA = Paint().apply { color = 0xFF232C40.toInt() }
-        private val checkerB = Paint().apply { color = 0xFF1A2233.toInt() }
+        private val checkerA = Paint().apply { color = 0xFF12363D.toInt() }
+        private val checkerB = Paint().apply { color = 0xFF0C262B.toInt() }
         private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1f * d

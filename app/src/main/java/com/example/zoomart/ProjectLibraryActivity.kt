@@ -10,7 +10,11 @@ import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import com.example.zoomart.model.*
+import com.example.zoomart.ui.glass.AtelierChromeDrawable
+import com.example.zoomart.ui.glass.Brand
 import com.example.zoomart.ui.glass.GlassStyle
+import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -97,7 +101,9 @@ class ProjectLibraryActivity : AppCompatActivity() {
         root.addView(TextView(this).apply {
             text = getString(R.string.project_library)
             textSize = 28f
-            setTextColor(-1)
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            setTextColor(StudioOverlayTokens.ACCENT_GOLD)
+            setPadding(0, 0, 0, (10 * density).toInt())
             ViewCompat.setAccessibilityHeading(this, true)
         })
 
@@ -106,10 +112,18 @@ class ProjectLibraryActivity : AppCompatActivity() {
             val btn = Button(this).apply {
                 setText(label)
                 isAllCaps = false
+                textSize = 13f
                 minHeight = minTap
-                setOnClickListener { run() }
+                GlassStyle.button(this)
+                Springs.attachPressFeedback(this)
+                setOnClickListener {
+                    Springs.pulse(this)
+                    run()
+                }
             }
-            actions.addView(btn, LinearLayout.LayoutParams(0, -2, 1f))
+            actions.addView(btn, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginEnd = (4 * density).toInt()
+            })
             return btn
         }
         action(R.string.save_checkpoint) {
@@ -147,8 +161,15 @@ class ProjectLibraryActivity : AppCompatActivity() {
         root.addView(EditText(this).apply {
             hint = getString(R.string.search_projects)
             contentDescription = getString(R.string.search_projects)
-            setTextColor(-1)
-            setHintTextColor(0xFFCCCCCC.toInt())
+            setTextColor(GlassStyle.TEXT_PRIMARY)
+            setHintTextColor(GlassStyle.TEXT_SECONDARY)
+            background = AtelierChromeDrawable(
+                AtelierChromeDrawable.Style.FROSTED_PILL,
+                density,
+                isOrnate = false,
+                cornerDp = 12f,
+            )
+            setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
             isSingleLine = true
             minHeight = minTap
             setText(query)
@@ -159,12 +180,16 @@ class ProjectLibraryActivity : AppCompatActivity() {
                 }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
-        }, LinearLayout.LayoutParams(-1, -2))
+        }, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = (10 * density).toInt()
+            bottomMargin = (10 * density).toInt()
+        })
 
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         val scene = FrameLayout(this).apply {
-            addView(com.example.zoomart.ui.StudioBackdrop(this@ProjectLibraryActivity), FrameLayout.LayoutParams(-1, -1))
+            setBackgroundColor(Brand.BACKGROUND)
+            addView(com.example.zoomart.ui.StudioBackdrop(this@ProjectLibraryActivity, impasto = true), FrameLayout.LayoutParams(-1, -1))
             addView(root, FrameLayout.LayoutParams(-1, -1))
         }
         setContentView(scene)
@@ -224,11 +249,12 @@ class ProjectLibraryActivity : AppCompatActivity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding((10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt())
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xE021293C.toInt())
-                    cornerRadius = 12f * density
-                    setStroke(maxOf(1, density.toInt()), GlassStyle.BORDER)
-                }
+                background = AtelierChromeDrawable(
+                    AtelierChromeDrawable.Style.INACTIVE_CHIP,
+                    density,
+                    isOrnate = false,
+                    cornerDp = 12f,
+                )
             }
             val statusText = when (job.state) {
                 ArchiveJobManager.State.QUEUED -> getString(R.string.archive_job_queued, job.projectName)
@@ -348,29 +374,44 @@ class ProjectLibraryActivity : AppCompatActivity() {
                 if (isDestroyed || ticket != generation) return@runOnUiThread
                 page = currentPage; list.removeAllViews()
                 val density = resources.displayMetrics.density
+                val cards = ArrayList<View>(previews.size)
                 previews.forEach { (entry, preview) ->
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                        setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+                        setPadding((10 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
                         isClickable = true; isFocusable = true; contentDescription = entry.name
-                        setOnClickListener { options(entry) }
-                        background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFFAF7F3.toInt()); cornerRadius = 16 * density }
+                        Springs.attachPressFeedback(this)
+                        setOnClickListener {
+                            Springs.pulse(this)
+                            options(entry)
+                        }
+                        background = AtelierChromeDrawable(
+                            AtelierChromeDrawable.Style.FROSTED_CARD,
+                            density,
+                            isOrnate = false,
+                            cornerDp = 14f,
+                        )
                     }
                     card.addView(ImageView(this).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
-                        setBackgroundColor(0xFFEEEEEE.toInt())
+                        setBackgroundColor(StudioOverlayTokens.ORBIT_TEAL)
                         if (preview != null) setImageBitmap(preview) else setImageResource(R.drawable.ic_image)
                         contentDescription = getString(R.string.project_preview, entry.name)
                     }, LinearLayout.LayoutParams((112 * density).toInt(), (84 * density).toInt()))
                     card.addView(TextView(this).apply {
                         text = entry.name + "\n" + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(entry.file.lastModified()))
-                        textSize = 16f; setTextColor(0xFF242635.toInt()); setPadding((12 * density).toInt(), 0, 0, 0)
+                        textSize = 15.5f; setTextColor(GlassStyle.TEXT_PRIMARY); setPadding((12 * density).toInt(), 0, 0, 0)
                     }, LinearLayout.LayoutParams(0, -2, 1f))
+                    cards.add(card)
                     list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (8 * density).toInt() })
+                }
+                if (cards.isNotEmpty()) {
+                    Springs.staggeredEntrance(cards.take(8), stepMs = 30L, offsetDp = 10f)
                 }
                 if (previews.isEmpty()) list.addView(TextView(this).apply {
                     text = if (result.isFailure) getString(R.string.project_failed) else getString(R.string.no_projects)
-                    setTextColor(-1); textSize = 16f
+                    setTextColor(GlassStyle.TEXT_SECONDARY); textSize = 16f
+                    setPadding(0, (12 * density).toInt(), 0, 0)
                 })
                 if (entries.size > 24) {
                     val paging = LinearLayout(this)
@@ -423,6 +464,10 @@ class ProjectLibraryActivity : AppCompatActivity() {
             when (which) {
                 0 -> {
                     startActivity(Intent(this, MainActivity::class.java).putExtra("zoomart.project", entry.file.absolutePath).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                    overridePendingTransition(
+                        if (Springs.enabled()) android.R.anim.fade_in else 0,
+                        if (Springs.enabled()) android.R.anim.fade_out else 0,
+                    )
                     finish()
                 }
                 1 -> nameDialog(entry.name) { work { library.rename(entry, it) } }

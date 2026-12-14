@@ -106,4 +106,26 @@ class ReleaseIntegrityTest {
         assertEquals("Second",library.entries().single().name)
     }
 
+    @Test fun allAtelierBrandAndIconDrawablesResolveCleanly() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val drawables = listOf(
+            R.drawable.ic_blend, R.drawable.ic_brush, R.drawable.ic_clear, R.drawable.ic_delete,
+            R.drawable.ic_demo, R.drawable.ic_erase, R.drawable.ic_flip, R.drawable.ic_guide,
+            R.drawable.ic_image, R.drawable.ic_import, R.drawable.ic_layers, R.drawable.ic_lazy,
+            R.drawable.ic_more, R.drawable.ic_new, R.drawable.ic_pick, R.drawable.ic_pins,
+            R.drawable.ic_png, R.drawable.ic_redo, R.drawable.ic_resume, R.drawable.ic_rot90,
+            R.drawable.ic_select, R.drawable.ic_settings, R.drawable.ic_shapes, R.drawable.ic_studio,
+            R.drawable.ic_undo, R.drawable.ic_video, R.drawable.ic_zoom_in, R.drawable.ic_zoom_out,
+            R.drawable.ic_studio_mark, R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_monochrome,
+            R.drawable.launcher_background, R.drawable.studio_menu_background,
+            R.drawable.zoomart_icon_512, R.drawable.zoomart_icon_180,
+            R.drawable.studio_impasto_backdrop, R.drawable.hud_puck_medallion_bezel,
+            R.drawable.hud_lagoon_astrolabe_trim,
+        )
+        for (resId in drawables) {
+            assertTrue("Drawable resource id must be non-zero", resId != 0)
+            assertNotNull("Drawable $resId failed to inflate", androidx.core.content.ContextCompat.getDrawable(ctx, resId))
+        }
+    }
+
 }

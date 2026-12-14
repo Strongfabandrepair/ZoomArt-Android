@@ -419,10 +419,19 @@ class MainActivity : AppCompatActivity() {
                 val hPad = (10 * density).toInt()
                 setPadding(hPad, (4 * density).toInt(), hPad, (4 * density).toInt())
             }
-            fun update() {
+            fun update(animate: Boolean = false) {
                 setText(if (collapsed) R.string.show_tools else R.string.hide_tools)
                 contentDescription = text
-                toolsContainer?.visibility = if (collapsed) View.GONE else View.VISIBLE
+                toolsContainer?.let { tc ->
+                    if (!animate || !Springs.enabled()) {
+                        tc.visibility = if (collapsed) View.GONE else View.VISIBLE
+                        tc.alpha = 1f
+                    } else if (collapsed) {
+                        Springs.fadeThenGone(tc)
+                    } else {
+                        Springs.fadeBackIn(tc)
+                    }
+                }
                 val tlp = layoutParams as? LinearLayout.LayoutParams
                 if (tlp != null) {
                     val gap = if (!collapsed) (4 * density).toInt() else 0
@@ -436,11 +445,11 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = tlp
                 }
             }
-            update()
+            update(animate = false)
             setOnClickListener {
                 collapsed = !collapsed
                 preferences.edit().putBoolean("dock_collapsed", collapsed).apply()
-                update()
+                update(animate = true)
                 Springs.pulse(this)
                 if (::dockPanel.isInitialized) {
                     dockPanel.requestLayout()
@@ -577,7 +586,7 @@ class MainActivity : AppCompatActivity() {
             toggleSelect()
         }
         TopPillItemId.LAYERS -> TopPillActionSpec("Layers", getString(R.string.dock_layers), R.drawable.ic_layers) {
-            togglePanel(layersPanel); layersPanel.refresh()
+            togglePanel(layersPanel, stripChips["Layers"]); layersPanel.refresh()
         }
         TopPillItemId.DELETE -> TopPillActionSpec("Delete", getString(R.string.dock_delete), R.drawable.ic_delete) {
             if (canvasView.viewModel.document.selection.deleteSelection()) {
@@ -591,7 +600,7 @@ class MainActivity : AppCompatActivity() {
         TopPillItemId.BRUSH_PANEL -> TopPillActionSpec("Brush", getString(R.string.dock_brush), R.drawable.ic_brush) {
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
             canvasView.viewModel.eraseOnCurrentBrush = false
-            togglePanel(brushPanel)
+            togglePanel(brushPanel, stripChips["Brush"])
         }
         TopPillItemId.BRUSH_STUDIO -> TopPillActionSpec("Studio", getString(R.string.dock_studio), R.drawable.ic_studio) {
             openBrushStudioForActive()
@@ -612,14 +621,14 @@ class MainActivity : AppCompatActivity() {
             toggleLazy()
         }
         TopPillItemId.IMAGE -> TopPillActionSpec("Image", getString(R.string.dock_image), R.drawable.ic_image) {
-            togglePanel(imagePanel)
+            togglePanel(imagePanel, stripChips["Image"])
             imagePanel.refresh()
             if (shellOf[imagePanel]?.isShowing == true) {
                 toast(getString(R.string.image_panel_hint_toast))
             }
         }
         TopPillItemId.PINS -> TopPillActionSpec("Pins", getString(R.string.dock_pins), R.drawable.ic_pins) {
-            togglePanel(pinsPanel); pinsPanel.refresh()
+            togglePanel(pinsPanel, stripChips["Pins"]); pinsPanel.refresh()
         }
         TopPillItemId.IMPORT -> TopPillActionSpec("Import", getString(R.string.dock_import), R.drawable.ic_import) {
             launchImageImportSaf()
@@ -1591,9 +1600,9 @@ class MainActivity : AppCompatActivity() {
                 else -> R.string.pin_studio
             }
             host.addView(TextView(this).apply {
-                setText(title);textSize=18f;setTextColor(android.graphics.Color.WHITE)
+                setText(title);textSize=18f;setTextColor(GlassStyle.TEXT_PRIMARY)
                 setPadding((12*density).toInt(),(12*density).toInt(),(12*density).toInt(),(12*density).toInt())
-                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF25283D.toInt(),0xFF51445C.toInt())).apply { cornerRadius=14*density }
+                background=StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 12f)
                 androidx.core.view.ViewCompat.setAccessibilityHeading(this,true)
             },LinearLayout.LayoutParams(-1,-2))
             val scroll = ScrollView(this).apply { addView(panel) }
@@ -1658,7 +1667,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, labelHeight)
             setOnClickListener {
                 onClick()
+                val nudgeStyle = when (desc) {
+                    "Undo", "Zoom out" -> Springs.NudgeStyle.SPIN_CCW
+                    "Redo", "Rotate" -> Springs.NudgeStyle.SPIN_CW
+                    "QuickTools", "Brush", "Pick" -> Springs.NudgeStyle.TILT
+                    else -> Springs.NudgeStyle.PULSE
+                }
                 Springs.pulse(this)
+                Springs.nudgeIcon(this, nudgeStyle)
                 updateStripStates()
             }
             setOnLongClickListener {
@@ -1677,7 +1693,7 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             textSize = 9f
-            setTextColor(0xFFDADBE2.toInt())
+            setTextColor(GlassStyle.TEXT_PRIMARY)
             gravity = Gravity.CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -1745,7 +1761,7 @@ class MainActivity : AppCompatActivity() {
                     if (tool == ZoomableCanvasView.Tool.SELECT) View.VISIBLE else View.GONE
                 icon.setColorFilter(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
                 icon.alpha = if (icon.isEnabled) 1f else 0.35f
-                stripLabels[desc]?.setTextColor(if (on) GlassStyle.ACCENT else 0xFFDADBE2.toInt())
+                stripLabels[desc]?.setTextColor(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
                 stripChipContainers[desc]?.background = if (on) {
                     StudioOverlayTokens.chipBackground(density, active = true, cornerDp = 10f)
                 } else {
@@ -1821,7 +1837,7 @@ class MainActivity : AppCompatActivity() {
         ))
     }
 
-    private fun togglePanel(panel: View) {
+    private fun togglePanel(panel: View, anchor: View? = null) {
         val shell = shellOf[panel] ?: return
         if (panel === brushPanel) brushPanel.syncStabilizer(canvasView.viewModel.lazyEnabled, canvasView.viewModel.lazyBrush.radiusScreen,canvasView.viewModel.lazyBrush.mode)
         val wasOpen = shell.isShowing
@@ -1837,7 +1853,7 @@ class MainActivity : AppCompatActivity() {
         if (wasOpen) {
             shell.dismiss()
         } else {
-            shell.show()
+            shell.show(anchor)
         }
     }
 

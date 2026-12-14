@@ -11,6 +11,7 @@ import com.example.zoomart.R
 import com.example.zoomart.model.*
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.*
@@ -43,8 +44,8 @@ class BrushPanel(
     private var selectedName = context.getString(R.string.custom_ink_name)
     private lateinit var body: LinearLayout
     private lateinit var pressureAlpha: CheckBox
-    private val ink = 0xFF242635.toInt()
-    private val accent = 0xFFAE5A19.toInt()
+    private val ink = GlassStyle.LIGHT_INK
+    private val accent = 0xFFC8652B.toInt()
 
     init {
         orientation = VERTICAL
@@ -52,11 +53,10 @@ class BrushPanel(
         layoutParams = LayoutParams(dp(panelWidth), LayoutParams.WRAP_CONTENT)
         title.apply {
             text = context.getString(R.string.brush_atelier_subtitle)
-            textSize = 17f; setTextColor(Color.WHITE)
+            textSize = 17f; setTextColor(GlassStyle.TEXT_PRIMARY)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF25283D.toInt(), 0xFF51445C.toInt())).apply { cornerRadius = dp(18).toFloat() }
+            background = StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 16f)
         }
         addView(title, LayoutParams(-1, -2))
         val scroll = ScrollView(context).apply { isFillViewport = false; clipToPadding = false }

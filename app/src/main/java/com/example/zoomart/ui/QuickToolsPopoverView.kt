@@ -63,7 +63,7 @@ class QuickToolsPopoverView(
     init {
         visibility = GONE
         isClickable = true
-        setBackgroundColor(0x330B101C)
+        setBackgroundColor(0x440D0C0B)
         setOnClickListener { close() }
 
         card = LinearLayout(context).apply {
@@ -217,6 +217,7 @@ class QuickToolsPopoverView(
             parentW.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels,
             parentH.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels,
         )
+        Springs.showPopFromAnchor(card, 0f, -12f * d)
         post {
             val pw = (parent as? View)?.width ?: width
             val ph = (parent as? View)?.height ?: height

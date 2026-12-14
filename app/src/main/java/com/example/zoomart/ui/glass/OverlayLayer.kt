@@ -159,7 +159,7 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
             dock?.setAutoHidden(true)
             for (entry in hudWidgets) {
                 if (!entry.keepVisibleOnUiHide && entry.view.visibility == VISIBLE) {
-                    entry.view.animate().alpha(0.18f).setDuration(140L).start()
+                    Springs.springAlpha(entry.view, 0.18f)
                 }
             }
         } else {
@@ -170,7 +170,7 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
             dock?.setAutoHidden(false)
             for (entry in hudWidgets) {
                 if (!entry.keepVisibleOnUiHide && entry.view.visibility == VISIBLE) {
-                    entry.view.animate().alpha(1f).setDuration(160L).start()
+                    Springs.springAlpha(entry.view, 1f)
                 }
             }
         }

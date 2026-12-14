@@ -2,7 +2,7 @@
 
 > Historical planning/engineering record. For the current product behavior, brush collection and verification status, use the [documentation index](README.md) and [user guide](USER_GUIDE.md). Earlier test counts and release targets below are preserved as historical evidence.
 >
-> **Subsequent compact-screen & HUD updates (December 2026):** Compact widths (`360dp`/`411dp` phone portrait & landscape) also apply synchronized `>= 9sp` uniform label autosizing on `LeftBrushPaletteView` (leaving tablet layout unchanged), add a persistent `Active Mode` badge + highlighted active tool chips alongside explicit **Done** / **Cancel** on the Shapes modal, and suppress stylus hover reticles over all HUD surfaces (`OverlayLayer.containsHudAt`).
+> **Current Atelier & Motion updates (December 2026):** Compact widths (`360dp`/`411dp` phone portrait & landscape) step `AtelierChromeDrawable` down automatically from ornate double-bevel brass framing to a slim brass hairline bevel + micro corner studs while preserving synchronized `>= 9sp` uniform label autosizing on `LeftBrushPaletteView` (leaving tablet ornate framing unchanged), apply deep teal-slate enamel (`#0E2D33`) + copper-amber active tool glow (`#C8652B`/`#F09446`) + persistent `Active Mode` badge + explicit **Done** / **Cancel** / **✕** safe dismissal, suppress stylus hover reticles over HUD surfaces (`OverlayLayer.containsHudAt`), and use interruptible `Springs` micro-interactions with instant Reduce Motion (`Springs.enabled()`) fallback.
 
 ## Source of truth / brief
 

@@ -90,6 +90,14 @@ class LagoonMenuView(
 
     private val outerArcRect = RectF()
     private val innerArcRect = RectF()
+    private val trimRect = RectF()
+    private val trimBitmap: android.graphics.Bitmap? by lazy {
+        runCatching {
+            android.graphics.BitmapFactory.decodeResource(resources, R.drawable.hud_lagoon_astrolabe_trim)
+                ?.takeIf { it.width > 16 && it.height > 16 }
+        }.getOrNull()
+    }
+    private val trimPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -262,8 +270,20 @@ class LagoonMenuView(
             canvas.drawText(wedgeLabel(wedge), tx, ty + 3f * d, labelPaint)
         }
 
-        // Outer glass rim
-        canvas.drawArc(outerArcRect, if (mirrored) 180f else 270f, 90f, false, strokePaint)
+        // Outer brass astrolabe trim (bitmap or clean vector fallback)
+        val trim = trimBitmap
+        if (trim != null) {
+            canvas.save()
+            if (mirrored) {
+                canvas.scale(-1f, 1f, width * 0.5f, 0f)
+            }
+            val span = outerRadiusPx / 0.85f
+            trimRect.set(0f, oy - span, span, oy)
+            canvas.drawBitmap(trim, null, trimRect, trimPaint)
+            canvas.restore()
+        } else {
+            canvas.drawArc(outerArcRect, if (mirrored) 180f else 270f, 90f, false, strokePaint)
+        }
 
         // Inner anchor quarter-disc (UI quick-toggle / status indicator)
         fillPaint.color = StudioOverlayTokens.LAGOON_SURFACE
@@ -297,6 +317,9 @@ class LagoonMenuView(
                 if (trackingTouch) {
                     parent?.requestDisallowInterceptTouchEvent(true)
                     GlassStyle.pressTap(context)
+                    pivotX = ox
+                    pivotY = oy
+                    com.example.zoomart.ui.glass.Springs.springScale(this, 0.97f, stiffness = 620f, damping = 0.78f)
                     invalidate()
                 }
                 return trackingTouch
@@ -319,6 +342,7 @@ class LagoonMenuView(
                 isFlicking = false
                 trackingTouch = false
                 parent?.requestDisallowInterceptTouchEvent(false)
+                com.example.zoomart.ui.glass.Springs.springScale(this, 1f, stiffness = 500f, damping = 0.68f)
                 invalidate()
                 if (chosen != null) {
                     GlassStyle.selectionTap(context)
@@ -331,6 +355,7 @@ class LagoonMenuView(
                 isFlicking = false
                 trackingTouch = false
                 parent?.requestDisallowInterceptTouchEvent(false)
+                com.example.zoomart.ui.glass.Springs.springScale(this, 1f, stiffness = 500f, damping = 0.68f)
                 invalidate()
                 return true
             }

@@ -477,6 +477,8 @@ class LeftBrushPaletteView(
         lastViewportH = viewportH
         val compact = HudResponsivePolicy.isCompactFormFactor(viewportW, viewportH, d)
         compactLabelModeForTest = compact
+        strip.background = StudioOverlayTokens.verticalStripBackground(d, cornerDp = 16f, ornate = !compact)
+        drawerContainer.background = StudioOverlayTokens.studioModalBackground(d, ornate = !compact)
         val fontScale = resources.configuration.fontScale.coerceAtLeast(0.85f)
         val minTap = (48f * d).roundToInt()
 
@@ -698,6 +700,9 @@ class LeftBrushPaletteView(
             lastDrawerShiftPx = 0
         }
         drawerContainer.visibility = if (open) VISIBLE else GONE
+        if (open && !wasOpen) {
+            Springs.showPopFromAnchor(drawerContainer, if (drawerOnLeft) 10f * d else -10f * d, 0f)
+        }
         stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
         applyDesiredVisibility()
         if (open) rebuildDrawer()

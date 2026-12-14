@@ -9,7 +9,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.text.HtmlCompat
 import androidx.core.view.ViewCompat
+import com.example.zoomart.ui.glass.Brand
 import com.example.zoomart.ui.glass.GlassStyle
+import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 
 /** Offline native reader. The build packages the same guide maintained in docs/. */
 class UserGuideActivity : AppCompatActivity() {
@@ -20,24 +23,32 @@ class UserGuideActivity : AppCompatActivity() {
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(16),dp(12),dp(16),dp(12))
-            background=GlassStyle.panelBackground(density)
+            setBackgroundColor(Brand.BACKGROUND)
         }
         val toolbar=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
         val back=Button(this).apply {
-            setText(R.string.guide_back);GlassStyle.button(this);minHeight=dp(48)
-            setOnClickListener { finish() }
+            setText(R.string.guide_back);GlassStyle.button(this);Springs.attachPressFeedback(this);minHeight=dp(48)
+            setOnClickListener {
+                Springs.pulse(this)
+                finish()
+                overridePendingTransition(
+                    if (Springs.enabled()) android.R.anim.fade_in else 0,
+                    if (Springs.enabled()) android.R.anim.fade_out else 0,
+                )
+            }
         }
         toolbar.addView(back,LinearLayout.LayoutParams(-2,-2))
         val title=TextView(this).apply {
-            setText(R.string.user_guide);textSize=22f;setTextColor(GlassStyle.TEXT_PRIMARY)
+            setText(R.string.user_guide);textSize=22f;setTextColor(StudioOverlayTokens.ACCENT_GOLD)
+            typeface=android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF,android.graphics.Typeface.BOLD)
             setPadding(dp(12),0,0,0);ViewCompat.setAccessibilityHeading(this,true)
         }
         toolbar.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         root.addView(toolbar,LinearLayout.LayoutParams(-1,-2))
         val topics=Button(this).apply {
-            setText(R.string.guide_topics);GlassStyle.button(this);minHeight=dp(48)
+            setText(R.string.guide_topics);GlassStyle.button(this);Springs.attachPressFeedback(this);minHeight=dp(48)
         }
-        root.addView(topics,LinearLayout.LayoutParams(-1,-2))
+        root.addView(topics,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8);bottomMargin=dp(6) })
         val scroll=ScrollView(this).apply { id=R.id.user_guide_scroll;isFillViewport=true }
         val body=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
@@ -54,8 +65,8 @@ class UserGuideActivity : AppCompatActivity() {
         fun paragraph(text: String,heading: Boolean=false) {
             val label=TextView(this).apply {
                 this.text=if(heading) text else inlineText(text)
-                textSize=if(heading) 22f else 16f
-                setTextColor(GlassStyle.TEXT_PRIMARY)
+                textSize=if(heading) 21f else 16f
+                setTextColor(if(heading) StudioOverlayTokens.ACCENT_GOLD else GlassStyle.TEXT_PRIMARY)
                 setLineSpacing(dp(4).toFloat(),1f)
                 setPadding(0,dp(if(heading) 24 else 6),0,dp(8))
                 if(heading) {

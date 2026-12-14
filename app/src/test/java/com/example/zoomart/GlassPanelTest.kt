@@ -582,4 +582,60 @@ class GlassPanelTest {
             SessionWriter.awaitIdle()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun tabletPanelsUseOrnateBrassChrome() {
+        clearPanelPrefs()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = activity.findViewById<FrameLayout>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            val darkPanel = (0 until activity.overlay.childCount)
+                .map { activity.overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "LayersPanel" }
+            assertTrue("Tablet panel should use ornate brass framing", darkPanel.isOrnateChromeForTest)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun compactPhoneStepsDownToSlimBrassChromeAndReduceMotionSnapsInstantly() {
+        clearPanelPrefs()
+        val prev = com.example.zoomart.ui.glass.Springs.forceDisabledForTest
+        com.example.zoomart.ui.glass.Springs.forceDisabledForTest = true
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = activity.findViewById<FrameLayout>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 360, 640)
+            val darkPanel = (0 until activity.overlay.childCount)
+                .map { activity.overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "LayersPanel" }
+            assertFalse("Compact phone should step down from ornate filigree", darkPanel.isOrnateChromeForTest)
+            darkPanel.show()
+            assertEquals(View.VISIBLE, darkPanel.visibility)
+            assertEquals(1f, darkPanel.alpha, 0.001f)
+            assertEquals(1f, darkPanel.scaleX, 0.001f)
+            assertEquals(0f, darkPanel.translationY, 0.001f)
+        } finally {
+            com.example.zoomart.ui.glass.Springs.forceDisabledForTest = prev
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
 }

@@ -1,19 +1,29 @@
 <resources>
-    <!-- Orbital identity; legacy color names below remain for compatibility. -->
-    <color name="brand_orbit_lavender">#C7A1FF</color>
-    <color name="brand_orbit_teal">#88DFD0</color>
-    <color name="brand_nib_copper">#FFC38A</color>
-    <color name="brand_background">#111929</color>      <!-- dark navy canvas -->
-    <color name="brand_blue">#2E66F6</color>            <!-- inner-ring blue -->
-    <color name="brand_blue_dark">#1E4FB8</color>        <!-- pressed/active blue -->
-    <color name="brand_white">#FFFFFF</color>            <!-- outer ring / text -->
-    <color name="brand_navy">#16181D</color>             <!-- glass panel base -->
-    <color name="brand_scrim">#B816181D</color>          <!-- 72% opaque glass scrim -->
+    <!-- ZoomArt Atelier Gold & Peacock Teal identity; legacy names retained for compatibility. -->
+    <color name="brand_orbit_lavender">#D9A441</color>
+    <color name="brand_orbit_teal">#1CA7B8</color>
+    <color name="brand_nib_copper">#C8652B</color>
+    <color name="brand_background">#0D0C0B</color>      <!-- matte obsidian canvas -->
+    <color name="brand_blue">#1CA7B8</color>            <!-- peacock teal accent -->
+    <color name="brand_blue_dark">#0E2D33</color>       <!-- deep teal enamel -->
+    <color name="brand_white">#F3E7D2</color>           <!-- warm champagne ivory -->
+    <color name="brand_navy">#121110</color>            <!-- smoked obsidian surface -->
+    <color name="brand_scrim">#DC121110</color>         <!-- smoked glass scrim -->
 
-    <!-- UI text (glass dark-mode contrast) -->
-    <color name="text_primary">#E8EAEE</color>
-    <color name="text_secondary">#9AA3AF</color>
+    <!-- Atelier Gold & Brass accents -->
+    <color name="atelier_brass">#D9A441</color>
+    <color name="atelier_gold">#F3CF7A</color>
+    <color name="atelier_brass_shadow">#8C5E2A</color>
+    <color name="atelier_copper">#C8652B</color>
+    <color name="atelier_copper_glow">#F09446</color>
+    <color name="atelier_teal_enamel">#0E2D33</color>
+    <color name="atelier_teal_enamel_mid">#16424A</color>
+    <color name="atelier_peacock_glow">#4EDCE6</color>
 
-    <!-- Legacy -->
-    <color name="ic_launcher_background">#1B1E27</color>
+    <!-- UI text (WCAG AA on dark obsidian & deep teal enamel) -->
+    <color name="text_primary">#F3E7D2</color>
+    <color name="text_secondary">#C7BBA6</color>
+
+    <!-- Launcher adaptive background -->
+    <color name="ic_launcher_background">#0D0C0B</color>
 </resources>

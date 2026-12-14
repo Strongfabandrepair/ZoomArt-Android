@@ -95,7 +95,7 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
             contentDescription = "color value slider"
             progressTintList = ColorStateList.valueOf(GlassStyle.ACCENT)
             thumbTintList = ColorStateList.valueOf(GlassStyle.ACCENT)
-            progressBackgroundTintList = ColorStateList.valueOf(0xFF3C3C42.toInt())
+            progressBackgroundTintList = ColorStateList.valueOf(0xFF16424A.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -147,13 +147,18 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
         }
         private val gapPaint = Paint().apply {
             isAntiAlias = true
-            color = 0xFF1C1D21.toInt() // measured dark chrome between ring+swatch
+            color = 0xFF0E2D33.toInt() // deep teal enamel behind ring+swatch
+        }
+        private val bezelPaint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.STROKE
+            color = 0xFFD9A441.toInt() // burnished brass astrolabe bezel
         }
         private val swatchBorderPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = 0xFF3C3C3C.toInt()
+            strokeWidth = 2.5f
+            color = 0xFFD9A441.toInt()
         }
         private val swatchPaint = Paint().apply { isAntiAlias = true }
         private val markerPaint = Paint().apply {
@@ -163,9 +168,10 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
         private val markerBorderPaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = 0xFF1E1E1E.toInt()
+            strokeWidth = 2.2f
+            color = 0xFF0D0C0B.toInt()
         }
+        private var dragging = false
 
         private var shaderSet = false
 
@@ -212,29 +218,52 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
             val outer = radii()[1]
             val mid = (inner + outer) / 2f
 
-            // neutral gap disc under everything (dark chrome)
+            // neutral gap disc under everything (deep teal enamel)
             canvas.drawCircle(cx, cy, mid, gapPaint)
             // the muted hue annulus
             ringPaint.strokeWidth = outer - inner
             canvas.drawCircle(cx, cy, mid, ringPaint)
+            // burnished brass astrolabe outer bezel + 12 tick notches
+            val d = resources.displayMetrics.density
+            bezelPaint.strokeWidth = 1.8f * d
+            canvas.drawCircle(cx, cy, outer + 1.5f * d, bezelPaint)
+            canvas.drawCircle(cx, cy, inner - 1f * d, bezelPaint)
+            bezelPaint.strokeWidth = 1.2f * d
+            for (i in 0 until 12) {
+                val rad = Math.toRadians(i * 30.0)
+                val cosA = kotlin.math.cos(rad).toFloat()
+                val sinA = kotlin.math.sin(rad).toFloat()
+                canvas.drawLine(
+                    cx + cosA * (outer - 1f * d),
+                    cy + sinA * (outer - 1f * d),
+                    cx + cosA * (outer + 4f * d),
+                    cy + sinA * (outer + 4f * d),
+                    bezelPaint,
+                )
+            }
             // center swatch: the CURRENT color (true V from the slider)
             val swatchR = outer * WheelGeometry.CENTER_SWATCH_FRACTION
             swatchPaint.color = swatchGetter()
             canvas.drawCircle(cx, cy, swatchR, swatchPaint)
             canvas.drawCircle(cx, cy, swatchR, swatchBorderPaint)
 
-            // marker: small white dot with ink border at (hue, sat)
+            // marker: crisp white dot with obsidian border at (hue, sat)
             val r = WheelGeometry.radiusFromSaturation(satGetter(), inner, outer)
             val dxy = WheelGeometry.deltaFromHue(hueGetter(), r)
             val mx = cx + dxy[0]
             val my = cy + dxy[1]
-            canvas.drawCircle(mx, my, resources.displayMetrics.density * 5f, markerPaint)
-            canvas.drawCircle(mx, my, resources.displayMetrics.density * 5f, markerBorderPaint)
+            val mr = d * (if (dragging) 6.5f else 5f)
+            canvas.drawCircle(mx, my, mr, markerPaint)
+            canvas.drawCircle(mx, my, mr, markerBorderPaint)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        dragging = true
+                        com.example.zoomart.ui.glass.Springs.tick(this)
+                    }
                     val cx = width / 2f
                     val cy = height / 2f
                     val inner = radii()[0]
@@ -248,7 +277,11 @@ class ColorWheelView(context: Context) : LinearLayout(context) {
                     invalidate()
                     return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    invalidate()
+                    return true
+                }
             }
             return super.onTouchEvent(event)
         }

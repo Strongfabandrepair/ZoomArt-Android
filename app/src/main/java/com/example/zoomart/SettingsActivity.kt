@@ -18,9 +18,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.zoomart.model.BrushPresets
+import com.example.zoomart.ui.glass.AtelierChromeDrawable
 import com.example.zoomart.ui.glass.Brand
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 
 /**
  * v0.7.0 settings screen. Lets the user configure the app before opening
@@ -63,22 +65,23 @@ class SettingsActivity : AppCompatActivity() {
             setBackgroundColor(Brand.BACKGROUND)
         }
 
-        root.addView(com.example.zoomart.ui.StudioBackdrop(this),FrameLayout.LayoutParams(-1,-1))
-        // Responsive branded card.
+        root.addView(com.example.zoomart.ui.StudioBackdrop(this, impasto = true),FrameLayout.LayoutParams(-1,-1))
+        // Responsive smoked-glass Atelier card.
         val cardW = minOf((screenW * 0.88f).toInt(), (density * 560).toInt())
         val card = FrameLayout(this).apply {
             val pad = (density * 24).toInt()
             setPadding(pad, pad, pad, pad)
-            background = GlassStyle.panelBackground(density)
-            foreground = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = GlassStyle.CORNER_DP * density
-                setStroke(maxOf(1, density.toInt()), GlassStyle.BORDER)
-            }
-            elevation = GlassStyle.ELEVATION_DP * density
+            background = AtelierChromeDrawable(
+                AtelierChromeDrawable.Style.FROSTED_CARD,
+                density,
+                isOrnate = false,
+                cornerDp = 22f,
+            )
+            elevation = (12f * density)
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, width, height, GlassStyle.CORNER_DP * density)
+                    outline.setRoundRect(0, 0, width, height, 22f * density)
                 }
             }
             val lp = FrameLayout.LayoutParams(cardW, FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -94,7 +97,7 @@ class SettingsActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = getString(R.string.settings_title)
             textSize = 28f
-            setTextColor(Brand.WHITE)
+            setTextColor(StudioOverlayTokens.ACCENT_GOLD)
             typeface = android.graphics.Typeface.create(
                 android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
             setPadding(0, 0, 0, (density * 24).toInt())
@@ -229,7 +232,10 @@ class SettingsActivity : AppCompatActivity() {
         val doneBtn = glassButton(getString(R.string.done_action)) {
             setResult(RESULT_OK)
             finish()
-            overridePendingTransition(0, 0)
+            overridePendingTransition(
+                if (Springs.enabled()) android.R.anim.fade_in else 0,
+                if (Springs.enabled()) android.R.anim.fade_out else 0,
+            )
         }
         col.addView(doneBtn)
 
@@ -242,12 +248,8 @@ class SettingsActivity : AppCompatActivity() {
         })
 
         mainHandler.postDelayed({
-            card.alpha = 0f
-            card.scaleX = 0.92f
-            card.scaleY = 0.92f
-            card.alpha = 1f
-            Springs.springScale(card, 1f)
-        }, 60L)
+            Springs.showPop(card)
+        }, 50L)
     }
 
     private fun refreshPreset() {
@@ -299,7 +301,18 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = checked
             contentDescription = label
             minimumHeight = (resources.displayMetrics.density * 48).toInt()
-            setOnCheckedChangeListener { _, c -> onChange(c) }
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(StudioOverlayTokens.ACCENT_GOLD, GlassStyle.TEXT_SECONDARY),
+            )
+            trackTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(StudioOverlayTokens.ACCENT_COPPER_DEEP, StudioOverlayTokens.ORBIT_VIOLET),
+            )
+            setOnCheckedChangeListener { _, c ->
+                Springs.tick(this)
+                onChange(c)
+            }
         }
         row.addView(sw, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))

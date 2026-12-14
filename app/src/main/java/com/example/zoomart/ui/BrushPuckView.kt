@@ -68,7 +68,7 @@ class BrushPuckView(
             invalidate()
         }
 
-    var activeColor: Int = 0xFF2E66F6.toInt()
+    var activeColor: Int = 0xFF1CA7B8.toInt()
         set(value) {
             field = value
             Color.colorToHSV(value, hsv)
@@ -156,6 +156,20 @@ class BrushPuckView(
     private val innerR = 32f * d
     private val coreR = 17f * d
     private val badgeR = 12f * d
+    private var lastTickStep = -1
+    private val bezelBitmap: android.graphics.Bitmap? by lazy {
+        runCatching {
+            android.graphics.BitmapFactory.decodeResource(resources, R.drawable.hud_puck_medallion_bezel)
+                ?.takeIf { it.width > 16 && it.height > 16 }
+        }.getOrNull()
+    }
+    private val bezelRect = RectF()
+    private val bezelPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val brassRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f * d
+        color = StudioOverlayTokens.ACCENT_BRASS
+    }
 
     private val prefs = context.getSharedPreferences("zoomart_panels", Context.MODE_PRIVATE)
     private var dragMode = DragMode.NONE
@@ -206,7 +220,7 @@ class BrushPuckView(
     private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = StudioOverlayTokens.ORBIT_VIOLET
+        color = StudioOverlayTokens.ORBIT_TEAL
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -217,7 +231,7 @@ class BrushPuckView(
     private val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 8f * d
-        color = StudioOverlayTokens.ACCENT_TEAL
+        color = StudioOverlayTokens.PEACOCK_GLOW
     }
     private val hueRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -394,9 +408,17 @@ class BrushPuckView(
         val cx = width * 0.5f
         val cy = height * 0.5f
 
-        // Base glass disc
+        // Base dark enamel disc + ornate brass astrolabe medallion bezel
         canvas.drawCircle(cx, cy, outerR + 3f * d, bgPaint)
-        canvas.drawCircle(cx, cy, outerR + 3f * d, borderPaint)
+        val bezel = bezelBitmap
+        if (bezel != null) {
+            val r = outerR + 8f * d
+            bezelRect.set(cx - r, cy - r, cx + r, cy + r)
+            canvas.drawBitmap(bezel, null, bezelRect, bezelPaint)
+        } else {
+            canvas.drawCircle(cx, cy, outerR + 3f * d, brassRimPaint)
+        }
+        canvas.drawCircle(cx, cy, outerR + 1.5f * d, borderPaint)
 
         outerRect.set(cx - outerR + 4f * d, cy - outerR + 4f * d, cx + outerR - 4f * d, cy + outerR - 4f * d)
         innerRect.set(cx - innerR + 2f * d, cy - innerR + 2f * d, cx + innerR - 2f * d, cy + innerR - 2f * d)
@@ -503,6 +525,7 @@ class BrushPuckView(
 
                 if (hitMode) {
                     GlassStyle.selectionTap(context)
+                    com.example.zoomart.ui.glass.Springs.pulse(this)
                     mode = if (mode == PuckMode.BRUSH) PuckMode.COLOR else PuckMode.BRUSH
                     dragMode = DragMode.NONE
                     return true
@@ -592,6 +615,11 @@ class BrushPuckView(
                         if (dragMode == DragMode.SCRUB_SIZE) {
                             val nextSize = (startSize + dx / (2.2f * d)).coerceIn(1f, 160f)
                             brushSizePx = nextSize
+                            val step = (nextSize / 10f).toInt()
+                            if (step != lastTickStep) {
+                                lastTickStep = step
+                                com.example.zoomart.ui.glass.Springs.tick(this)
+                            }
                             onSizeChanged(nextSize)
                             onScrubStateChanged(
                                 true, nextSize, brushOpacity, activeColor,
@@ -604,6 +632,11 @@ class BrushPuckView(
                         } else {
                             val nextOp = (startOpacity - dy / (150f * d)).coerceIn(0.05f, 1f)
                             brushOpacity = nextOp
+                            val step = (nextOp * 10f).toInt()
+                            if (step != lastTickStep) {
+                                lastTickStep = step
+                                com.example.zoomart.ui.glass.Springs.tick(this)
+                            }
                             onOpacityChanged(nextOp)
                             onScrubStateChanged(
                                 true, brushSizePx, nextOp, activeColor,
@@ -631,10 +664,14 @@ class BrushPuckView(
                     return true
                 }
                 if (wasDrag != DragMode.NONE) {
+                    lastTickStep = -1
                     onScrubStateChanged(false, brushSizePx, brushOpacity, activeColor, "")
-                    if (!moved && event.actionMasked == MotionEvent.ACTION_UP) {
+                    if (moved) {
+                        com.example.zoomart.ui.glass.Springs.pulse(this)
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
                         // Tap center -> toggle Brush <-> Eraser
                         GlassStyle.selectionTap(context)
+                        com.example.zoomart.ui.glass.Springs.pulse(this)
                         onToggleEraser()
                     }
                 }

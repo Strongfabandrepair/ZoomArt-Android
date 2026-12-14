@@ -198,30 +198,44 @@ class ZoomableCanvasView @JvmOverloads constructor(
 
     private val readoutPaint = Paint().apply {
         isAntiAlias = true
-        // v0.7.0: neutral text on the crisp dark chip (measured chrome)
-        color = 0xFFECEDEF.toInt()
-        textSize = 14f * resources.displayMetrics.density
+        // Atelier warm champagne-ivory readout text
+        color = 0xFFF3E7D2.toInt()
+        textSize = 13.5f * resources.displayMetrics.density
     }
 
-    /** v0.7.0: the LEVEL NUMBER renders in the amber accent (spec 6). */
+    /** Luminous brushed gold LEVEL NUMBER accent. */
     private val readoutAccentPaint = Paint().apply {
         isAntiAlias = true
-        color = 0xFFFFAD01.toInt()
-        textSize = 14f * resources.displayMetrics.density
+        color = 0xFFF3CF7A.toInt()
+        textSize = 13.5f * resources.displayMetrics.density
     }
 
-    /** v0.7.0: the HUD chip's near-opaque neutral fill (spec 6). */
+    /** Deep teal enamel HUD capsule fill. */
     private val hudChipPaint = Paint().apply {
         isAntiAlias = true
-        color = 0xE616171B.toInt()
+        color = 0xEE0E2D33.toInt()
     }
     private val hudBorderPaint = Paint().apply {
         isAntiAlias = true
         style = Paint.Style.STROKE
-        strokeWidth = 1f
-        color = 0x1FFFFFFF.toInt()
+        strokeWidth = (1.5f * resources.displayMetrics.density).coerceAtLeast(1.2f)
+        color = 0xFFD9A441.toInt()
     }
+    private val hudInnerBorderPaint = Paint().apply {
+        isAntiAlias = true
+        style = Paint.Style.STROKE
+        strokeWidth = 0.8f * resources.displayMetrics.density
+        color = 0x661CA7B8
+    }
+    private val hudDiamondPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFFF3CF7A.toInt()
+    }
+    private val hudDiamondPath = Path()
     private val hudChipRect = RectF()
+    private val hudInnerRect = RectF()
+    private var lastZoomPulseDepth = -1
+    private var zoomPulseUntilMs = 0L
 
     // ----- S Pen Hover Reticle -----
     private var hoverActive: Boolean = false
@@ -1632,13 +1646,26 @@ class ZoomableCanvasView @JvmOverloads constructor(
     }
 
     /**
-     * Zoom depth chip drawn upright at bottom-right so the top-center floating
-     * pill toolbar stays unobstructed (matches the Sketchbook tablet layout).
+     * Beveled burnished-brass zoom/level capsule drawn upright at bottom-right.
+     * Pulses its brass highlight rim briefly on depth-level transitions when not actively drawing.
      */
     private fun drawZoomReadout(canvas: Canvas) {
         val text = cameraReadout()
+        val depth = viewModel.camera.level.depth
+        val now = SystemClock.uptimeMillis()
+        if (lastZoomPulseDepth == -1) {
+            lastZoomPulseDepth = depth
+        } else if (depth != lastZoomPulseDepth) {
+            lastZoomPulseDepth = depth
+            if (!isDrawing && com.example.zoomart.ui.glass.Springs.enabled()) {
+                zoomPulseUntilMs = now + 320L
+            }
+        }
+        val pulsing = !isDrawing && now < zoomPulseUntilMs && com.example.zoomart.ui.glass.Springs.enabled()
+        val pulseT = if (pulsing) ((zoomPulseUntilMs - now) / 320f).coerceIn(0f, 1f) else 0f
+
         val d = resources.displayMetrics.density
-        val padH = 12f * d
+        val padH = 14f * d
         val padV = 6f * d
         val split = text.lastIndexOf(' ')
         val label = text.substring(0, split + 1)
@@ -1651,12 +1678,33 @@ class ZoomableCanvasView @JvmOverloads constructor(
         val left = (width - chipW - margin).coerceAtLeast(margin)
         val top = (height - chipH - margin).coerceAtLeast(margin)
         hudChipRect.set(left, top, left + chipW, top + chipH)
-        val radius = 8f * d
+        val radius = chipH * 0.48f
         canvas.drawRoundRect(hudChipRect, radius, radius, hudChipPaint)
+        val inset = 2.2f * d
+        hudInnerRect.set(left + inset, top + inset, left + chipW - inset, top + chipH - inset)
+        canvas.drawRoundRect(hudInnerRect, (radius - inset).coerceAtLeast(2f * d), (radius - inset).coerceAtLeast(2f * d), hudInnerBorderPaint)
+        hudBorderPaint.color = if (pulsing) 0xFFF3CF7A.toInt() else 0xFFD9A441.toInt()
+        hudBorderPaint.strokeWidth = (1.5f + pulseT * 1.1f) * d
         canvas.drawRoundRect(hudChipRect, radius, radius, hudBorderPaint)
+        // Left & right brass diamond finials on the capsule rim
+        val cy = top + chipH * 0.5f
+        val dr = 2.6f * d
+        drawCapsuleDiamond(canvas, left + 1f * d, cy, dr)
+        drawCapsuleDiamond(canvas, left + chipW - 1f * d, cy, dr)
         val baseline = top + padV + readoutPaint.textSize * 0.8f
         canvas.drawText(label, left + padH, baseline, readoutPaint)
         canvas.drawText(number, left + padH + labelW, baseline, readoutAccentPaint)
+        if (pulsing) postInvalidateOnAnimation()
+    }
+
+    private fun drawCapsuleDiamond(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        hudDiamondPath.rewind()
+        hudDiamondPath.moveTo(cx, cy - r)
+        hudDiamondPath.lineTo(cx + r, cy)
+        hudDiamondPath.lineTo(cx, cy + r)
+        hudDiamondPath.lineTo(cx - r, cy)
+        hudDiamondPath.close()
+        canvas.drawPath(hudDiamondPath, hudDiamondPaint)
     }
 
     fun cameraReadout(): String {

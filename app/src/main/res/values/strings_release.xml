@@ -1,7 +1,7 @@
 <resources>
 <string name="app_name">ZoomArt</string>
 <string name="brand_tagline">A little mark. An endless world.</string>
-<string name="project_library">Your studio</string>
+<string name="project_library">Your Studio</string>
 <string name="save_checkpoint">Save copy</string>
 <string name="import_project">Import</string>
 <string name="trash_projects">Trash</string>

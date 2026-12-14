@@ -74,6 +74,8 @@ class AccessibilityAndLocalizationTest {
             Brand.BACKGROUND,
             0xFF1B2335.toInt(),
             0xFF171F30.toInt(),
+            StudioOverlayTokens.ORBIT_TEAL,
+            StudioOverlayTokens.ORBIT_VIOLET,
             StudioOverlayTokens.FLOATING_PANEL_BG,
             StudioOverlayTokens.STUDIO_MODAL_BG,
         )

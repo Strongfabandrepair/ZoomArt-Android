@@ -4,13 +4,13 @@
 
 <p align="center">
   <a href="https://github.com/Strongfabandrepair/ZoomArt-Android/actions/workflows/android.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/Strongfabandrepair/ZoomArt-Android/android.yml?branch=main&label=CI&style=flat-square&color=88DFD0" alt="CI Status" />
+    <img src="https://img.shields.io/github/actions/workflow/status/Strongfabandrepair/ZoomArt-Android/android.yml?branch=main&label=CI&style=flat-square&color=1CA7B8" alt="CI Status" />
   </a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9336)-C7A1FF?style=flat-square&logo=android&logoColor=111929" alt="Android API 26-36" />
-  <img src="https://img.shields.io/badge/Kotlin-JDK%2017-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin / JDK 17" />
-  <img src="https://img.shields.io/badge/Version-0.7.0%20(dev)-FFC38A?style=flat-square&logo=android&logoColor=111929" alt="Version 0.7.0" />
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9336)-D9A441?style=flat-square&logo=android&logoColor=0D0C0B" alt="Android API 26-36" />
+  <img src="https://img.shields.io/badge/Kotlin-JDK%2017-16424A?style=flat-square&logo=kotlin&logoColor=F3E7D2" alt="Kotlin / JDK 17" />
+  <img src="https://img.shields.io/badge/Version-0.7.0%20(dev)-C8652B?style=flat-square&logo=android&logoColor=F3E7D2" alt="Version 0.7.0" />
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-F4F1FA?style=flat-square" alt="MIT License" />
+    <img src="https://img.shields.io/badge/License-MIT-F3E7D2?style=flat-square" alt="MIT License" />
   </a>
 </p>
 
@@ -18,7 +18,7 @@
 
 **A little mark. An endless world.**
 
-ZoomArt is an Android infinite-zoom drawing studio combining a **Sketchbook Tablet + Sketchbook Pro hybrid workspace** with a **Custom Brush Studio** and nested local zoom-coordinate rendering. Its orbital dark-glass visual identity unifies the animated welcome screen, corner **Lagoon** marking menu, draggable **Brush Puck**, vertical **Brush Palette**, floating **Layer Stack**, and searchable project library.
+ZoomArt is an Android infinite-zoom drawing studio combining a **Sketchbook Tablet + Sketchbook Pro hybrid workspace** with a **Custom Brush Studio** and nested local zoom-coordinate rendering. Its **Atelier Gold & Peacock Teal** visual identity pairs a matte-obsidian impasto welcome backdrop and frosted smoked-glass cards with deep teal-slate enamel containers, burnished brass framing, luminous copper-amber active states, tactile spring micro-interactions, and a 28-icon unified vector suite across the welcome screen, corner **Lagoon** marking menu, medallion **Brush Puck**, vertical **Brush Palette**, floating **Layer Stack**, and **Your Studio** project library.
 
 > **Development Status:** Currently **0.7.0** (pre-release) for **Android 8.0+ (API 26)**, targeting **API 36**. Deep zoom has resource and precision limits; imported images remain raster images.
 
@@ -29,7 +29,7 @@ ZoomArt is an Android infinite-zoom drawing studio combining a **Sketchbook Tabl
 - **[User Guide](docs/USER_GUIDE.md)** — drawing, Lagoon & Brush Puck gestures, Custom Brush Studio, guides, symmetry, layers, projects, and exports (also bundled offline in the app).
 - **[Hybrid Studio Architecture](docs/HYBRID_STUDIO.md)** — spatial HUD layout, Lagoon marking menu, Brush/Color Puck, Custom Brush Engine, and overlay tokens.
 - **[Documentation Index](docs/README.md)** — current references and historical engineering records.
-- **[Brand & Icon System](docs/BRAND_GUIDE.md)** — orbital palette, semantic overlay tokens, vector artwork, adaptive launcher, and icon catalog.
+- **[Brand & Icon System](docs/BRAND_GUIDE.md)** — Atelier Gold & Peacock Teal palette, semantic overlay tokens, Nano Banana 3 hero artwork, adaptive launcher, and 28-icon catalog.
 - **[Release Hardening](docs/RELEASE_HARDENING.md)** — measured performance, verification, and remaining release work.
 - **[Changelog](CHANGELOG.md)** — development snapshot history.
 
@@ -56,20 +56,20 @@ ZoomArt is an Android infinite-zoom drawing studio combining a **Sketchbook Tabl
 - **Infinite-Zoom Canvas, Async Tiling, Deep-Zoom Safeguards & Durable Storage:**
   - Nested local zoom-coordinate frames (`LevelTree` / `Camera`), allocation-free `StrokeIndex.queryVisibleLevelSet` spatial culling, prioritized off-thread `512×512` `RetainedTileCache` (`ZoomArt-TileWorker` with epoch/bucket cancellation, immediate stale/adjacent-bucket/prior-digest fallback compositing, idle adjacent-bucket warmup, tuned `250`/`120` thresholds, and `trimMemory` eviction), iterative deep-zoom traversal (`ZoomLevel.depth`, `DocumentValidation.numbers`, `DocumentCodec.Parser`), `200+`-level overflow-safe `Camera` math + scientific readout, and shared `DocumentLimits` soft/hard user notices.
   - Copy-on-write checkpoints (`SessionWriter`) paired with CRC32 write-ahead journaling (`SessionJournal`) for crash recovery, linked project autosave (once manually saved or opened from the library, 15s autosaves continue updating that saved project location alongside `zoomart_session.json`), resumable background `.zoomart` archive import/export jobs (`ArchiveJobManager` / `ArchiveJobService`) with progress/retry/cancel controls, conservative orphan-asset cleanup, searchable project gallery with cached thumbnails, PNG framing previews, and MP4 bookmark tours.
-- **Localization, Accessibility, Multi-Window & Orbital Theme:**
+- **Localization, Accessibility, Multi-Window & Atelier Motion:**
   - Complete **English, Spanish (`es`), French (`fr`), and Arabic (`ar`, RTL)** translations (**545 strings + 2 string-arrays** per locale), `ExploreByTouchHelper` / `AccessibilityDelegateCompat` delegates across custom Canvas widgets (`LagoonMenuView`, `BrushPuckView`, `DynamicsCurveView`, `ActiveOpacityTrackView`, `QuickToolsPopoverView`, `HudCustomizeModal`), 48dp minimum touch targets (including shared `FloatingPanel` header **✕** close buttons and modal **Cancel** actions), compact-phone `>= 9sp` uniform toolbar label autosizing, `fontScale = 2.0f` safety, and WCAG AA >= 4.5:1 text contrast.
   - Multi-window/split-screen & rotation resize clamping (`FloatingPanel.reclampToParent`, `OverlayLayer.reclampHudWidgets`) plus full `MainActivity` `onSaveInstanceState` / restoration across tool, brush, panel, puck, drawer, HUD config, Quick Tools, and modal state.
-  - Preserved ZoomArt orbital palette (`#111929`, `#29233B`, `#173039`, `#C7A1FF`, `#88DFD0`, `#FFC38A`, `#FFAD01`), original 24-unit vector icon family, power/animation safeguards, and offline Title-screen User Guides packaged in all 4 locales (`USER_GUIDE.md`, `USER_GUIDE_es.md`, `USER_GUIDE_fr.md`, `USER_GUIDE_ar.md`).
+  - Unified **Atelier Gold & Peacock Teal** identity (`#0D0C0B` / `#0E2D33` / `#16424A` / `#1CA7B8` / `#4EDCE6` / `#D9A441` / `#F3CF7A` / `#C8652B` / `#F09446` / `#F3E7D2`), `28` unified `24dp` rounded-stroke vector icons (`1.7`-unit stroke), tactile `Springs` physics (transient hardware layers during motion + Reduce Motion instant-snap fallback), power/stroke-time ambient suspension, and offline Title-screen User Guides packaged in all 4 locales (`USER_GUIDE.md`, `USER_GUIDE_es.md`, `USER_GUIDE_fr.md`, `USER_GUIDE_ar.md`).
 
 ---
 
 ## Brand & Visual Identity
 
 <p align="center">
-  <img src="docs/brand/zoomart-mark.svg" alt="ZoomArt Orbital Mark" width="96" />
+  <img src="docs/brand/zoomart-mark.svg" alt="ZoomArt Atelier Mark" width="96" />
 </p>
 
-ZoomArt's orbital mark pairs nested lavender (`#C7A1FF`) and teal (`#88DFD0`) depth rings with a warm copper (`#FFC38A`) drawing nib on a deep cosmic backdrop (`#111929`). All new hybrid HUD controls and Custom Brush Studio panels derive their surfaces, rings, and accents from ZoomArt's orbital tokens via `StudioOverlayTokens`.
+ZoomArt's infinity-pencil mark pairs a metallic brushed-gold (`#D9A441` / `#F3CF7A`) and peacock-teal (`#1CA7B8` / `#4EDCE6`) infinity ribbon with a diagonally piercing gold pencil over obsidian stardust (`#0D0C0B`). All HUD containers, medallions, dials, and Studio panels render responsive deep-teal enamel and burnished brass chrome via `AtelierChromeDrawable`, `GlassStyle`, and `StudioOverlayTokens`.
 
 <details>
 <summary>View Toolbar Icon Catalog</summary>
@@ -78,7 +78,7 @@ ZoomArt's orbital mark pairs nested lavender (`#C7A1FF`) and teal (`#88DFD0`) de
 </p>
 </details>
 
-See [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) for full palette tokens, semantic overlay tokens, launcher layers, and motion guidelines.
+See [docs/BRAND_GUIDE.md](docs/BRAND_GUIDE.md) and [docs/STUDIO_THEME.md](docs/STUDIO_THEME.md) for full palette tokens, responsive chrome rules, spring motion architecture, launcher layers, and Reduce Motion behavior.
 
 ---
 
@@ -115,7 +115,7 @@ The full device suite includes an isolated drawing frame profile (`DrawingFrameP
 
 ## Verification & Known Limits
 
-On `main`, **`353` local unit & Robolectric tests across `43` suites**, `lintDebug` (0 errors), `lintRelease` (0 errors), `assembleDebug`, `assembleDebugAndroidTest`, and signed `assembleRelease` (`-PrequireReleaseSigning=true`) pass with zero failures and zero lint errors, alongside clean in-place upgrades and 4,000-event signed-release Monkey passes on **Samsung Galaxy Tab S9 FE** and **Samsung Galaxy Note 8**. Automated unit/Robolectric coverage includes:
+On `main`, **`357` local unit & Robolectric tests across `43` suites**, `lintDebug` (0 errors), `lintRelease` (0 errors), `assembleDebug`, `assembleDebugAndroidTest`, and signed `assembleRelease` (`-PrequireReleaseSigning=true`) pass with zero failures and zero lint errors, alongside dual-device USB instrumentation (`OK (13 tests)` across `DeviceSmokeTest` and `DrawingFrameProfileTest`, `gridBypass=0`), 2,500-event Monkey passes (`seed 20261214`, `0` crashes/ANRs), and clean in-place signed release upgrades with 100% SHA-256 artwork retention on **Samsung Galaxy Tab S9 FE** and **Samsung Galaxy Note 8**. Automated unit/Robolectric coverage includes:
 
 - `QaChecklistRegressionTest` (`6` tests: band-free Copic glaze layering, Wet Oil soft edges + seamless canvas grain + tile-cache parity, zero-circle HB Pencil strokes zoomed 50× at 0 scatter, responsive wrapped vertical dock sizing, draggable/clamped Left Brush Palette repositioning + leftward drawer flip, and 15s autosave updates to linked saved projects without overwriting after **Start New**).
 

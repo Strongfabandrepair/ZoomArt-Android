@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased — orbital studio development snapshot
+## Unreleased — Atelier Gold & Teal development snapshot
 
-The application still reports version 0.7.0. This snapshot consolidates the preceding working changes and updates its workspace architecture, brush engine, and documentation; it is not a store release.
+The application still reports version 0.7.0. This snapshot consolidates the preceding working changes and updates its brand identity, icon suite, tactile motion physics, workspace architecture, and documentation; it is not a store release.
+
+### Rebrand & Motion: Atelier Gold/Teal identity, unified icon suite & tactile springs — December 2026
+
+- **Brand identity & Nano Banana 3 assets (`res/drawable/`, `res/drawable-nodpi/`, `brand/`, `docs/brand/`):** Replaced the temporary orbital palette with the **Atelier Gold & Peacock Teal** identity (Obsidian `#0D0C0B`/`#121110`, Deep Teal Enamel `#0E2D33`/`#16424A`, Peacock Teal `#1CA7B8`/`#4EDCE6`, Brushed Brass/Gold `#D9A441`/`#F3CF7A`/`#8C5E2A`, Burnished Copper `#C8652B`/`#F09446`, Warm Champagne Ivory `#F3E7D2`/`#C7BBA6`), authored the impasto paint-splash title backdrop (`studio_impasto_backdrop.webp`), safe-zone padded infinity-pencil launcher & emblem suite (`zoomart_icon_512.png`, `zoomart_icon_180.png`, `ic_launcher_foreground_art.png`, `ic_launcher_monochrome.xml`, `ic_studio_mark.xml`), ornate Brush Puck medallion bezel (`hud_puck_medallion_bezel.webp`), Lagoon astrolabe trim (`hud_lagoon_astrolabe_trim.webp`), and showcase banners (`zoomart-banner.jpg`, `zoomart-banner-large.jpg`).
+- **Unified icon set (`app/src/main/res/drawable/ic_*.xml`, `docs/brand/icon-catalog.svg`, `zoomart-mark.svg`):** Refreshed all **28** action/tool icons on a uniform `24dp` viewport with `1.7`-unit rounded strokes and `#F3E7D2` champagne-ivory default stroke tint, illuminating to glowing copper-amber (`#C8652B`/`#F09446`) with brushed-gold (`#F3CF7A`) active accents.
+- **Screen-by-screen Atelier Chrome & Tactile Motion (`AtelierChromeDrawable`, `GlassStyle`, `StudioOverlayTokens`, `Springs`, `StudioBackdrop`, `TitleActivity`, `MainActivity`, `FloatingPanel`, `OverlayLayer`, `BrushPuckView`, `LagoonMenuView`, `LeftBrushPaletteView`, `ZoomableCanvasView`, `ProjectLibraryActivity`, `SettingsActivity`, `UserGuideActivity`):**
+  - Applied frosted smoked-glass framing on `TitleActivity` (`StudioBackdrop(impasto = true)`), deep teal-slate enamel framing across canvas HUD chrome and Studio panels with responsive chrome step-down on compact phones (`isOrnate`), beveled brass zoom capsule with level-crossing highlight pulse (`ZoomableCanvasView`), and synchronized Atelier obsidian/brass cards on `ProjectLibraryActivity`, `SettingsActivity`, and `UserGuideActivity`.
+  - Upgraded `Springs.kt` with interruptible `SpringAnimation` button press physics (`0.94f` press + `CLOCK_TICK` haptic), anchor-vector panel popovers (`showPopFromAnchor`), tool icon nudges (`TILT`, `SPIN_CCW`, `SPIN_CW`, `PULSE`), `crossfadeTint`, `staggeredEntrance`, transient `View.LAYER_TYPE_HARDWARE` during transitions, Reduce Motion instant-snap (`Springs.enabled()`), and stroke-time backdrop pause.
+- **Verification:** **`357` local unit & Robolectric tests across `43` suites** (`lintDebug` 0 errors, `lintRelease` 0 errors, clean signed `app-release.apk` `2,016,307` B), dual-device **`OK (13 tests)`** (`DrawingFrameProfileTest` + `DeviceSmokeTest`, `gridBypass=0`), dual-device 2,500-event Monkey (`seed 20261214`, `0` crashes/ANRs), **100% SHA-256 artwork retention** (`16/16` files on Tab S9 FE `R52X200E6LK`, `5/5` files on Note 8 `ce081718958624350c7e`), and in-place signed release upgrade + visual QA pass on both USB devices; see [docs/RELEASE_HARDENING.md](docs/RELEASE_HARDENING.md).
 
 ### Fix: Overlay safe-dismissal audit (`X`/`Cancel`, rollback, Back/`Esc` & bleed-through prevention) — December 2026
 

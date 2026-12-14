@@ -1,1 +1,5 @@
-<resources><item name="motion_state" type="id" /><item name="puck_action_quick_tools" type="id" /></resources>
+<resources>
+    <item name="motion_state" type="id" />
+    <item name="motion_bg_animator" type="id" />
+    <item name="puck_action_quick_tools" type="id" />
+</resources>

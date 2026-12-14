@@ -599,16 +599,8 @@ class FloatingPanel(
                     minHeight = tapPx
                     minimumHeight = tapPx
                     contentDescription = context.getString(R.string.close_panel_a11y)
-                    setTextColor(if (light) GlassStyle.LIGHT_INK else GlassStyle.TEXT_PRIMARY)
-                    background = if (light) {
-                        GradientDrawable().apply {
-                            setColor(0x161E1E1E)
-                            cornerRadius = 8f * density
-                            setStroke(maxOf(1, density.toInt()), GlassStyle.LIGHT_BORDER)
-                        }
-                    } else {
-                        StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 8f)
-                    }
+                    setTextColor(GlassStyle.ICON_CYAN)
+                    background = StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 8f)
                     Springs.attachPressFeedback(this)
                     setOnClickListener {
                         GlassStyle.selectionTap(context)

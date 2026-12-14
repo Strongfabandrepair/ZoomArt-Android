@@ -15,7 +15,9 @@ object StudioOverlayTokens {
     const val ORBIT_TEAL = 0xFF0E2D33.toInt()          // #0E2D33 (deep teal enamel)
     const val ACCENT_LAVENDER = 0xFFD9A441.toInt()     // #D9A441 (brushed brass)
     const val ACCENT_TEAL = 0xFF1CA7B8.toInt()         // #1CA7B8 (peacock teal)
-    const val PEACOCK_GLOW = 0xFF4EDCE6.toInt()        // #4EDCE6 (luminous peacock cyan)
+    const val PEACOCK_GLOW = GlassStyle.ICON_CYAN        // #4EDCE6 (luminous peacock cyan)
+    const val ICON_CYAN = GlassStyle.ICON_CYAN           // #4EDCE6 (canonical HUD & app icon cyan)
+    const val ICON_CYAN_DISABLED = GlassStyle.ICON_CYAN_DISABLED // #664EDCE6 (40% alpha disabled cyan)
     const val ACCENT_BRASS = 0xFFD9A441.toInt()        // #D9A441 (burnished brass)
     const val ACCENT_GOLD = 0xFFF3CF7A.toInt()         // #F3CF7A (luminous gold highlight)
     const val BRASS_ANTIQUE = 0xFF8C5E2A.toInt()       // #8C5E2A (antique brass shadow)
@@ -47,7 +49,7 @@ object StudioOverlayTokens {
     const val PUCK_RING_OUTER = 0xCC16424A.toInt()
     const val PUCK_RING_INNER = 0xD80A2126.toInt()
     const val PUCK_RING_ACTIVE = ACCENT_GOLD
-    const val PUCK_RING_OPACITY = PEACOCK_GLOW
+    const val PUCK_RING_OPACITY = ICON_CYAN
     const val PUCK_RING_COLOR = ACCENT_BRASS
     const val PUCK_HUD_BG = 0xEB0E2D33.toInt()
 

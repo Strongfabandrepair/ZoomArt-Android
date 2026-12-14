@@ -585,6 +585,7 @@
     <string name="active_mode_a11y">الوضع النشط: %1$s</string>
     <string name="mode_brush">فرشاة</string>
     <string name="mode_brush_pred_fmt">فرشاة · P%1$d</string>
+    <string name="mode_tool_pred_fmt">%1$s · P%2$d</string>
     <string name="mode_eraser">ممحاة</string>
     <string name="mode_shape_fmt">شكل · %1$s</string>
     <string name="mode_select_fmt">تحديد · %1$s</string>

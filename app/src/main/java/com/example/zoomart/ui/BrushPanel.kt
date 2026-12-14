@@ -42,6 +42,7 @@ class BrushPanel(
     private val prefs = context.getSharedPreferences("artist_brushes", Context.MODE_PRIVATE)
     private val saved = mutableListOf<Pair<String, BrushSpec>>()
     private var selectedName = context.getString(R.string.custom_ink_name)
+    val selectedBrushName: String get() = selectedName
     private lateinit var body: LinearLayout
     private lateinit var pressureAlpha: CheckBox
     private val ink = GlassStyle.LIGHT_INK

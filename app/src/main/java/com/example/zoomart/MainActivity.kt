@@ -123,6 +123,7 @@ class MainActivity : AppCompatActivity() {
     /** v0.7.0: customizable top pill icon strip — every control is a >=48dp line-icon chip. */
     private val stripChips = LinkedHashMap<String, ImageButton>()
     private val stripChipContainers = LinkedHashMap<String, FrameLayout>()
+    private val stripIconWells = HashMap<String, View>()
     private val stripLabels = LinkedHashMap<String, TextView>()
     private val stripDots = HashMap<String, View>()
     private lateinit var toolStripRow: LinearLayout
@@ -178,11 +179,23 @@ class MainActivity : AppCompatActivity() {
             this,
             // v0.7.0: selecting a preset resets erase (smart switch back to draw).
             { brush ->
-                canvasView.viewModel.selectBrushPreset(brush)
+                val vm = canvasView.viewModel
+                vm.selectBrushPreset(brush)
                 canvasView.tool = ZoomableCanvasView.Tool.DRAW
-                BrushLibraryCatalog.builtInPresets.plus(customPresets)
-                    .firstOrNull { it.spec == brush }?.let { recordPresetUsage(it.id) }
+                val matched = BrushLibraryCatalog.builtInPresets.plus(customPresets)
+                    .firstOrNull { it.spec == brush }
+                if (matched != null) {
+                    vm.activePresetId = matched.id
+                    vm.activeBrushDisplayName = null
+                    if (::leftBrushPalette.isInitialized) leftBrushPalette.activePresetId = matched.id
+                    recordPresetUsage(matched.id)
+                } else {
+                    vm.activePresetId = ""
+                    vm.activeBrushDisplayName = brushPanel.selectedBrushName.takeIf { it.isNotBlank() }
+                    if (::leftBrushPalette.isInitialized) leftBrushPalette.activePresetId = ""
+                }
                 updateSwatch()
+                syncBrushPuck()
                 updateStripStates()
             },
             { radius ->
@@ -313,7 +326,14 @@ class MainActivity : AppCompatActivity() {
             toast(getString(R.string.new_project_toast))
         }
         // Apply persisted default brush preset.
-        canvasView.viewModel.currentBrush = BrushPresets.all[AppSettings.getBrushPresetIndex(this)].second
+        val defaultIdx = AppSettings.getBrushPresetIndex(this)
+        canvasView.viewModel.currentBrush = BrushPresets.all[defaultIdx].second
+        if (defaultIdx != 0) {
+            canvasView.viewModel.activePresetId = ""
+            canvasView.viewModel.activeBrushDisplayName = BrushPresets.all[defaultIdx].first
+        } else {
+            canvasView.viewModel.activeBrushDisplayName = null
+        }
         brushPanel.syncFrom(canvasView.viewModel.currentBrush)
         syncBrushPuck()
 
@@ -904,7 +924,9 @@ class MainActivity : AppCompatActivity() {
                 leftBrushPalette.customPresets = customPresets.toList()
                 leftBrushPalette.activePresetId = saved.id
                 canvasView.viewModel.activePresetId = saved.id
+                canvasView.viewModel.activeBrushDisplayName = null
                 recordPresetUsage(saved.id)
+                updateStripStates()
             },
             onImportPreset = { imported ->
                 customPresets.removeAll { it.id == imported.id }
@@ -1101,6 +1123,7 @@ class MainActivity : AppCompatActivity() {
             preset.spec.copy(color = preservedColor, erase = false)
         }
         vm.activePresetId = preset.id
+        vm.activeBrushDisplayName = null
         leftBrushPalette.activePresetId = preset.id
         leftBrushPalette.colorlessBlenderActive = false
         vm.colorlessBlender = false
@@ -1697,6 +1720,22 @@ class MainActivity : AppCompatActivity() {
                 true
             }
         }
+        val iconWell = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x96071A20.toInt())
+                setStroke(maxOf(1, density.toInt()), 0x4D4EDCE6)
+            }
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val wellSize = (28 * density).toInt()
+        chip.addView(iconWell, FrameLayout.LayoutParams(
+            wellSize, wellSize,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        ).apply {
+            topMargin = (3 * density).toInt()
+        })
         chip.addView(icon, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         val shownLabel = when (desc) {
@@ -1746,6 +1785,7 @@ class MainActivity : AppCompatActivity() {
         )
         stripChips[desc] = icon
         stripChipContainers[desc] = chip
+        stripIconWells[desc] = iconWell
         stripLabels[desc] = labelTv
         stripDots[desc] = dot
         return icon
@@ -1782,8 +1822,9 @@ class MainActivity : AppCompatActivity() {
                 androidx.core.view.ViewCompat.setStateDescription(icon, if (on) getString(R.string.tool_selected) else null)
                 if (desc == "Delete") (icon.parent as? View)?.visibility =
                     if (tool == ZoomableCanvasView.Tool.SELECT) View.VISIBLE else View.GONE
-                icon.setColorFilter(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
-                icon.alpha = if (icon.isEnabled) 1f else 0.35f
+                icon.setColorFilter(GlassStyle.ICON_CYAN)
+                icon.alpha = if (icon.isEnabled) 1f else 0.40f
+                stripIconWells[desc]?.visibility = if (on) View.VISIBLE else View.GONE
                 stripLabels[desc]?.setTextColor(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
                 stripChipContainers[desc]?.let { container ->
                     container.background = if (on) {
@@ -1819,13 +1860,22 @@ class MainActivity : AppCompatActivity() {
 
     internal fun activeModeLabel(): String {
         val vm = canvasView.viewModel
+        val activePreset = BrushLibraryCatalog.byId(vm.activePresetId, customPresets)
         return when (canvasView.effectiveTool) {
-            ZoomableCanvasView.Tool.DRAW -> if (vm.predictiveStrokeLevel > 0) {
-                getString(R.string.mode_brush_pred_fmt, vm.predictiveStrokeLevel)
-            } else {
-                getString(R.string.mode_brush)
+            ZoomableCanvasView.Tool.DRAW -> {
+                val brushName = activePreset?.takeIf { it.toolMode == PresetToolMode.DRAW }?.name
+                    ?: vm.activeBrushDisplayName?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.mode_brush)
+                if (vm.predictiveStrokeLevel > 0) {
+                    getString(R.string.mode_tool_pred_fmt, brushName, vm.predictiveStrokeLevel)
+                } else {
+                    brushName
+                }
             }
-            ZoomableCanvasView.Tool.ERASE -> getString(R.string.mode_eraser)
+            ZoomableCanvasView.Tool.ERASE -> {
+                val presetEraser = activePreset?.takeIf { it.toolMode == PresetToolMode.ERASE }?.name
+                presetEraser ?: getString(R.string.mode_eraser)
+            }
             ZoomableCanvasView.Tool.SHAPE -> getString(
                 R.string.mode_shape_fmt,
                 shapesPanel.shapeLabelOf(vm.armedShapeType),
@@ -1838,9 +1888,15 @@ class MainActivity : AppCompatActivity() {
                 }
                 getString(R.string.mode_select_fmt, sub)
             }
-            ZoomableCanvasView.Tool.SMUDGE -> getString(
-                if (vm.colorlessBlender) R.string.mode_blend_colorless else R.string.mode_blend
-            )
+            ZoomableCanvasView.Tool.SMUDGE -> when {
+                vm.colorlessBlender -> getString(R.string.mode_blend_colorless)
+                activePreset != null && activePreset.toolMode in setOf(
+                    PresetToolMode.SMUDGE,
+                    PresetToolMode.BLUR,
+                    PresetToolMode.SHARPEN,
+                ) -> activePreset.name
+                else -> getString(R.string.mode_blend)
+            }
             ZoomableCanvasView.Tool.FILL -> {
                 val sub = when (vm.fillMode) {
                     DrawingViewModel.FillMode.SOLID -> getString(R.string.fill_solid_short)
@@ -2537,6 +2593,7 @@ class MainActivity : AppCompatActivity() {
         val vm = canvasView.viewModel
         outState.putString(STATE_TOOL, canvasView.tool.name)
         outState.putString(STATE_ACTIVE_PRESET_ID, vm.activePresetId)
+        outState.putString(STATE_ACTIVE_BRUSH_DISPLAY_NAME, vm.activeBrushDisplayName)
         outState.putString(
             STATE_BRUSH_SPEC_JSON,
             com.example.zoomart.model.BrushPresetCodec.toJson(
@@ -2602,6 +2659,7 @@ class MainActivity : AppCompatActivity() {
             runCatching { ZoomableCanvasView.Tool.valueOf(name) }.getOrNull()?.let { canvasView.tool = it }
         }
         state.getString(STATE_ACTIVE_PRESET_ID)?.let { vm.activePresetId = it }
+        vm.activeBrushDisplayName = state.getString(STATE_ACTIVE_BRUSH_DISPLAY_NAME)
         state.getString(STATE_BRUSH_SPEC_JSON)?.let { json ->
             BrushPreset.fromJson(json)?.spec?.let { vm.currentBrush = it }
         }
@@ -2775,6 +2833,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "ZoomArt"
         private const val STATE_TOOL = "state_tool"
         private const val STATE_ACTIVE_PRESET_ID = "state_active_preset_id"
+        private const val STATE_ACTIVE_BRUSH_DISPLAY_NAME = "state_active_brush_display_name"
         private const val STATE_BRUSH_SPEC_JSON = "state_brush_spec_json"
         private const val STATE_ERASE_ON_BRUSH = "state_erase_on_brush"
         private const val STATE_ERASER_RADIUS = "state_eraser_radius"

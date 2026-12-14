@@ -61,6 +61,12 @@ object GlassStyle {
     /** Burnished copper glow #F09446 — active gradient highlights & primary CTA. */
     const val ACCENT_DEEP = 0xFFF09446.toInt()
 
+    /** Canonical luminous cyan icon color matching the Brush Puck slider arc (#4EDCE6). */
+    const val ICON_CYAN = 0xFF4EDCE6.toInt()
+
+    /** Disabled cyan icon tint (~40% alpha of ICON_CYAN). */
+    const val ICON_CYAN_DISABLED = 0x664EDCE6
+
     // ----- light reading panels (warm Atelier parchment for Brush Atelier) -----
 
     /** Light panel fill (warm parchment). */
@@ -181,7 +187,8 @@ object GlassStyle {
      */
     fun iconButton(b: ImageButton, active: Boolean = false) {
         b.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-        b.setColorFilter(if (active) ACCENT else TEXT_PRIMARY)
+        b.setColorFilter(ICON_CYAN)
+        b.alpha = if (b.isEnabled) 1f else 0.40f
         b.scaleType = ImageView.ScaleType.CENTER_INSIDE
     }
 

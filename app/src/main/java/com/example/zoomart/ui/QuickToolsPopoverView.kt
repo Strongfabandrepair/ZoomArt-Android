@@ -477,6 +477,8 @@ class QuickToolsPopoverView(
             val next = config.togglePin(preset.id)
             updateData(next, availablePresets, activePresetId)
             onConfigChanged(next)
+        }.apply {
+            alpha = if (pinned) 1f else 0.48f
         }
         row.addView(pinBtn)
         return row
@@ -494,7 +496,10 @@ class QuickToolsPopoverView(
         minWidth = (48 * d).toInt()
         minHeight = (48 * d).toInt()
         contentDescription = desc
-        setTextColor(if (accent) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY)
+        setTextColor(StudioOverlayTokens.ICON_CYAN)
+        if (accent) {
+            setShadowLayer(3.0f * d, 0f, 1.0f * d, 0xE6050D10.toInt())
+        }
         setBackgroundColor(Color.TRANSPARENT)
         Springs.attachPressFeedback(this)
         setOnClickListener {

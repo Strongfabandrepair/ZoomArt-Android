@@ -96,7 +96,13 @@ class LeftBrushPaletteView(
             } else {
                 StudioOverlayTokens.recessedWellBackground(d, cornerDp = 10f)
             }
-            blenderChip.setTextColor(if (value) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_SECONDARY)
+            blenderChip.setTextColor(StudioOverlayTokens.ICON_CYAN)
+            blenderChip.setShadowLayer(
+                if (value) 3.5f * d else 0f,
+                0f,
+                if (value) 1.2f * d else 0f,
+                if (value) 0xE6051014.toInt() else Color.TRANSPARENT,
+            )
             Springs.setRestTranslationZ(blenderChip, if (value) 2f * d else 0f)
         }
 
@@ -142,8 +148,8 @@ class LeftBrushPaletteView(
         val quickSlots = listOf(
             Triple(BrushCategory.PENCILS, "✎", context.getString(R.string.slot_pencil)),
             Triple(BrushCategory.MARKERS, "▬", context.getString(R.string.slot_copic)),
-            Triple(BrushCategory.AIRBRUSH_PAINT, "☁", context.getString(R.string.slot_paint)),
-            Triple(BrushCategory.SMUDGE_ERASE, "💧", context.getString(R.string.slot_smudge)),
+            Triple(BrushCategory.AIRBRUSH_PAINT, "◍", context.getString(R.string.slot_paint)),
+            Triple(BrushCategory.SMUDGE_ERASE, "≋", context.getString(R.string.slot_smudge)),
             Triple(BrushCategory.CUSTOM, "✦", context.getString(R.string.slot_studio)),
         )
         for ((cat, glyph, label) in quickSlots) {
@@ -176,7 +182,7 @@ class LeftBrushPaletteView(
                 textSize = 16f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+                setTextColor(StudioOverlayTokens.ICON_CYAN)
             }
             val labelTv = AppCompatTextView(context).apply {
                 text = label
@@ -237,7 +243,7 @@ class LeftBrushPaletteView(
             minimumHeight = (48 * d).toInt()
             contentDescription = context.getString(R.string.colorless_blender_toggle)
             background = StudioOverlayTokens.recessedWellBackground(d, cornerDp = 10f)
-            setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
             Springs.attachPressFeedback(this)
             setOnClickListener {
                 GlassStyle.selectionTap(context)
@@ -299,7 +305,7 @@ class LeftBrushPaletteView(
             minWidth = (48 * d).toInt()
             minHeight = (48 * d).toInt()
             contentDescription = context.getString(R.string.close_drawer_a11y)
-            setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
             background = StudioOverlayTokens.chipBackground(d, active = false, cornerDp = 8f)
             Springs.attachPressFeedback(this)
             setOnClickListener {
@@ -790,7 +796,17 @@ class LeftBrushPaletteView(
             Springs.setRestTranslationZ(slot, if (active) 2f * d else 0f)
             val glyphTv = slot.getChildAt(0) as? TextView
             val labelTv = slot.getChildAt(1) as? TextView
-            glyphTv?.setTextColor(if (active) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY)
+            glyphTv?.setTextColor(StudioOverlayTokens.ICON_CYAN)
+            glyphTv?.background = if (active) {
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0x96071A20.toInt())
+                    cornerRadius = 10f * d
+                    setStroke(maxOf(1, d.toInt()), 0x4D4EDCE6)
+                }
+            } else {
+                null
+            }
+            glyphTv?.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             labelTv?.setTextColor(if (active) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_SECONDARY)
         }
     }
@@ -850,7 +866,7 @@ class LeftBrushPaletteView(
                 minWidth = (48 * d).toInt()
                 minHeight = (48 * d).toInt()
                 contentDescription = context.getString(R.string.edit_preset_a11y, preset.name)
-                setTextColor(StudioOverlayTokens.ACCENT_TEAL)
+                setTextColor(StudioOverlayTokens.ICON_CYAN)
                 setPadding((8 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
                 setOnClickListener {
                     GlassStyle.selectionTap(context)

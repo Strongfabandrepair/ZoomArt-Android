@@ -146,9 +146,9 @@ class WorkspaceFeaturesTest {
             )
             root.layout(0, 0, 1080, 1920)
 
-            // Default active mode badge shows Brush
+            // Default active mode badge reflects actual active preset (HB Pencil)
             assertEquals(View.VISIBLE, main.activeModeBadge.visibility)
-            assertEquals(main.getString(R.string.mode_brush), main.activeModeBadge.text.toString())
+            assertEquals("HB Pencil", main.activeModeBadge.text.toString())
 
             // Switch to Select -> toolbar highlight + active mode badge update, even when dock collapses
             val selectChip = descendants(main.overlay)
@@ -214,7 +214,7 @@ class WorkspaceFeaturesTest {
             assertEquals("Cancel must revert shape type", initialType, vm.armedShapeType)
             assertEquals("Cancel must revert fill toggle", initialFill, vm.shapeFillOn)
             assertEquals("Cancel must restore previous tool", ZoomableCanvasView.Tool.DRAW, main.canvasView.tool)
-            assertEquals(main.getString(R.string.mode_brush), main.activeModeBadge.text.toString())
+            assertEquals("HB Pencil", main.activeModeBadge.text.toString())
 
             // Re-open, pick Star, tap Done -> keeps SHAPE tool & Star config and dismisses modal
             toggleShapes.invoke(main)
@@ -455,6 +455,69 @@ class WorkspaceFeaturesTest {
             assertTrue(main.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0)))
             assertTrue(main.dispatchKeyEvent(KeyEvent(t, t + 10, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0)))
             assertFalse(main.leftBrushPalette.drawerOpen)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+            context.getSharedPreferences("workspace_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test fun globalActiveModeBadgeTracksAllPresetsToolsAndPredictiveAssist() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val root = main.findViewById<View>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            val vm = main.canvasView.viewModel
+            val applyPreset = MainActivity::class.java.getDeclaredMethod(
+                "applyCatalogPreset",
+                BrushPreset::class.java,
+            ).apply { isAccessible = true }
+
+            val copic = BrushLibraryCatalog.byId("copic_blending_marker")!!
+            applyPreset.invoke(main, copic)
+            assertEquals("Copic Blending Marker", main.activeModeBadge.text.toString())
+
+            val paint = BrushLibraryCatalog.byId("watercolor_wash")!!
+            applyPreset.invoke(main, paint)
+            assertEquals("Watercolor Wash", main.activeModeBadge.text.toString())
+
+            val smear = BrushLibraryCatalog.byId("smear")!!
+            applyPreset.invoke(main, smear)
+            assertEquals("Smear", main.activeModeBadge.text.toString())
+
+            // Enabling Predictive Stroke P4 appends "· P4" only on drawing tools, not non-predictive tools
+            vm.predictiveStrokeLevel = 4
+            applyPreset.invoke(main, copic)
+            assertEquals("Copic Blending Marker · P4", main.activeModeBadge.text.toString())
+
+            val hardEraser = BrushLibraryCatalog.byId("hard_eraser")!!
+            applyPreset.invoke(main, hardEraser)
+            assertEquals("Hard Eraser", main.activeModeBadge.text.toString())
+
+            applyPreset.invoke(main, smear)
+            assertEquals("Smear", main.activeModeBadge.text.toString())
+
+            main.canvasView.tool = ZoomableCanvasView.Tool.SELECT
+            assertEquals(
+                main.getString(R.string.mode_select_fmt, main.getString(R.string.sel_marquee_short)),
+                main.activeModeBadge.text.toString(),
+            )
+
+            main.canvasView.tool = ZoomableCanvasView.Tool.EYEDROPPER
+            assertEquals(main.getString(R.string.mode_pick), main.activeModeBadge.text.toString())
+
+            // Non-catalog BrushPanel selection also updates the global mode pill cleanly
+            vm.predictiveStrokeLevel = 0
+            val brushPanel = descendants(main.overlay).filterIsInstance<com.example.zoomart.ui.BrushPanel>().first()
+            val fineInkCard = descendants(brushPanel).first { it.contentDescription == "Fine Ink" }
+            fineInkCard.performClick()
+            assertEquals("Fine Ink", main.activeModeBadge.text.toString())
         } finally {
             controller.pause().stop().destroy()
             SessionWriter.awaitIdle()

@@ -7,28 +7,28 @@
     <path
         android:pathData="M14,3H6Q5,3 5,4V20Q5,21 6,21H18Q19,21 19,20V8Z"
         android:fillColor="#00000000"
-        android:strokeColor="#F3E7D2"
+        android:strokeColor="@color/atelier_icon_cyan"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M14,3V8H19"
         android:fillColor="#00000000"
-        android:strokeColor="#F3E7D2"
+        android:strokeColor="@color/atelier_icon_cyan"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M9,14.5H15"
         android:fillColor="#00000000"
-        android:strokeColor="#F3E7D2"
+        android:strokeColor="@color/atelier_icon_cyan"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M12,11.5V17.5"
         android:fillColor="#00000000"
-        android:strokeColor="#F3E7D2"
+        android:strokeColor="@color/atelier_icon_cyan"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

@@ -7,14 +7,14 @@
     <path
         android:pathData="M12,21.5C9,17 5.5,13.2 5.5,9.2A6.5,6.5 0,0 1,18.5,9.2C18.5,13.2 15,17 12,21.5Z"
         android:fillColor="#00000000"
-        android:strokeColor="#F3E7D2"
+        android:strokeColor="@color/atelier_icon_cyan"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M12,6.5A2.7,2.7 0,1 0,12,11.9A2.7,2.7 0,1 0,12,6.5"
         android:fillColor="#00000000"
-        android:strokeColor="#F3E7D2"
+        android:strokeColor="@color/atelier_icon_cyan"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

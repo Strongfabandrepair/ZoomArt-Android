@@ -327,6 +327,7 @@ class SettingsActivity : AppCompatActivity() {
             textSize = 18f
             contentDescription = desc
             GlassStyle.button(this)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
             Springs.attachPressFeedback(this)
             setOnClickListener { onClick() }
             val minTap = (resources.displayMetrics.density * 48).toInt()
@@ -343,6 +344,7 @@ class SettingsActivity : AppCompatActivity() {
             text = label
             textSize = 16f
             GlassStyle.button(this)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
             Springs.attachPressFeedback(this)
             setOnClickListener { onClick() }
             val minTap = (resources.displayMetrics.density * 48).toInt()

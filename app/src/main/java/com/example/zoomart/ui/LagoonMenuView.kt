@@ -338,7 +338,12 @@ class LagoonMenuView(
             val iconR = WheelGeometry.lagoonIconRadius(innerRadiusPx, outerRadiusPx)
             val lx = ox + cos(midRad).toFloat() * iconR
             val ly = oy + sin(midRad).toFloat() * iconR
-            glyphPaint.color = if (selected) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_PRIMARY
+            glyphPaint.color = StudioOverlayTokens.ICON_CYAN
+            if (selected) {
+                glyphPaint.setShadowLayer(2.8f * d, 0f, 1.0f * d, 0xE6050D10.toInt())
+            } else {
+                glyphPaint.clearShadowLayer()
+            }
             canvas.drawText(wedge.glyph, lx, ly + 4.5f * d, glyphPaint)
 
             val rivetR = innerRadiusPx + 5.5f * d
@@ -409,6 +414,7 @@ class LagoonMenuView(
             uiHiddenState -> context.getString(R.string.lagoon_show)
             else -> "●"
         }
+        centerPaint.color = StudioOverlayTokens.ICON_CYAN
         canvas.drawText(hubText, hx, hy + 4f * d, centerPaint)
     }
 

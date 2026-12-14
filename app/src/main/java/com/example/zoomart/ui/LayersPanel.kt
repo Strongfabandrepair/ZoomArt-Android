@@ -116,6 +116,7 @@ class LayersPanel(
             minimumHeight = (48 * d).toInt()
             contentDescription = context.getString(R.string.collapse_layers_a11y)
             GlassStyle.button(this)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
             setOnClickListener {
                 collapsed = !collapsed
                 syncChevron()
@@ -411,7 +412,10 @@ class LayersPanel(
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }.apply { contentDescription = context.getString(R.string.move_up_a11y) },
+            }.apply {
+                contentDescription = context.getString(R.string.move_up_a11y)
+                setTextColor(StudioOverlayTokens.ICON_CYAN)
+            },
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
             actions.addView(compactButton(context.getString(R.string.layer_dn_short)) {
@@ -419,7 +423,10 @@ class LayersPanel(
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }.apply { contentDescription = context.getString(R.string.move_down_a11y) },
+            }.apply {
+                contentDescription = context.getString(R.string.move_down_a11y)
+                setTextColor(StudioOverlayTokens.ICON_CYAN)
+            },
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
             actions.addView(compactButton(context.getString(R.string.layer_x_short)) {
@@ -427,7 +434,10 @@ class LayersPanel(
                 refresh()
                 view.requestSceneRepaint()
                 onChanged()
-            }.apply { contentDescription = context.getString(R.string.delete_layer_a11y) },
+            }.apply {
+                contentDescription = context.getString(R.string.delete_layer_a11y)
+                setTextColor(StudioOverlayTokens.ICON_CYAN)
+            },
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
             val card=LinearLayout(context).apply {

@@ -131,7 +131,7 @@ class ColorPickerDialog(
             minHeight = minTap
             minimumHeight = minTap
             contentDescription = ctx.getString(R.string.close_color_picker_a11y)
-            setTextColor(GlassStyle.TEXT_PRIMARY)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
             background = StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 8f)
             Springs.attachPressFeedback(this)
             setOnClickListener {

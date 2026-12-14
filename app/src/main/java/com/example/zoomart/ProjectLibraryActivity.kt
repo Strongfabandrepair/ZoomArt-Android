@@ -395,7 +395,13 @@ class ProjectLibraryActivity : AppCompatActivity() {
                     card.addView(ImageView(this).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         setBackgroundColor(StudioOverlayTokens.ORBIT_TEAL)
-                        if (preview != null) setImageBitmap(preview) else setImageResource(R.drawable.ic_image)
+                        if (preview != null) {
+                            clearColorFilter()
+                            setImageBitmap(preview)
+                        } else {
+                            setImageResource(R.drawable.ic_image)
+                            setColorFilter(StudioOverlayTokens.ICON_CYAN)
+                        }
                         contentDescription = getString(R.string.project_preview, entry.name)
                     }, LinearLayout.LayoutParams((112 * density).toInt(), (84 * density).toInt()))
                     card.addView(TextView(this).apply {

@@ -29,6 +29,8 @@ class DrawingViewModel(
     var fillSecondaryColor: Int = 0xFF88DFD0.toInt()
     var colorlessBlender = false
     var activePresetId: String = BrushLibraryCatalog.DEFAULT_PRESET_ID
+    /** Display override when a non-catalog brush (e.g., BrushPresets / saved atelier ink) is chosen. */
+    var activeBrushDisplayName: String? = null
 
     private var strokeSymmetry = Symmetry.OFF
     private var strokeRadialAxes = 6

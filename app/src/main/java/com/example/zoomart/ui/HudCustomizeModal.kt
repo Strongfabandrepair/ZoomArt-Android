@@ -113,7 +113,7 @@ class HudCustomizeContentView(
             minWidth = (48 * d).toInt()
             minHeight = (48 * d).toInt()
             contentDescription = context.getString(R.string.hud_customize_close_a11y)
-            setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
             background = StudioOverlayTokens.chipBackground(d, false, cornerDp = 8f)
             Springs.attachPressFeedback(this)
             setOnClickListener {
@@ -506,7 +506,7 @@ class HudCustomizeContentView(
         minWidth = (48 * d).toInt()
         minHeight = (48 * d).toInt()
         contentDescription = desc
-        setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+        setTextColor(StudioOverlayTokens.ICON_CYAN)
         setBackgroundColor(Color.TRANSPARENT)
         Springs.attachPressFeedback(this)
         setOnClickListener {

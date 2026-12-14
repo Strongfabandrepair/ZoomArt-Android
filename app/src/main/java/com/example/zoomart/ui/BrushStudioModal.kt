@@ -152,7 +152,9 @@ class BrushStudioModal(
             setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
         }
         val jsonBtn = compactActionButton("JSON") { showJsonDialog() }
-        closeBtn = compactActionButton("✕", context.getString(R.string.close_studio_a11y)) { cancelAndClose() }
+        closeBtn = compactActionButton("✕", context.getString(R.string.close_studio_a11y)) { cancelAndClose() }.apply {
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
+        }
         header.addView(titleLabel, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         header.addView(jsonBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             marginEnd = (6 * d).toInt()

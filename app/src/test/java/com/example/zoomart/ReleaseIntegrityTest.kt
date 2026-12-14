@@ -127,6 +127,10 @@ class ReleaseIntegrityTest {
             assertTrue("Drawable resource id must be non-zero", resId != 0)
             assertNotNull("Drawable $resId failed to inflate", androidx.core.content.ContextCompat.getDrawable(ctx, resId))
         }
+        val iconCyanRes = androidx.core.content.ContextCompat.getColor(ctx, R.color.atelier_icon_cyan)
+        assertEquals(0xFF4EDCE6.toInt(), iconCyanRes)
+        assertEquals(iconCyanRes, com.example.zoomart.ui.glass.GlassStyle.ICON_CYAN)
+        assertEquals(iconCyanRes, com.example.zoomart.ui.glass.StudioOverlayTokens.PUCK_RING_OPACITY)
     }
 
 }

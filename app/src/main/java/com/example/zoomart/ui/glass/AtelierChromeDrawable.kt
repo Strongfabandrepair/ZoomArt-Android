@@ -90,9 +90,9 @@ class AtelierChromeDrawable(
             Style.ACTIVE_GLOW_PILL -> LinearGradient(
                 x0, y0, x0, y0 + h,
                 intArrayOf(
-                    0xF5F29D46.toInt(),
-                    0xF4C8652B.toInt(),
-                    0xF67A2E0F.toInt(),
+                    0xF5E08A3A.toInt(),
+                    0xF4B35421.toInt(),
+                    0xF66D280C.toInt(),
                 ),
                 floatArrayOf(0f, 0.50f, 1f),
                 Shader.TileMode.CLAMP,

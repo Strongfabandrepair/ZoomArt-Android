@@ -180,7 +180,7 @@ class TitleActivity : AppCompatActivity() {
         }
 
         resumeBtn.isEnabled = AppSettings.hasResumeableSession(this)
-        resumeBtn.alpha = if (resumeBtn.isEnabled) 1f else 0.5f
+        resumeBtn.alpha = if (resumeBtn.isEnabled) 1f else 0.40f
 
         frostedCard.addView(col)
         root.addView(frostedCard)
@@ -228,7 +228,7 @@ class TitleActivity : AppCompatActivity() {
             GlassStyle.applySpatialElevation(this, 2f, cornerRadiusDp = 9f)
             val rawIcon = ContextCompat.getDrawable(this@TitleActivity, iconRes)?.mutate()
             if (rawIcon != null) {
-                DrawableCompat.setTint(rawIcon, StudioOverlayTokens.ACCENT_GOLD)
+                DrawableCompat.setTint(rawIcon, StudioOverlayTokens.ICON_CYAN)
                 val sz = (density * 20).toInt()
                 rawIcon.setBounds(0, 0, sz, sz)
                 setCompoundDrawablesRelative(rawIcon, null, null, null)
@@ -265,7 +265,7 @@ class TitleActivity : AppCompatActivity() {
         super.onResume()
         if (::resumeButton.isInitialized) {
             resumeButton.isEnabled = AppSettings.hasResumeableSession(this)
-            resumeButton.alpha = if (resumeButton.isEnabled) 1f else 0.5f
+            resumeButton.alpha = if (resumeButton.isEnabled) 1f else 0.40f
         }
     }
 

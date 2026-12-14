@@ -501,6 +501,7 @@
     <string name="active_mode_a11y">Active mode: %1$s</string>
     <string name="mode_brush">Brush</string>
     <string name="mode_brush_pred_fmt">Brush · P%1$d</string>
+    <string name="mode_tool_pred_fmt">%1$s · P%2$d</string>
     <string name="mode_eraser">Eraser</string>
     <string name="mode_shape_fmt">Shape · %1$s</string>
     <string name="mode_select_fmt">Select · %1$s</string>

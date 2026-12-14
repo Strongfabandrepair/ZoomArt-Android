@@ -2,10 +2,14 @@ package com.example.zoomart.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.os.Bundle
@@ -86,6 +90,7 @@ class BrushPuckView(
     private var orderedBadges: List<com.example.zoomart.model.BrushPuckItemId> = listOf(
         com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE,
         com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE,
+        com.example.zoomart.model.BrushPuckItemId.QUICK_MENU,
     )
 
     private fun syncOrderedBadgesFromFlags() {
@@ -110,14 +115,31 @@ class BrushPuckView(
         orderedBadges = next
     }
 
+    private fun computeBezelRect(w: Int = width, h: Int = height, out: RectF = bezelRect): RectF {
+        val effW = (if (w > 0) w else sizePx).toFloat()
+        val effH = (if (h > 0) h else sizePx).toFloat()
+        val minSide = minOf(effW, effH)
+        val bezelSide = (minSide - shadowPad * 2f).coerceAtLeast(minSide * 0.84f)
+        val left = (effW - bezelSide) * 0.5f
+        val top = (effH - bezelSide) * 0.5f
+        out.set(left, top, left + bezelSide, top + bezelSide)
+        return out
+    }
+
     private fun badgeCenter(slotIndex: Int, cx: Float, cy: Float): Pair<Float, Float> {
-        val offset = outerR * 0.72f
+        val r = computeBezelRect(out = hitBezelRect)
         return when (slotIndex) {
-            0 -> (cx - offset) to (cy - offset)
-            1 -> (cx + offset) to (cy - offset)
-            else -> (cx + offset) to (cy + offset)
+            0 -> (r.left + r.width() * 0.217f) to (r.top + r.height() * 0.218f)
+            1 -> (r.left + r.width() * 0.782f) to (r.top + r.height() * 0.218f)
+            else -> (r.left + r.width() * 0.781f) to (r.top + r.height() * 0.779f)
         }
     }
+
+    internal fun visibleCornerBadgesForTest(): List<com.example.zoomart.model.BrushPuckItemId> =
+        orderedBadges.toList()
+
+    internal fun badgeCenterForTest(slotIndex: Int): Pair<Float, Float> =
+        badgeCenter(slotIndex, (if (width > 0) width else sizePx) * 0.5f, (if (height > 0) height else sizePx) * 0.5f)
 
     var showModeBadge: Boolean = true
         set(value) {
@@ -133,7 +155,7 @@ class BrushPuckView(
             invalidate()
         }
 
-    var showQuickActionBadge: Boolean = false
+    var showQuickActionBadge: Boolean = true
         set(value) {
             field = value
             syncOrderedBadgesFromFlags()
@@ -151,20 +173,106 @@ class BrushPuckView(
 
     private val hsv = floatArrayOf(210f, 0.8f, 0.9f)
     private val d = resources.displayMetrics.density
-    private val sizePx = (132 * d).toInt()
+    private val shadowPad = 8f * d
+    private val sizePx = (148 * d).toInt()
     private val outerR = 48f * d
     private val innerR = 32f * d
     private val coreR = 15.5f * d
     private val badgeR = 13f * d
     private var lastTickStep = -1
-    private val bezelBitmap: android.graphics.Bitmap? by lazy {
+    private var pressedBadge: com.example.zoomart.model.BrushPuckItemId? = null
+    private val bezelBitmap: Bitmap? by lazy {
         runCatching {
             android.graphics.BitmapFactory.decodeResource(resources, R.drawable.hud_puck_medallion_bezel)
                 ?.takeIf { it.width > 16 && it.height > 16 }
         }.getOrNull()
     }
+    private val shadowCoreRatio = 110f
+    private val shadowPadPx = 6
+    private val bezelShadowBitmap: Bitmap? by lazy {
+        val src = bezelBitmap ?: return@lazy null
+        runCatching {
+            val core = shadowCoreRatio.toInt()
+            val pad = shadowPadPx
+            val sw = core + pad * 2
+            val scaled = Bitmap.createScaledBitmap(src, core, core, true)
+            val srcPx = IntArray(core * core)
+            scaled.getPixels(srcPx, 0, core, 0, 0, core, core)
+            if (scaled !== src) scaled.recycle()
+
+            val alphaBuf = IntArray(sw * sw)
+            for (y in 0 until core) {
+                val dstRow = (y + pad) * sw + pad
+                val srcRow = y * core
+                for (x in 0 until core) {
+                    alphaBuf[dstRow + x] = (srcPx[srcRow + x] ushr 24) and 0xFF
+                }
+            }
+            val tmp = IntArray(sw * sw)
+            // 2-pass separable tent blur (r=3) for a soft, silhouette-matched ambient + contact shadow
+            repeat(2) {
+                for (y in 0 until sw) {
+                    val row = y * sw
+                    for (x in 0 until sw) {
+                        var sum = 0
+                        var wSum = 0
+                        for (k in -3..3) {
+                            val xi = (x + k).coerceIn(0, sw - 1)
+                            val wt = 4 - kotlin.math.abs(k)
+                            sum += alphaBuf[row + xi] * wt
+                            wSum += wt
+                        }
+                        tmp[row + x] = sum / wSum
+                    }
+                }
+                for (y in 0 until sw) {
+                    val row = y * sw
+                    for (x in 0 until sw) {
+                        var sum = 0
+                        var wSum = 0
+                        for (k in -3..3) {
+                            val yi = (y + k).coerceIn(0, sw - 1)
+                            val wt = 4 - kotlin.math.abs(k)
+                            sum += tmp[yi * sw + x] * wt
+                            wSum += wt
+                        }
+                        alphaBuf[row + x] = sum / wSum
+                    }
+                }
+            }
+            val outPx = IntArray(sw * sw) { i ->
+                val a = alphaBuf[i].coerceIn(0, 255)
+                (a shl 24) or 0x040C10
+            }
+            Bitmap.createBitmap(outPx, sw, sw, Bitmap.Config.ARGB_8888)
+        }.getOrNull()
+    }
     private val bezelRect = RectF()
+    private val hitBezelRect = RectF()
+    private val shadowRect = RectF()
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        alpha = 112
+    }
+    private val fallbackShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bezelPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val socketFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val socketRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.0f * d
+    }
+    private val cornerIconStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.45f * d
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = StudioOverlayTokens.ICON_CYAN
+    }
+    private val cornerIconFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = StudioOverlayTokens.ICON_CYAN
+    }
+    private val cornerIconPath = Path()
+    private val cornerArcRect = RectF()
     private val brassRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.2f * d
@@ -231,7 +339,7 @@ class BrushPuckView(
     private val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 8f * d
-        color = StudioOverlayTokens.PEACOCK_GLOW
+        color = StudioOverlayTokens.ICON_CYAN
     }
     private val hueRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -241,7 +349,12 @@ class BrushPuckView(
     init {
         isFocusable = true
         contentDescription = context.getString(R.string.brush_puck_a11y)
-        GlassStyle.applySpatialElevation(this, GlassStyle.Z_MEDALLION, isCircle = true)
+        // Disable Android's top-center spot shadow so moving the puck near the bottom edge
+        // never projects a downward oval crescent beneath the bezel; preserve Z-order via translationZ.
+        outlineProvider = null
+        clipToOutline = false
+        elevation = 0f
+        translationZ = GlassStyle.Z_MEDALLION * d
         Color.colorToHSV(activeColor, hsv)
         updateA11yState()
         ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
@@ -408,9 +521,34 @@ class BrushPuckView(
     override fun onDraw(canvas: Canvas) {
         val cx = width * 0.5f
         val cy = height * 0.5f
-        val apertureR = (width * 0.285f).coerceAtLeast(28f * d)
+        computeBezelRect(width, height, bezelRect)
+        val bezelW = bezelRect.width()
+        val apertureR = (bezelW * 0.285f).coerceAtLeast(28f * d)
         val gaugeOuterR = (apertureR - 5f * d).coerceAtLeast(22f * d)
         val gaugeInnerR = (apertureR - 12.5f * d).coerceAtLeast(16f * d)
+
+        // Position-invariant silhouette-matched soft shadow (identical at top, middle, and bottom of viewport)
+        val sh = bezelShadowBitmap
+        val yShift = 2.2f * d
+        if (sh != null) {
+            val extra = bezelW * (shadowPadPx / shadowCoreRatio)
+            shadowRect.set(
+                bezelRect.left - extra,
+                bezelRect.top - extra + yShift,
+                bezelRect.right + extra,
+                bezelRect.bottom + extra + yShift,
+            )
+            canvas.drawBitmap(sh, null, shadowRect, shadowPaint)
+        } else {
+            val fallR = bezelW * 0.52f
+            fallbackShadowPaint.shader = RadialGradient(
+                cx, cy + yShift, fallR,
+                intArrayOf(0x66040C10, 0x30040C10, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.70f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawCircle(cx, cy + yShift, fallR, fallbackShadowPaint)
+        }
 
         // Recessed dark enamel aperture disc behind transparent astrolabe center
         canvas.drawCircle(cx, cy, apertureR + 2f * d, bgPaint)
@@ -462,13 +600,74 @@ class BrushPuckView(
             canvas.drawText("HSL", cx, cy + 3.5f * d, textPaint)
         }
 
-        // 3D sculpted astrolabe compass bezel wraps cleanly over the dial edge (integrated corner lugs, zero detached blobs)
+        // 3D sculpted astrolabe compass bezel wraps cleanly over the dial edge (integrated corner lugs)
         val bezel = bezelBitmap
         if (bezel != null) {
-            bezelRect.set(0f, 0f, width.toFloat(), height.toFloat())
             canvas.drawBitmap(bezel, null, bezelRect, bezelPaint)
         } else {
             canvas.drawCircle(cx, cy, apertureR, brassRimPaint)
+        }
+
+        // Draw crisp luminous cyan vector icons centered inside their integrated circular brass corner sockets
+        val socketR = (bezelW * 0.084f).coerceAtLeast(8.5f * d)
+        val iconR = socketR * 0.56f
+        orderedBadges.forEachIndexed { idx, badgeId ->
+            val (bx, by) = badgeCenter(idx, cx, cy)
+            val active = (pressedBadge == badgeId) ||
+                (badgeId == com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE && mode == PuckMode.COLOR)
+            socketFillPaint.color = if (active) 0xF23A1C0B.toInt() else 0xF2081B20.toInt()
+            canvas.drawCircle(bx, by, socketR, socketFillPaint)
+            socketRimPaint.color = if (active) 0xFFFCE4A6.toInt() else 0xCCF3CF7A.toInt()
+            canvas.drawCircle(bx, by, socketR, socketRimPaint)
+
+            when (badgeId) {
+                com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE -> {
+                    if (mode == PuckMode.BRUSH) {
+                        val cr = iconR * 0.86f
+                        cornerArcRect.set(bx - cr, by - cr, bx + cr, by + cr)
+                        canvas.drawArc(cornerArcRect, 90f, 180f, true, cornerIconFillPaint)
+                        canvas.drawCircle(bx, by, cr, cornerIconStrokePaint)
+                    } else {
+                        // Diagonal nib / brush icon when returning to Brush mode from Color mode
+                        val r = iconR * 0.82f
+                        canvas.drawLine(bx - r * 0.55f, by + r * 0.55f, bx + r * 0.70f, by - r * 0.70f, cornerIconStrokePaint)
+                        cornerIconPath.rewind()
+                        cornerIconPath.moveTo(bx - r * 0.78f, by + r * 0.78f)
+                        cornerIconPath.lineTo(bx - r * 0.65f, by + r * 0.25f)
+                        cornerIconPath.lineTo(bx - r * 0.25f, by + r * 0.65f)
+                        cornerIconPath.close()
+                        canvas.drawPath(cornerIconPath, cornerIconFillPaint)
+                    }
+                }
+                com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE -> {
+                    val arm = iconR * 0.88f
+                    val tip = iconR * 0.28f
+                    cornerIconPath.rewind()
+                    // Horizontal & vertical cross shafts
+                    cornerIconPath.moveTo(bx - arm, by); cornerIconPath.lineTo(bx + arm, by)
+                    cornerIconPath.moveTo(bx, by - arm); cornerIconPath.lineTo(bx, by + arm)
+                    // N / S / W / E arrowheads
+                    cornerIconPath.moveTo(bx - tip, by - arm + tip); cornerIconPath.lineTo(bx, by - arm); cornerIconPath.lineTo(bx + tip, by - arm + tip)
+                    cornerIconPath.moveTo(bx - tip, by + arm - tip); cornerIconPath.lineTo(bx, by + arm); cornerIconPath.lineTo(bx + tip, by + arm - tip)
+                    cornerIconPath.moveTo(bx - arm + tip, by - tip); cornerIconPath.lineTo(bx - arm, by); cornerIconPath.lineTo(bx - arm + tip, by + tip)
+                    cornerIconPath.moveTo(bx + arm - tip, by - tip); cornerIconPath.lineTo(bx + arm, by); cornerIconPath.lineTo(bx + arm - tip, by + tip)
+                    canvas.drawPath(cornerIconPath, cornerIconStrokePaint)
+                }
+                com.example.zoomart.model.BrushPuckItemId.QUICK_MENU -> {
+                    val outerStar = iconR * 0.94f
+                    val innerStar = iconR * 0.41f
+                    cornerIconPath.rewind()
+                    for (p in 0 until 10) {
+                        val angle = -Math.PI / 2.0 + p * (Math.PI / 5.0)
+                        val rad = if (p % 2 == 0) outerStar else innerStar
+                        val px = bx + kotlin.math.cos(angle).toFloat() * rad
+                        val py = by + kotlin.math.sin(angle).toFloat() * rad
+                        if (p == 0) cornerIconPath.moveTo(px, py) else cornerIconPath.lineTo(px, py)
+                    }
+                    cornerIconPath.close()
+                    canvas.drawPath(cornerIconPath, cornerIconFillPaint)
+                }
+            }
         }
     }
 
@@ -476,7 +675,8 @@ class BrushPuckView(
         if (visibility != VISIBLE) return false
         val cx = width * 0.5f
         val cy = height * 0.5f
-        if (hypot(x - cx, y - cy) <= outerR + 6f * d) return true
+        val r = computeBezelRect(out = hitBezelRect)
+        if (hypot(x - cx, y - cy) <= r.width() * 0.45f) return true
         for (idx in orderedBadges.indices) {
             val (bx, by) = badgeCenter(idx, cx, cy)
             if (hypot(x - bx, y - by) <= badgeR * 1.45f) return true
@@ -509,8 +709,11 @@ class BrushPuckView(
                 val hitMode = hitBadge == com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE
                 val hitMove = hitBadge == com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE
                 val hitQuick = hitBadge == com.example.zoomart.model.BrushPuckItemId.QUICK_MENU
-                if (hitBadge == null && distCenter > outerR + 6f * d) return false
+                val hitR = computeBezelRect(out = hitBezelRect).width() * 0.45f
+                if (hitBadge == null && distCenter > hitR) return false
 
+                pressedBadge = hitBadge
+                if (hitBadge != null) invalidate()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 downX = event.x
                 downY = event.y
@@ -648,6 +851,10 @@ class BrushPuckView(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pressedBadge != null) {
+                    pressedBadge = null
+                    invalidate()
+                }
                 val wasDrag = dragMode
                 dragMode = DragMode.NONE
                 parent?.requestDisallowInterceptTouchEvent(false)

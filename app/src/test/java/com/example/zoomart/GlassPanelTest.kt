@@ -659,7 +659,9 @@ class GlassPanelTest {
 
             assertFalse("OverlayLayer must not clip elevated shadows", activity.overlay.clipChildren)
             assertEquals(com.example.zoomart.ui.glass.GlassStyle.Z_DOCKED_HUD * d, dock.elevation, 0.5f)
-            assertEquals(com.example.zoomart.ui.glass.GlassStyle.Z_MEDALLION * d, activity.brushPuck.elevation, 0.5f)
+            assertNull("BrushPuckView must disable OS outline spot shadow", activity.brushPuck.outlineProvider)
+            assertEquals(0f, activity.brushPuck.elevation, 0.1f)
+            assertEquals(com.example.zoomart.ui.glass.GlassStyle.Z_MEDALLION * d, activity.brushPuck.translationZ, 0.5f)
             assertEquals(com.example.zoomart.ui.glass.GlassStyle.Z_FLOATING_PANEL * d, panel.elevation, 0.5f)
 
             // Fallback path (API 28-32) returns null shader cleanly without throwing, then AGSL path can restore
@@ -682,6 +684,64 @@ class GlassPanelTest {
             }
         } finally {
             com.example.zoomart.ui.glass.AtelierShaders.forceTierForTest = prevTier
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
+
+    @Test
+    fun brushPuckRestoresAllThreeCornerIconsAndInteractiveActions() {
+        clearPanelPrefs()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val puck = activity.brushPuck
+            val root = activity.findViewById<FrameLayout>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+
+            assertEquals(
+                listOf(
+                    com.example.zoomart.model.BrushPuckItemId.MODE_TOGGLE,
+                    com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE,
+                    com.example.zoomart.model.BrushPuckItemId.QUICK_MENU,
+                ),
+                puck.visibleCornerBadgesForTest(),
+            )
+            // TL, TR, and BR sockets lie in their respective quadrants
+            val (tlX, tlY) = puck.badgeCenterForTest(0)
+            val (trX, trY) = puck.badgeCenterForTest(1)
+            val (brX, brY) = puck.badgeCenterForTest(2)
+            assertTrue(tlX < puck.width * 0.5f && tlY < puck.height * 0.5f)
+            assertTrue(trX > puck.width * 0.5f && trY < puck.height * 0.5f)
+            assertTrue(brX > puck.width * 0.5f && brY > puck.height * 0.5f)
+
+            // Draw puck cleanly to bitmap (custom shadow + 3 cyan corner icons)
+            val bmp = Bitmap.createBitmap(puck.width, puck.height, Bitmap.Config.ARGB_8888)
+            puck.draw(android.graphics.Canvas(bmp))
+
+            // Tapping TL socket toggles Brush <-> Color mode
+            val t = SystemClock.uptimeMillis()
+            val downTl = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, tlX, tlY, 0)
+            val upTl = MotionEvent.obtain(t, t + 10, MotionEvent.ACTION_UP, tlX, tlY, 0)
+            assertTrue(puck.onTouchEvent(downTl))
+            assertTrue(puck.onTouchEvent(upTl))
+            assertEquals(com.example.zoomart.ui.BrushPuckView.PuckMode.COLOR, puck.mode)
+            downTl.recycle(); upTl.recycle()
+
+            // Tapping BR socket invokes QUICK_MENU callback
+            var quickTaps = 0
+            puck.onQuickActionTap = { quickTaps++ }
+            val downBr = MotionEvent.obtain(t + 20, t + 20, MotionEvent.ACTION_DOWN, brX, brY, 0)
+            val upBr = MotionEvent.obtain(t + 20, t + 30, MotionEvent.ACTION_UP, brX, brY, 0)
+            assertTrue(puck.onTouchEvent(downBr))
+            assertTrue(puck.onTouchEvent(upBr))
+            assertEquals(1, quickTaps)
+            downBr.recycle(); upBr.recycle()
+        } finally {
             controller.pause().stop().destroy()
             SessionWriter.awaitIdle()
         }

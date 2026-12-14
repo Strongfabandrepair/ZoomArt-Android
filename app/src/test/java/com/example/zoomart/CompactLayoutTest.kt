@@ -7,6 +7,7 @@ import android.widget.ImageButton
 import androidx.core.widget.TextViewCompat
 import com.example.zoomart.model.HudResponsivePolicy
 import com.example.zoomart.model.SessionWriter
+import com.example.zoomart.ui.glass.FloatingPanel
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,4 +77,48 @@ class CompactLayoutTest {
     @Test @Config(qualifiers="w720dp-h1152dp-mdpi") fun tabletPreservesFullSizeLabels() = checkCanvas(720,1152, false)
     @Test @Config(qualifiers="w320dp-h480dp-mdpi") fun narrowWindow() = checkCanvas(320,480, true)
     @Test @Config(qualifiers="ar-rEG-ldrtl-w360dp-h640dp-mdpi") fun rightToLeftWindow() = checkCanvas(360,640, true)
+
+    @Test
+    @Config(qualifiers="w360dp-h640dp-mdpi")
+    fun safeDismissControlsFitCompactPhoneWithoutClippingOrOverlap() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = activity.findViewById<View>(android.R.id.content)
+            val minTap = (48 * activity.resources.displayMetrics.density).toInt()
+
+            // FloatingPanel header X fits comfortably within 360dp compact phone width
+            val blendShell = children(activity.overlay).filterIsInstance<FloatingPanel>().first { it.key == "BlendPanel" }
+            blendShell.show()
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 360, 640)
+            val closeBtn = blendShell.closeButtonForTest()!!
+            assertTrue(closeBtn.isShown)
+            assertTrue(closeBtn.width >= minTap)
+            assertTrue(closeBtn.height >= minTap)
+            assertTrue(blendShell.right <= 360)
+            blendShell.dismissImmediately()
+
+            // BrushStudioModal X + Cancel + Done remain in-bounds
+            activity.brushStudioModal.openFor(null, activity.canvasView.viewModel.currentBrush)
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 360, 640)
+            assertTrue(activity.brushStudioModal.closeButtonForTest().width >= minTap)
+            assertTrue(activity.brushStudioModal.cancelButtonForTest().height >= minTap)
+            assertTrue(activity.brushStudioModal.doneButtonForTest().height >= minTap)
+            activity.brushStudioModal.cancelAndClose()
+
+            // HudCustomizeModal X + Cancel + Done remain in-bounds
+            activity.openHudCustomize()
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 360, 640)
+            assertTrue(activity.hudCustomizeModal.closeButtonForTest().width >= minTap)
+            assertTrue(activity.hudCustomizeModal.cancelButtonForTest().height >= minTap)
+            assertTrue(activity.hudCustomizeModal.doneButtonForTest().height >= minTap)
+            activity.hudCustomizeModal.cancelAndClose()
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
 }

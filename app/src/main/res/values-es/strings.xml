@@ -598,4 +598,14 @@
     <string name="fill_solid_short">Sólido</string>
     <string name="fill_linear_short">Lineal</string>
     <string name="fill_radial_short">Radial</string>
+
+    <!-- Safe-Dismissal Close Labels -->
+    <string name="close_panel_a11y">Cerrar panel</string>
+    <string name="close_brush_panel_a11y">Cerrar panel de pinceles</string>
+    <string name="close_layers_panel_a11y">Cerrar panel de capas</string>
+    <string name="close_pins_panel_a11y">Cerrar panel de marcadores</string>
+    <string name="close_shapes_panel_a11y">Cerrar panel de formas</string>
+    <string name="close_blend_panel_a11y">Cerrar panel de mezcla</string>
+    <string name="close_image_panel_a11y">Cerrar panel de imagen</string>
+    <string name="close_color_picker_a11y">Cerrar selector de color</string>
 </resources>

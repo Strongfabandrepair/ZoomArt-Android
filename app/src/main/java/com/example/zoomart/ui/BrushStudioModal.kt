@@ -72,9 +72,12 @@ class BrushStudioModal(
 
     private val d = resources.displayMetrics.density
     private var editingPreset: BrushPreset? = null
+    private var entryPreset: BrushPreset? = null
     private var originalSpec: BrushSpec = BrushSpec()
+    private var entrySpec: BrushSpec = BrushSpec()
     private var workingSpec: BrushSpec = BrushSpec()
     private var activeTab: Tab = Tab.PROPERTIES
+    private var scrimDownActive: Boolean = false
 
     val isOpen: Boolean get() = visibility == VISIBLE
     val currentTab: Tab get() = activeTab
@@ -83,11 +86,39 @@ class BrushStudioModal(
         if (visibility == VISIBLE) return true
         return super.onHoverEvent(event)
     }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (visibility != VISIBLE) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                scrimDownActive = true
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> return true
+            MotionEvent.ACTION_UP -> {
+                if (scrimDownActive) {
+                    scrimDownActive = false
+                    performClick()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                scrimDownActive = false
+                return true
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean = super.performClick()
     val currentWorkingSpec: BrushSpec get() = workingSpec
     val currentEditingPresetId: String? get() = editingPreset?.id
 
     private val card: LinearLayout
     private val titleLabel: TextView
+    private val closeBtn: TextView
+    private val cancelBtn: Button
+    private val doneBtn: Button
     private val tabButtons = LinkedHashMap<Tab, TextView>()
     private val tabContentContainer: LinearLayout
     private val scratchpad: StudioScratchpadView
@@ -121,10 +152,10 @@ class BrushStudioModal(
             setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
         }
         val jsonBtn = compactActionButton("JSON") { showJsonDialog() }
-        val closeBtn = compactActionButton("✕", context.getString(R.string.close_studio_a11y)) { close() }
+        closeBtn = compactActionButton("✕", context.getString(R.string.close_studio_a11y)) { cancelAndClose() }
         header.addView(titleLabel, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         header.addView(jsonBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            rightMargin = (6 * d).toInt()
+            marginEnd = (6 * d).toInt()
         })
         header.addView(closeBtn)
         card.addView(header)
@@ -214,11 +245,17 @@ class BrushStudioModal(
             rebuildTabContent()
         }
         val saveBtn = footerButton(context.getString(R.string.save_brush_caps), primary = false) { promptSavePreset() }
-        val doneBtn = footerButton(context.getString(R.string.done_action), primary = true) { close() }
-        footer.addView(resetBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        cancelBtn = footerButton(context.getString(R.string.cancel_action), primary = false) { cancelAndClose() }
+        doneBtn = footerButton(context.getString(R.string.done_action), primary = true) { close() }
+        footer.addView(resetBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = (6 * d).toInt()
+        })
         footer.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         footer.addView(saveBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            rightMargin = (8 * d).toInt()
+            marginEnd = (6 * d).toInt()
+        })
+        footer.addView(cancelBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = (6 * d).toInt()
         })
         footer.addView(doneBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         val footerScroll = HorizontalScrollView(context).apply {
@@ -234,8 +271,8 @@ class BrushStudioModal(
         val cardH = minOf((680 * d).toInt(), (dm.heightPixels - marginPx).coerceAtLeast(240.coerceAtMost(dm.heightPixels)))
         addView(card, LayoutParams(cardW, cardH, Gravity.CENTER))
 
-        // Tap outside modal scrim closes it
-        setOnClickListener { close() }
+        // Tap outside modal scrim cancels uncommitted changes and closes
+        setOnClickListener { cancelAndClose() }
     }
 
     private fun tabTitle(tab: Tab): String = context.getString(
@@ -269,7 +306,9 @@ class BrushStudioModal(
     ) {
         val resolved = editingPresetId?.let { BrushLibraryCatalog.byId(it, customPresets) }
         editingPreset = resolved
+        entryPreset = resolved
         originalSpec = resolved?.spec ?: spec
+        entrySpec = spec
         workingSpec = spec
         activeTab = tab
         titleLabel.text = context.getString(
@@ -287,7 +326,9 @@ class BrushStudioModal(
 
     fun openFor(preset: BrushPreset?, currentSpec: BrushSpec) {
         editingPreset = preset
+        entryPreset = preset
         originalSpec = preset?.spec ?: currentSpec
+        entrySpec = currentSpec
         workingSpec = currentSpec
         titleLabel.text = context.getString(
             R.string.brush_studio_header_fmt,
@@ -308,6 +349,19 @@ class BrushStudioModal(
         visibility = GONE
         onDismissRequested()
     }
+
+    /** Reverts any uncommitted live slider/property edits and closes the modal. */
+    fun cancelAndClose() {
+        editingPreset = entryPreset
+        workingSpec = entrySpec
+        applyLiveSpec()
+        visibility = GONE
+        onDismissRequested()
+    }
+
+    internal fun closeButtonForTest(): TextView = closeBtn
+    internal fun cancelButtonForTest(): Button = cancelBtn
+    internal fun doneButtonForTest(): Button = doneBtn
 
     private fun applyLiveSpec() {
         scratchpad.brushSpec = workingSpec
@@ -652,7 +706,7 @@ class BrushStudioModal(
                     Toast.makeText(context, R.string.invalid_preset_json, Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton(R.string.close_action, null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 

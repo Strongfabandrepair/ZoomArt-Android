@@ -53,6 +53,7 @@ class HudCustomizeContentView(
     initialSurface: HudSurface = HudSurface.TOP_PILL,
     private val onApplyConfig: (HudConfig, Boolean) -> Unit,
     private val onClose: () -> Unit,
+    private val onCancel: () -> Unit = onClose,
 ) : LinearLayout(context) {
 
     private val d = resources.displayMetrics.density
@@ -60,9 +61,16 @@ class HudCustomizeContentView(
     private val rowsContainer: LinearLayout
     private val surfaceOptionsContainer: LinearLayout
     private val rowsScroll: ScrollView
+    internal val closeButton: TextView
+    internal val cancelButton: Button
+    internal val doneButton: Button
 
     var config: HudConfig = initialConfig.normalized()
         private set
+
+    private var entryConfig: HudConfig = config
+    private var entryLagoonMirrored: Boolean = AppSettings.getLagoonMirrored(context)
+    private var entryShowBrushPuck: Boolean = AppSettings.getShowBrushPuck(context)
 
     var activeSurface: HudSurface = initialSurface
         private set
@@ -98,7 +106,7 @@ class HudCustomizeContentView(
             ellipsize = TextUtils.TruncateAt.END
             ViewCompat.setAccessibilityHeading(this, true)
         }
-        val closeBtn = TextView(context).apply {
+        closeButton = TextView(context).apply {
             text = "✕"
             textSize = 15f
             gravity = Gravity.CENTER
@@ -110,11 +118,12 @@ class HudCustomizeContentView(
             Springs.attachPressFeedback(this)
             setOnClickListener {
                 GlassStyle.selectionTap(context)
-                onClose()
+                revertToEntry()
+                onCancel()
             }
         }
         header.addView(titleTv, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(closeBtn)
+        header.addView(closeButton)
         addView(header)
 
         // ----- Surface Tabs -----
@@ -179,17 +188,30 @@ class HudCustomizeContentView(
             Toast.makeText(context, context.getString(R.string.hud_reset_all_toast), Toast.LENGTH_SHORT).show()
             rebuildBody()
         }
-        val doneBtn = footerButton(context.getString(R.string.done_action), primary = true) {
+        cancelButton = footerButton(context.getString(R.string.cancel_action), primary = false) {
+            revertToEntry()
+            onCancel()
+        }
+        doneButton = footerButton(context.getString(R.string.done_action), primary = true) {
             onClose()
         }
-        footer.addView(resetSurfaceBtn, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+        footer.addView(resetSurfaceBtn, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             marginEnd = (6 * d).toInt()
         })
-        footer.addView(resetAllBtn, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+        footer.addView(resetAllBtn, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             marginEnd = (6 * d).toInt()
         })
-        footer.addView(doneBtn, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        addView(footer)
+        footer.addView(View(context), LayoutParams(0, 1, 1f))
+        footer.addView(cancelButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = (6 * d).toInt()
+        })
+        footer.addView(doneButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        val footerScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            addView(footer)
+        }
+        addView(footerScroll)
 
         refreshTabs()
         rebuildBody()
@@ -211,7 +233,20 @@ class HudCustomizeContentView(
 
     fun updateState(newConfig: HudConfig, surface: HudSurface = activeSurface) {
         config = newConfig.normalized()
+        entryConfig = config
+        entryLagoonMirrored = AppSettings.getLagoonMirrored(context)
+        entryShowBrushPuck = AppSettings.getShowBrushPuck(context)
         activeSurface = surface
+        refreshTabs()
+        rebuildBody()
+    }
+
+    /** Reverts any uncommitted live changes made while the modal was open. */
+    fun revertToEntry() {
+        config = entryConfig.normalized()
+        AppSettings.putLagoonMirrored(context, entryLagoonMirrored)
+        AppSettings.putShowBrushPuck(context, entryShowBrushPuck)
+        onApplyConfig(config, true)
         refreshTabs()
         rebuildBody()
     }
@@ -600,6 +635,7 @@ class HudCustomizeModal(
 ) : FrameLayout(context) {
 
     private val d = resources.displayMetrics.density
+    private var scrimDownActive: Boolean = false
     internal val contentView: HudCustomizeContentView
 
     val isOpen: Boolean get() = visibility == VISIBLE
@@ -609,13 +645,16 @@ class HudCustomizeModal(
         visibility = GONE
         isClickable = true
         setBackgroundColor(0x660B101C)
+        setOnClickListener { cancelAndClose() }
 
         contentView = HudCustomizeContentView(
             context = context,
             initialConfig = initialConfig,
             onApplyConfig = { updated, _ -> onConfigUpdated(updated) },
             onClose = { close() },
+            onCancel = { close() },
         )
+        contentView.isClickable = true
         val dm = resources.displayMetrics
         addView(
             contentView,
@@ -640,6 +679,16 @@ class HudCustomizeModal(
         onDismissRequested()
     }
 
+    /** Reverts uncommitted customization edits and closes the modal. */
+    fun cancelAndClose() {
+        contentView.revertToEntry()
+        close()
+    }
+
+    internal fun closeButtonForTest(): TextView = contentView.closeButton
+    internal fun cancelButtonForTest(): Button = contentView.cancelButton
+    internal fun doneButtonForTest(): Button = contentView.doneButton
+
     fun adaptToViewport(viewportW: Int, viewportH: Int) {
         if (viewportW <= 0 || viewportH <= 0) return
         val w = computeModalWidth(viewportW)
@@ -663,6 +712,31 @@ class HudCustomizeModal(
         return super.onHoverEvent(event)
     }
 
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (visibility != VISIBLE) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                scrimDownActive = true
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> return true
+            android.view.MotionEvent.ACTION_UP -> {
+                if (scrimDownActive) {
+                    scrimDownActive = false
+                    performClick()
+                }
+                return true
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                scrimDownActive = false
+                return true
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean = super.performClick()
+
     private fun computeModalWidth(viewportW: Int): Int {
         val margin = (20 * d).toInt()
         val avail = (viewportW - margin).coerceAtLeast((240 * d).toInt().coerceAtMost(viewportW))
@@ -682,6 +756,7 @@ class HudCustomizeModal(
             onUpdated: (HudConfig) -> Unit = {},
         ) {
             var dialog: AlertDialog? = null
+            var committed = false
             val content = HudCustomizeContentView(
                 context = activity,
                 initialConfig = HudPreferencesStore.load(activity),
@@ -690,11 +765,21 @@ class HudCustomizeModal(
                     HudPreferencesStore.save(activity, updated)
                     onUpdated(updated)
                 },
-                onClose = { dialog?.dismiss() },
+                onClose = {
+                    committed = true
+                    dialog?.dismiss()
+                },
+                onCancel = {
+                    dialog?.dismiss()
+                },
             )
             dialog = AlertDialog.Builder(activity)
                 .setView(content)
-                .create()
+                .create().apply {
+                    setOnCancelListener {
+                        if (!committed) content.revertToEntry()
+                    }
+                }
             dialog.show()
         }
     }

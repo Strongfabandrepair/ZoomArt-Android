@@ -4,20 +4,29 @@ import com.example.zoomart.model.BrushSpec
 import com.example.zoomart.model.DocumentCodec
 import com.example.zoomart.model.DrawingViewModel
 import com.example.zoomart.model.PredictiveStrokeEngine
+import com.example.zoomart.model.SessionWriter
 import com.example.zoomart.model.ShapeData
 import com.example.zoomart.model.ShapeGeometry
 import com.example.zoomart.model.ShapeType
 import com.example.zoomart.model.SmudgeData
 import com.example.zoomart.model.StampData
 import com.example.zoomart.model.StrokePoint
+import com.example.zoomart.ui.ColorPickerDialog
+import com.example.zoomart.ui.ZoomableCanvasView
+import com.example.zoomart.ui.glass.FloatingPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -32,6 +41,8 @@ import kotlin.math.sin
  * and the codec v3 extension (shapes + smudges arrays, backward compat).
  * All pure JVM.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class P3ShapesTest {
 
     private fun hypot(ax: Float, ay: Float, bx: Float, by: Float): Double =
@@ -582,5 +593,82 @@ class P3ShapesTest {
         assertNotEquals(PredictiveStrokeEngine.RecognizedShape.CIRCLE, scribbleRes.recognized)
         assertNotEquals(PredictiveStrokeEngine.RecognizedShape.ELLIPSE, scribbleRes.recognized)
         assertEquals(PredictiveStrokeEngine.RecognizedShape.FREEHAND, scribbleRes.recognized)
+    }
+
+    @Test
+    fun shapesPanelHeaderXAndBackCancelUncommittedPreviewAndRestorePreviousTool() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val vm = main.canvasView.viewModel
+            val initialType = vm.armedShapeType
+            main.canvasView.tool = ZoomableCanvasView.Tool.ERASE
+            val toggleShapes = MainActivity::class.java.getDeclaredMethod("toggleShapesTool").apply { isAccessible = true }
+            toggleShapes.invoke(main)
+
+            val overlay = main.overlay
+            val shapesShell = (0 until overlay.childCount)
+                .map { overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "ShapesPanel" }
+            assertTrue(shapesShell.isShowing)
+            assertEquals(ZoomableCanvasView.Tool.SHAPE, main.canvasView.tool)
+
+            vm.armedShapeType = ShapeType.STAR
+            vm.beginShapeGesture(10f, 10f)
+            vm.extendShapeGesture(80f, 80f)
+            assertNotNull(vm.inProgressShape)
+
+            // Tapping shared header X reverts uncommitted edits & restores ERASE tool
+            shapesShell.closeButtonForTest()!!.performClick()
+            assertFalse(shapesShell.isShowing)
+            assertNull(vm.inProgressShape)
+            assertEquals(initialType, vm.armedShapeType)
+            assertEquals(ZoomableCanvasView.Tool.ERASE, main.canvasView.tool)
+            assertEquals(0, vm.document.activeLayer.shapes.size)
+
+            // System Back / dismissTopOverlayIfOpen invokes the exact same safe-cancel rollback
+            toggleShapes.invoke(main)
+            assertTrue(shapesShell.isShowing)
+            vm.armedShapeType = ShapeType.TRIANGLE
+            vm.beginShapeGesture(5f, 5f)
+            vm.extendShapeGesture(40f, 40f)
+            assertTrue(main.dismissTopOverlayIfOpen())
+            assertFalse(shapesShell.isShowing)
+            assertNull(vm.inProgressShape)
+            assertEquals(initialType, vm.armedShapeType)
+            assertEquals(ZoomableCanvasView.Tool.ERASE, main.canvasView.tool)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
+
+    @Test
+    fun colorPickerDialogExposesCloseXAndCancelWithoutMutatingColor() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            var picked: Int? = null
+            val dialog = ColorPickerDialog(activity, 0xFF224466.toInt()) { c -> picked = c }
+            val minTap = (48 * activity.resources.displayMetrics.density).toInt()
+            assertEquals(activity.getString(R.string.close_color_picker_a11y), dialog.closeButtonForTest().contentDescription.toString())
+            assertTrue(dialog.closeButtonForTest().minWidth >= minTap)
+            assertTrue(dialog.cancelButtonForTest().minimumHeight >= minTap)
+            assertTrue(dialog.okButtonForTest().minimumHeight >= minTap)
+
+            dialog.show()
+            dialog.cancelButtonForTest().performClick()
+            assertFalse(dialog.isShowing)
+            assertNull("Cancel must not invoke onPicked", picked)
+
+            dialog.show()
+            dialog.closeButtonForTest().performClick()
+            assertFalse(dialog.isShowing)
+            assertNull("Header X must not invoke onPicked", picked)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
     }
 }

@@ -13,6 +13,7 @@ import android.os.Looper
 import android.util.Log
 import android.util.AtomicFile
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -22,6 +23,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.example.zoomart.export.MediaSaver
@@ -212,16 +214,19 @@ class MainActivity : AppCompatActivity() {
                 canvasView.requestSceneRepaint()
                 refreshToolbar()
             },
-            onCancel = {
-                canvasView.cancelActiveGesture()
-                val prevTool = shapesPanel.revertSnapshot() ?: ZoomableCanvasView.Tool.DRAW
-                canvasView.tool = prevTool
-                shellOf[shapesPanel]?.dismissImmediately()
+            onCancel = { cancelShapesPanel() },
+        )
+        blendPanel = BlendPanel(
+            context = this,
+            vm = canvasView.viewModel,
+            onDone = {
+                canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
+                shellOf[blendPanel]?.dismissImmediately()
                 canvasView.requestSceneRepaint()
                 refreshToolbar()
             },
+            onCancel = { cancelBlendPanel() },
         )
-        blendPanel = BlendPanel(this, canvasView.viewModel)
         // P4.3: image panel (transparency / lock / tracing / display filters)
         imagePanel = ImagePanel(this, canvasView) { refreshToolbar() }
 
@@ -253,6 +258,8 @@ class MainActivity : AppCompatActivity() {
         overlay.autoHideEnabled = AppSettings.getAutoHide(this)
 
         canvasView.onStylusContact = {
+            if (::shapesPanel.isInitialized) shapesPanel.clearSnapshot()
+            if (::blendPanel.isInitialized) blendPanel.clearSnapshot()
             shellOf.values.forEach { it.dismissImmediately() }
             if (::leftBrushPalette.isInitialized && leftBrushPalette.drawerOpen) {
                 leftBrushPalette.setDrawerOpen(false)
@@ -344,6 +351,15 @@ class MainActivity : AppCompatActivity() {
         attachDocumentJournalListener()
         applyHudConfig(hudConfig, persist = false)
         if (savedInstanceState != null) restoreUiState(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!dismissTopOverlayIfOpen()) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
         refreshToolbar()
     }
 
@@ -1300,6 +1316,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun showFloodFillDialog() {
         val vm = canvasView.viewModel
+        val initialTool = canvasView.tool
+        val initialFillMode = vm.fillMode
+        val initialTolerance = vm.fillTolerance
+        var committed = false
+        val revertFillDialog = {
+            if (!committed) {
+                vm.fillMode = initialFillMode
+                vm.fillTolerance = initialTolerance
+                canvasView.tool = initialTool
+                updateStripStates()
+            }
+        }
         val d = resources.displayMetrics.density
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1365,13 +1393,17 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.flood_fill_title)
             .setView(container)
             .setPositiveButton(R.string.use_fill_btn) { _, _ ->
+                committed = true
                 canvasView.tool = ZoomableCanvasView.Tool.FILL
                 updateStripStates()
             }
             .setNeutralButton(R.string.exit_fill_btn) { _, _ ->
+                committed = true
                 canvasView.tool = ZoomableCanvasView.Tool.DRAW
                 updateStripStates()
             }
+            .setNegativeButton(R.string.cancel_action) { _, _ -> revertFillDialog() }
+            .setOnCancelListener { revertFillDialog() }
             .show()
     }
 
@@ -1409,7 +1441,7 @@ class MainActivity : AppCompatActivity() {
                 canvasView.requestSceneRepaint()
                 updateStripStates()
             }
-            .setNegativeButton(R.string.close_action, null)
+            .setNegativeButton(R.string.cancel_action, null)
             .show()
     }
 
@@ -1569,6 +1601,32 @@ class MainActivity : AppCompatActivity() {
                 minOf((420*density).toInt(),(resources.displayMetrics.heightPixels*0.55f).toInt())))
             host.layoutParams=FrameLayout.LayoutParams(minOf((360*density).toInt(),resources.displayMetrics.widthPixels-(64*density).toInt()),-2)
             shell.setContent(host)
+        }
+        val closeDesc = when (key) {
+            "BrushPanel" -> getString(R.string.close_brush_panel_a11y)
+            "ShapesPanel" -> getString(R.string.close_shapes_panel_a11y)
+            "BlendPanel" -> getString(R.string.close_blend_panel_a11y)
+            "LayersPanel" -> getString(R.string.close_layers_panel_a11y)
+            "ImagePanel" -> getString(R.string.close_image_panel_a11y)
+            else -> getString(R.string.close_pins_panel_a11y)
+        }
+        shell.setCloseContentDescription(closeDesc)
+        shell.onCloseRequested = when (key) {
+            "ShapesPanel" -> { { cancelShapesPanel() } }
+            "BlendPanel" -> { { cancelBlendPanel() } }
+            "ImagePanel" -> {
+                {
+                    imagePanel.cancelPendingDrag()
+                    shell.dismissImmediately()
+                    refreshToolbar()
+                }
+            }
+            else -> {
+                {
+                    shell.dismissImmediately()
+                    refreshToolbar()
+                }
+            }
         }
         shellOf[panel] = shell
         overlay.addShell(shell, gravity,
@@ -1770,7 +1828,11 @@ class MainActivity : AppCompatActivity() {
         // Dismiss all other panel shells first (one panel at a time)
         for (s in listOf(brushPanel, layersPanel, pinsPanel, shapesPanel, blendPanel, imagePanel)) {
             val sh = shellOf[s]
-            if (sh != null && sh != shell) sh.dismiss()
+            if (sh != null && sh != shell) {
+                if (s === shapesPanel) shapesPanel.clearSnapshot()
+                if (s === blendPanel) blendPanel.clearSnapshot()
+                sh.dismiss()
+            }
         }
         if (wasOpen) {
             shell.dismiss()
@@ -1811,7 +1873,9 @@ class MainActivity : AppCompatActivity() {
                             refreshToolbar();dialog.dismiss()
                         }.setNegativeButton(android.R.string.cancel,null).show()
                 }
-            }.show()
+            }
+            .setNegativeButton(R.string.cancel_action, null)
+            .show()
     }
 
     private fun toggleLazy() {
@@ -1863,18 +1927,40 @@ class MainActivity : AppCompatActivity() {
         updateStripStates()
     }
 
+    private fun cancelShapesPanel() {
+        canvasView.cancelActiveGesture()
+        val prevTool = shapesPanel.revertSnapshot() ?: ZoomableCanvasView.Tool.DRAW
+        canvasView.tool = prevTool
+        shellOf[shapesPanel]?.dismissImmediately()
+        canvasView.requestSceneRepaint()
+        refreshToolbar()
+    }
+
+    private fun cancelBlendPanel() {
+        canvasView.cancelActiveGesture()
+        val prevTool = blendPanel.revertSnapshot() ?: ZoomableCanvasView.Tool.DRAW
+        canvasView.tool = prevTool
+        shellOf[blendPanel]?.dismissImmediately()
+        canvasView.requestSceneRepaint()
+        refreshToolbar()
+    }
+
     /** P3.3: the Blend toolbar button arms the smudge tool + its panel. */
     private fun toggleBlendTool() {
         if (canvasView.tool == ZoomableCanvasView.Tool.SMUDGE) {
+            blendPanel.clearSnapshot()
             canvasView.tool = ZoomableCanvasView.Tool.DRAW
             shellOf[blendPanel]?.dismiss()
             toast(getString(R.string.back_to_drawing_toast))
         } else {
+            val prevTool = canvasView.tool
+            blendPanel.captureSnapshot(prevTool)
             canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
             togglePanel(blendPanel)
             blendPanel.syncFromVm()
             toast(getString(R.string.blend_tool_toast))
         }
+        updateStripStates()
     }
 
     private fun toggleSelect() {
@@ -1904,10 +1990,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showColorPicker() {
-        // v0.7.0: circular color wheel replaces the HSV dialog — live preview,
-        // no OK/Cancel tap required (color applies as you pick).
+        // v0.7.0: circular color wheel replaces the HSV dialog — Cancel/Back reverts
+        // uncommitted color changes while OK confirms the selected color.
+        val initialColor = canvasView.viewModel.currentBrush.color
+        var committed = false
+        val revertColor = {
+            if (!committed) {
+                canvasView.viewModel.currentBrush =
+                    canvasView.viewModel.currentBrush.copy(color = initialColor)
+                brushPanel.syncFrom(canvasView.viewModel.currentBrush)
+                updateSwatch()
+            }
+        }
         ColorWheelView(this).apply {
-            color = canvasView.viewModel.currentBrush.color
+            color = initialColor
             onColorChanged { color ->
                 canvasView.viewModel.currentBrush =
                     canvasView.viewModel.currentBrush.copy(color = color)
@@ -1918,7 +2014,9 @@ class MainActivity : AppCompatActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
                 .setTitle(R.string.color_title)
                 .setView(wheel)
-                .setPositiveButton(R.string.ok_action) { _, _ -> }
+                .setPositiveButton(R.string.ok_action) { _, _ -> committed = true }
+                .setNegativeButton(R.string.cancel_action) { _, _ -> revertColor() }
+                .setOnCancelListener { revertColor() }
                 .show()
         }
     }
@@ -2550,6 +2648,62 @@ class MainActivity : AppCompatActivity() {
             overlay.reclampHudWidgets()
         }
         refreshToolbar()
+    }
+
+    private fun hasOpenDismissableOverlay(): Boolean {
+        if (::hudCustomizeModal.isInitialized && hudCustomizeModal.isOpen) return true
+        if (::brushStudioModal.isInitialized && brushStudioModal.isOpen) return true
+        if (::quickToolsPopover.isInitialized && quickToolsPopover.isOpen) return true
+        if (::leftBrushPalette.isInitialized && leftBrushPalette.drawerOpen) return true
+        return listOfNotNull(
+            if (::shapesPanel.isInitialized) shellOf[shapesPanel] else null,
+            if (::blendPanel.isInitialized) shellOf[blendPanel] else null,
+            if (::imagePanel.isInitialized) shellOf[imagePanel] else null,
+            if (::layersPanel.isInitialized) shellOf[layersPanel] else null,
+            if (::pinsPanel.isInitialized) shellOf[pinsPanel] else null,
+            if (::brushPanel.isInitialized) shellOf[brushPanel] else null,
+        ).any { it.isShowing }
+    }
+
+    /** Dismisses the topmost open overlay cleanly via its safe-cancel path. */
+    internal fun dismissTopOverlayIfOpen(): Boolean {
+        if (::hudCustomizeModal.isInitialized && hudCustomizeModal.isOpen) {
+            hudCustomizeModal.cancelAndClose()
+            return true
+        }
+        if (::brushStudioModal.isInitialized && brushStudioModal.isOpen) {
+            brushStudioModal.cancelAndClose()
+            return true
+        }
+        if (::quickToolsPopover.isInitialized && quickToolsPopover.isOpen) {
+            quickToolsPopover.close()
+            return true
+        }
+        if (::leftBrushPalette.isInitialized && leftBrushPalette.drawerOpen) {
+            leftBrushPalette.setDrawerOpen(false)
+            return true
+        }
+        val orderedPanels = listOfNotNull(
+            if (::shapesPanel.isInitialized) shellOf[shapesPanel] else null,
+            if (::blendPanel.isInitialized) shellOf[blendPanel] else null,
+            if (::imagePanel.isInitialized) shellOf[imagePanel] else null,
+            if (::layersPanel.isInitialized) shellOf[layersPanel] else null,
+            if (::pinsPanel.isInitialized) shellOf[pinsPanel] else null,
+            if (::brushPanel.isInitialized) shellOf[brushPanel] else null,
+        )
+        val openShell = orderedPanels.firstOrNull { it.isShowing } ?: return false
+        openShell.onCloseRequested?.invoke() ?: openShell.dismissImmediately()
+        return true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && hasOpenDismissableOverlay()) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                dismissTopOverlayIfOpen()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {

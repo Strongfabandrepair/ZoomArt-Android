@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -15,7 +16,7 @@ import android.view.ViewOutlineProvider
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -62,6 +63,9 @@ class FloatingPanel(
     /** Fired on every ACTION_DOWN dispatched inside this shell (test/a11y
      *  hook; the OverlayLayer wires it to the auto-hide restore). */
     var onPanelTouched: (() -> Unit)? = null
+
+    /** Invoked when the shared upper-end X button (or Back/Esc parity) closes this panel. */
+    var onCloseRequested: (() -> Unit)? = null
 
     /** Count of backdrop snapshot renders (snapshot-on-show, not per
      *  frame — the U1 test asserts this stays flat during drags). */
@@ -125,7 +129,7 @@ class FloatingPanel(
         addView(backdrop, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         if (kind == Kind.PANEL) {
-            addView(handle, LayoutParams(LayoutParams.MATCH_PARENT, HANDLE_DP * density.toInt()))
+            addView(handle, LayoutParams(LayoutParams.MATCH_PARENT, (PANEL_HEADER_DP * density).toInt()))
         } else {
             // Docks get a thin drag handle too — tapped to drag, double-tap to collapse
             addView(handle, LayoutParams(LayoutParams.MATCH_PARENT, (HANDLE_DP * 0.5f * density).toInt()))
@@ -142,6 +146,12 @@ class FloatingPanel(
         // the dock starts visible (it IS the toolbar)
         visibility = if (kind == Kind.PANEL) GONE else VISIBLE
     }
+
+    fun setCloseContentDescription(desc: CharSequence) {
+        handle.closeButton?.contentDescription = desc
+    }
+
+    internal fun closeButtonForTest(): View? = handle.closeButton
 
     /** Hosts a panel view inside the shell (below the handle). */
     fun setContent(view: View) {
@@ -162,7 +172,7 @@ class FloatingPanel(
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val handleH = if (handle.visibility == GONE) 0 else
-            ((if (kind == Kind.DOCK) HANDLE_DP * 0.5f else HANDLE_DP.toFloat()) * density).toInt()
+            ((if (kind == Kind.DOCK) HANDLE_DP * 0.5f else PANEL_HEADER_DP.toFloat()) * density).toInt()
         measureChildWithMargins(content, widthMeasureSpec, 0, heightMeasureSpec, handleH)
         val clp = content.layoutParams as MarginLayoutParams
         val contentW = content.measuredWidth + clp.leftMargin + clp.rightMargin
@@ -474,8 +484,13 @@ class FloatingPanel(
         return super.dispatchTouchEvent(ev)
     }
 
-    // Consume stylus/pointer hover over any visible panel or dock so the canvas
-    // reticle never renders beneath the HUD or gets stuck on non-clickable areas.
+    // Consume touches on visible shells so empty panel/dock areas never bleed through
+    // to ZoomableCanvasView, and consume stylus hover over any visible shell.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (visibility == VISIBLE) return true
+        return super.onTouchEvent(event)
+    }
+
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (visibility == VISIBLE) return true
         return super.onHoverEvent(event)
@@ -503,11 +518,14 @@ class FloatingPanel(
         springs.remove(property)?.cancel()
     }
 
-    /** The dedicated top handle bar: a thin grip that eats drag gestures. */
-    private inner class PanelHandle(context: Context) : LinearLayout(context) {
+    /**
+     * Dedicated top header bar: centered drag grip plus a 48×48dp upper-end X close
+     * button on `Kind.PANEL` shells (excluded on the toolbar dock).
+     */
+    private inner class PanelHandle(context: Context) : FrameLayout(context) {
+        val closeButton: TextView?
+
         init {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER
             contentDescription = context.getString(R.string.panel_drag_handle)
             val grip = View(context).apply {
                 background = if (light)
@@ -517,11 +535,49 @@ class FloatingPanel(
                     }
                 else GlassStyle.gripBackground(density)
             }
-            addView(grip, LayoutParams((GRIP_W_DP * density).toInt(), (GRIP_H_DP * density).toInt())
-                .apply { gravity = Gravity.CENTER_VERTICAL })
-            val pad = (density * 6).toInt()
-            setPadding(0, pad, 0, pad)
+            addView(
+                grip,
+                LayoutParams((GRIP_W_DP * density).toInt(), (GRIP_H_DP * density).toInt(), Gravity.CENTER),
+            )
+            if (kind == Kind.PANEL) {
+                val tapPx = (PANEL_HEADER_DP * density).toInt()
+                closeButton = TextView(context).apply {
+                    text = "✕"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    gravity = Gravity.CENTER
+                    minWidth = tapPx
+                    minimumWidth = tapPx
+                    minHeight = tapPx
+                    minimumHeight = tapPx
+                    contentDescription = context.getString(R.string.close_panel_a11y)
+                    setTextColor(if (light) GlassStyle.LIGHT_INK else GlassStyle.TEXT_PRIMARY)
+                    background = if (light) {
+                        GradientDrawable().apply {
+                            setColor(0x161E1E1E)
+                            cornerRadius = 8f * density
+                            setStroke(maxOf(1, density.toInt()), GlassStyle.LIGHT_BORDER)
+                        }
+                    } else {
+                        StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 8f)
+                    }
+                    Springs.attachPressFeedback(this)
+                    setOnClickListener {
+                        GlassStyle.selectionTap(context)
+                        Springs.pulse(this)
+                        onCloseRequested?.invoke() ?: dismissImmediately()
+                    }
+                }
+                addView(
+                    closeButton,
+                    LayoutParams(tapPx, tapPx, Gravity.TOP or Gravity.END),
+                )
+            } else {
+                closeButton = null
+            }
         }
+
+        override fun onHoverEvent(event: MotionEvent): Boolean =
+            this@FloatingPanel.visibility == VISIBLE
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
@@ -553,6 +609,7 @@ class FloatingPanel(
     companion object {
         private const val PREFS_NAME = "zoomart_panels"
         private const val HANDLE_DP = 26
+        private const val PANEL_HEADER_DP = 48
         private const val GRIP_W_DP = 40
         private const val GRIP_H_DP = 4
         private const val CONTENT_MIN_DP = 250

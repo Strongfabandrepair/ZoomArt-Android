@@ -47,6 +47,7 @@ class QuickToolsPopoverView(
     private val recentContainer: LinearLayout
     private val countLabel: TextView
     private var anchorView: View? = null
+    private var scrimDownActive = false
 
     var config: QuickToolsConfig = QuickToolsConfig()
         private set
@@ -285,6 +286,31 @@ class QuickToolsPopoverView(
         if (visibility == VISIBLE) return true
         return super.onHoverEvent(event)
     }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (visibility != VISIBLE) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                scrimDownActive = true
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> return true
+            MotionEvent.ACTION_UP -> {
+                if (scrimDownActive) {
+                    scrimDownActive = false
+                    performClick()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                scrimDownActive = false
+                return true
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean = super.performClick()
 
     private fun computeCardWidth(viewportW: Int): Int {
         val margin = (20 * d).toInt()

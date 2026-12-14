@@ -202,6 +202,15 @@ class ImagePanel(
             Toast.LENGTH_SHORT).show()
     }
 
+    /** Restores any mid-drag opacity preview if the panel is closed before touch release. */
+    fun cancelPendingDrag() {
+        val before = pendingAlphaStart ?: return
+        pendingAlphaStart = null
+        vm().currentImage()?.let { it.alpha = before }
+        refresh()
+        view.requestSceneRepaint()
+    }
+
     /** Syncs every control to the current image's state. */
     fun refresh() {
         val img = vm().currentImage()

@@ -598,4 +598,14 @@
     <string name="fill_solid_short">صلب</string>
     <string name="fill_linear_short">خطي</string>
     <string name="fill_radial_short">شعاعي</string>
+
+    <!-- Safe-Dismissal Close Labels -->
+    <string name="close_panel_a11y">إغلاق اللوحة</string>
+    <string name="close_brush_panel_a11y">إغلاق لوحة الفرش</string>
+    <string name="close_layers_panel_a11y">إغلاق لوحة الطبقات</string>
+    <string name="close_pins_panel_a11y">إغلاق لوحة العلامات</string>
+    <string name="close_shapes_panel_a11y">إغلاق لوحة الأشكال</string>
+    <string name="close_blend_panel_a11y">إغلاق لوحة الدمج</string>
+    <string name="close_image_panel_a11y">إغلاق لوحة الصورة</string>
+    <string name="close_color_picker_a11y">إغلاق منتقي الألوان</string>
 </resources>

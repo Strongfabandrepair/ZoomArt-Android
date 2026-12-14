@@ -113,4 +113,12 @@ class PanelGeometryTest {
         assertTrue("Synced compact label size $synced >= 9sp", synced >= HudResponsivePolicy.LEFT_PALETTE_COMPACT_MIN_LABEL_SP)
         assertTrue(synced <= HudResponsivePolicy.LEFT_PALETTE_COMPACT_MAX_LABEL_SP)
     }
+
+    @Test
+    fun clampOffsetKeepsHeaderCloseTargetOnScreenWhenDraggedPastTopRightEdge() {
+        // 48dp header X sits at top-end of a 300x420 panel on 360x640 compact viewport
+        val c = PanelGeometry.clampOffset(500f, -500f, 360, 640, 300, 420, minVisible = 56f)
+        assertEquals(360f - 56f, c[0], 0.001f)
+        assertEquals(-(420f - 56f), c[1], 0.001f)
+    }
 }

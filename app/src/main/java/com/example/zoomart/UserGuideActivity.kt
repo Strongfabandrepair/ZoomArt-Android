@@ -97,7 +97,9 @@ class UserGuideActivity : AppCompatActivity() {
                     val target=headings[which].second
                     scroll.scrollTo(0,target.top)
                     target.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
-                }.show()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
         setContentView(root)
         WindowInsetsSupport.apply(root)

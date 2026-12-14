@@ -1,11 +1,16 @@
 package com.example.zoomart
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.example.zoomart.model.DocumentCodec
 import com.example.zoomart.model.DrawingDocument
 import com.example.zoomart.model.DrawingViewModel
 import com.example.zoomart.model.LayerBlend
 import com.example.zoomart.model.StrokeData
 import com.example.zoomart.model.StrokePoint
+import com.example.zoomart.ui.LayersPanel
+import com.example.zoomart.ui.ZoomableCanvasView
+import com.example.zoomart.ui.glass.FloatingPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -13,6 +18,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * P2 Layers v2 suite (docs/P2_LAYERS_V2.md): duplicate (deep copy),
@@ -20,6 +28,8 @@ import org.junit.Test
  * modes, opacity undo, codec v3 extension (locked + blend string enum)
  * with lossless migration of pre-P2 files. All pure JVM.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class P2LayersTest {
 
     private fun strokeAt(x: Float, y: Float = 0f): StrokeData {
@@ -507,5 +517,33 @@ class P2LayersTest {
         assertTrue(vm.document.layers[1].locked)
         assertEquals(LayerBlend.SCREEN, vm.document.layers[1].blend)
         assertEquals("Guide", vm.document.layers[1].name)
+    }
+
+    @Test
+    fun layersPanelShellExposesCloseXWithoutMutatingLayerStack() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val canvas = ZoomableCanvasView(ctx)
+        val initialLayers = canvas.viewModel.document.layers.size
+        val initialActive = canvas.viewModel.document.activeLayerIndex
+        val initialName = canvas.viewModel.document.activeLayer.name
+
+        val panel = LayersPanel(ctx, canvas) {}
+        val shell = FloatingPanel(ctx, "LayersPanel")
+        shell.setContent(panel)
+        shell.setCloseContentDescription(ctx.getString(R.string.close_layers_panel_a11y))
+        shell.onCloseRequested = { shell.dismissImmediately() }
+        shell.show()
+
+        val closeBtn = shell.closeButtonForTest()!!
+        val minTap = (48 * ctx.resources.displayMetrics.density).toInt()
+        assertTrue(closeBtn.minimumWidth >= minTap)
+        assertTrue(closeBtn.minimumHeight >= minTap)
+        assertEquals(ctx.getString(R.string.close_layers_panel_a11y), closeBtn.contentDescription.toString())
+
+        closeBtn.performClick()
+        assertFalse(shell.isShowing)
+        assertEquals(initialLayers, canvas.viewModel.document.layers.size)
+        assertEquals(initialActive, canvas.viewModel.document.activeLayerIndex)
+        assertEquals(initialName, canvas.viewModel.document.activeLayer.name)
     }
 }

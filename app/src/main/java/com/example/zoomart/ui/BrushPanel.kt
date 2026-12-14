@@ -81,7 +81,9 @@ class BrushPanel(
                     selectedName=options[index].first
                     currentSpec=options[index].second.copy(color=currentSpec.color,erase=false)
                     syncFrom(currentSpec); emit(); preview.replay(); rebuildShelf()
-                }.show()
+                }
+                .setNegativeButton(R.string.cancel_action, null)
+                .show()
         }
         val shelfScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
         shelfScroll.addView(shelf); body.addView(shelfScroll, LayoutParams(-1, dp(92)))

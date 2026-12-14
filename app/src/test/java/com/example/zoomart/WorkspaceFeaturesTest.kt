@@ -1,13 +1,20 @@
 package com.example.zoomart
 
 import android.content.Context
+import android.content.DialogInterface
 import android.graphics.Color
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
+import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import com.example.zoomart.model.*
+import com.example.zoomart.ui.BlendPanel
+import com.example.zoomart.ui.ColorWheelView
 import com.example.zoomart.ui.ProjectThumbnails
 import com.example.zoomart.ui.ShapesPanel
 import com.example.zoomart.ui.ZoomableCanvasView
@@ -17,8 +24,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAlertDialog
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -219,6 +228,233 @@ class WorkspaceFeaturesTest {
                 main.getString(R.string.mode_shape_fmt, main.getString(R.string.shape_star)),
                 main.activeModeBadge.text.toString(),
             )
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+            context.getSharedPreferences("workspace_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test fun blendPanelXCancelAndBackRevertStateAndRestorePreviousTool() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val vm = main.canvasView.viewModel
+            val initialStrength = vm.smudgeStrength
+            val initialSize = vm.smudgeSizeScreen
+            val initialSoftness = vm.smudgeSoftness
+            main.canvasView.tool = ZoomableCanvasView.Tool.SELECT
+
+            val blendShell = descendants(main.overlay)
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "BlendPanel" }
+            val blendPanel = descendants(blendShell).filterIsInstance<BlendPanel>().first()
+            val toggleBlend = MainActivity::class.java.getDeclaredMethod("toggleBlendTool").apply { isAccessible = true }
+
+            // Open Blend, mutate settings, tap Cancel -> reverts all settings + restores SELECT tool
+            toggleBlend.invoke(main)
+            assertTrue(blendShell.isShowing)
+            assertEquals(ZoomableCanvasView.Tool.SMUDGE, main.canvasView.tool)
+            vm.smudgeStrength = 0.91f
+            vm.smudgeSizeScreen = 77f
+            vm.smudgeSoftness = 0.12f
+            blendPanel.cancelButtonForTest().performClick()
+            assertFalse(blendShell.isShowing)
+            assertEquals(ZoomableCanvasView.Tool.SELECT, main.canvasView.tool)
+            assertEquals(initialStrength, vm.smudgeStrength, 0.001f)
+            assertEquals(initialSize, vm.smudgeSizeScreen, 0.001f)
+            assertEquals(initialSoftness, vm.smudgeSoftness, 0.001f)
+
+            // Re-open, mutate, tap header X -> reverts cleanly
+            toggleBlend.invoke(main)
+            vm.smudgeStrength = 0.99f
+            blendShell.closeButtonForTest()!!.performClick()
+            assertFalse(blendShell.isShowing)
+            assertEquals(ZoomableCanvasView.Tool.SELECT, main.canvasView.tool)
+            assertEquals(initialStrength, vm.smudgeStrength, 0.001f)
+
+            // Re-open, mutate, press Escape -> reverts cleanly
+            toggleBlend.invoke(main)
+            vm.smudgeStrength = 0.88f
+            val t = SystemClock.uptimeMillis()
+            assertTrue(main.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0)))
+            assertTrue(main.dispatchKeyEvent(KeyEvent(t, t + 10, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0)))
+            assertFalse(blendShell.isShowing)
+            assertEquals(ZoomableCanvasView.Tool.SELECT, main.canvasView.tool)
+            assertEquals(initialStrength, vm.smudgeStrength, 0.001f)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+            context.getSharedPreferences("workspace_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test fun brushStudioModalXCancelScrimAndBackRevertLiveEdits() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val vm = main.canvasView.viewModel
+            val initialWidth = vm.currentBrush.baseWidthWorld
+            val modal = main.brushStudioModal
+
+            fun mutateLiveWidth(w: Float) {
+                val field = modal.javaClass.getDeclaredField("workingSpec").apply { isAccessible = true }
+                val spec = (field.get(modal) as BrushSpec).copy(baseWidthWorld = w)
+                field.set(modal, spec)
+                modal.javaClass.getDeclaredMethod("applyLiveSpec").apply { isAccessible = true }.invoke(modal)
+            }
+
+            // 1. Footer Cancel reverts
+            modal.openFor(null, vm.currentBrush)
+            mutateLiveWidth(initialWidth + 24f)
+            assertEquals(initialWidth + 24f, vm.currentBrush.baseWidthWorld, 0.001f)
+            modal.cancelButtonForTest().performClick()
+            assertFalse(modal.isOpen)
+            assertEquals(initialWidth, vm.currentBrush.baseWidthWorld, 0.001f)
+
+            // 2. Header X reverts
+            modal.openFor(null, vm.currentBrush)
+            mutateLiveWidth(initialWidth + 18f)
+            modal.closeButtonForTest().performClick()
+            assertFalse(modal.isOpen)
+            assertEquals(initialWidth, vm.currentBrush.baseWidthWorld, 0.001f)
+
+            // 3. Outside scrim tap reverts
+            modal.openFor(null, vm.currentBrush)
+            mutateLiveWidth(initialWidth + 12f)
+            modal.performClick()
+            assertFalse(modal.isOpen)
+            assertEquals(initialWidth, vm.currentBrush.baseWidthWorld, 0.001f)
+
+            // 4. System Back / dismissTopOverlayIfOpen reverts
+            modal.openFor(null, vm.currentBrush)
+            mutateLiveWidth(initialWidth + 9f)
+            assertTrue(main.dismissTopOverlayIfOpen())
+            assertFalse(modal.isOpen)
+            assertEquals(initialWidth, vm.currentBrush.baseWidthWorld, 0.001f)
+
+            // 5. Done commits edits
+            modal.openFor(null, vm.currentBrush)
+            mutateLiveWidth(initialWidth + 15f)
+            modal.doneButtonForTest().performClick()
+            assertFalse(modal.isOpen)
+            assertEquals(initialWidth + 15f, vm.currentBrush.baseWidthWorld, 0.001f)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+            context.getSharedPreferences("workspace_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test fun hudCustomizeModalXCancelScrimAndBackRevertLiveChanges() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val modal = main.hudCustomizeModal
+            val initialPaletteVisible = main.hudConfig.leftPaletteVisible
+
+            fun mutatePaletteVisibility() {
+                val cfg = main.hudConfig.copy(leftPaletteVisible = !initialPaletteVisible)
+                modal.contentView.javaClass.getDeclaredField("config").apply { isAccessible = true }.set(modal.contentView, cfg)
+                val commitMethod = modal.contentView.javaClass.getDeclaredMethod("commitUpdate", Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+                commitMethod.invoke(modal.contentView, true)
+            }
+
+            // 1. Cancel reverts
+            main.openHudCustomize()
+            assertTrue(modal.isOpen)
+            mutatePaletteVisibility()
+            assertEquals(!initialPaletteVisible, main.hudConfig.leftPaletteVisible)
+            modal.cancelButtonForTest().performClick()
+            assertFalse(modal.isOpen)
+            assertEquals(initialPaletteVisible, main.hudConfig.leftPaletteVisible)
+
+            // 2. Header X reverts
+            main.openHudCustomize()
+            mutatePaletteVisibility()
+            modal.closeButtonForTest().performClick()
+            assertFalse(modal.isOpen)
+            assertEquals(initialPaletteVisible, main.hudConfig.leftPaletteVisible)
+
+            // 3. Outside scrim tap reverts
+            main.openHudCustomize()
+            mutatePaletteVisibility()
+            modal.performClick()
+            assertFalse(modal.isOpen)
+            assertEquals(initialPaletteVisible, main.hudConfig.leftPaletteVisible)
+
+            // 4. Back reverts
+            main.openHudCustomize()
+            mutatePaletteVisibility()
+            assertTrue(main.dismissTopOverlayIfOpen())
+            assertFalse(modal.isOpen)
+            assertEquals(initialPaletteVisible, main.hudConfig.leftPaletteVisible)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+            context.getSharedPreferences("zoomart_hud", Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences("workspace_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test fun dialogsColorPickerFloodFillDrawingAidsAndBrushPickerExposeCancelAndRevert() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val vm = main.canvasView.viewModel
+
+            // 1. MainActivity Color Wheel dialog Cancel reverts live color preview
+            val initialColor = vm.currentBrush.color
+            MainActivity::class.java.getDeclaredMethod("showColorPicker").apply { isAccessible = true }.invoke(main)
+            val colorDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            assertNotNull(colorDialog.getButton(DialogInterface.BUTTON_NEGATIVE))
+            vm.currentBrush = vm.currentBrush.copy(color = Color.GREEN)
+            colorDialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(initialColor, vm.currentBrush.color)
+
+            // 2. Flood Fill dialog Cancel reverts tool, mode, and tolerance
+            main.canvasView.tool = ZoomableCanvasView.Tool.DRAW
+            val initialMode = vm.fillMode
+            val initialTol = vm.fillTolerance
+            MainActivity::class.java.getDeclaredMethod("showFloodFillDialog").apply { isAccessible = true }.invoke(main)
+            val fillDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            assertNotNull(fillDialog.getButton(DialogInterface.BUTTON_NEGATIVE))
+            vm.fillMode = DrawingViewModel.FillMode.RADIAL_GRADIENT
+            vm.fillTolerance = 123
+            main.canvasView.tool = ZoomableCanvasView.Tool.FILL
+            fillDialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(ZoomableCanvasView.Tool.DRAW, main.canvasView.tool)
+            assertEquals(initialMode, vm.fillMode)
+            assertEquals(initialTol, vm.fillTolerance)
+
+            // 3. Outer Drawing Aids dialog exposes Cancel button
+            MainActivity::class.java.getDeclaredMethod("showDrawingAids").apply { isAccessible = true }.invoke(main)
+            val aidsDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            assertEquals(main.getString(R.string.cancel_action), aidsDialog.getButton(DialogInterface.BUTTON_NEGATIVE).text.toString())
+            aidsDialog.dismiss()
+
+            // 4. BrushPanel "Find a brush" picker dialog exposes Cancel button
+            val brushPanel = descendants(main.overlay).filterIsInstance<com.example.zoomart.ui.BrushPanel>().first()
+            val findBtn = descendants(brushPanel).filterIsInstance<Button>()
+                .first { it.text.toString() == main.getString(R.string.find_a_brush) }
+            findBtn.performClick()
+            val pickerDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+            assertEquals(main.getString(R.string.cancel_action), pickerDialog.getButton(DialogInterface.BUTTON_NEGATIVE).text.toString())
+            pickerDialog.dismiss()
+
+            // 5. LeftBrushPalette drawer dismisses on Escape / Back without mutating tool
+            main.leftBrushPalette.toggleDrawer(BrushCategory.PENCILS)
+            assertTrue(main.leftBrushPalette.drawerOpen)
+            val t = SystemClock.uptimeMillis()
+            assertTrue(main.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0)))
+            assertTrue(main.dispatchKeyEvent(KeyEvent(t, t + 10, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0)))
+            assertFalse(main.leftBrushPalette.drawerOpen)
         } finally {
             controller.pause().stop().destroy()
             SessionWriter.awaitIdle()

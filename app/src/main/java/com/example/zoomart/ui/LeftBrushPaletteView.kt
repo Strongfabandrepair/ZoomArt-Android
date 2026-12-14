@@ -117,6 +117,7 @@ class LeftBrushPaletteView(
         }.apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
             background = StudioOverlayTokens.verticalStripBackground(d)
             elevation = 8f * d
             val p = (6 * d).toInt()
@@ -250,6 +251,7 @@ class LeftBrushPaletteView(
             override fun onHoverEvent(event: MotionEvent): Boolean = visibility == VISIBLE
         }.apply {
             orientation = VERTICAL
+            isClickable = true
             background = StudioOverlayTokens.studioModalBackground(d)
             elevation = 10f * d
             val p = (10 * d).toInt()
@@ -287,11 +289,18 @@ class LeftBrushPaletteView(
             minWidth = (48 * d).toInt()
             minHeight = (48 * d).toInt()
             contentDescription = context.getString(R.string.close_drawer_a11y)
-            setTextColor(StudioOverlayTokens.TEXT_SECONDARY)
-            setOnClickListener { setDrawerOpen(false) }
+            setTextColor(StudioOverlayTokens.TEXT_PRIMARY)
+            background = StudioOverlayTokens.chipBackground(d, active = false, cornerDp = 8f)
+            Springs.attachPressFeedback(this)
+            setOnClickListener {
+                GlassStyle.selectionTap(context)
+                setDrawerOpen(false)
+            }
         }
         drawerHeader.addView(drawerTitle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        drawerHeader.addView(studioShortcut)
+        drawerHeader.addView(studioShortcut, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = (6 * d).toInt()
+        })
         drawerHeader.addView(closeDrawerBtn)
         drawerContainer.addView(drawerHeader, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = (8 * d).toInt()

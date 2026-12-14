@@ -89,4 +89,37 @@ class PersistenceRegressionTest {
         assertEquals(committed.points.size, restored.document.activeLayer.strokes[0].points.size)
         assertEquals(json, DocumentCodec.toJson(restored.document, restored.camera))
     }
+
+    @Test fun openingAndSafeDismissingOverlaysLeavesSavedSessionByteIdentical() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val main = controller.get()
+            val vm = main.canvasView.viewModel
+            vm.beginStroke(12f, 14f, 0.8f)
+            vm.extendStroke(44f, 52f, 0.8f)
+            vm.endStroke()
+            val baselineJson = vm.serialize()
+
+            val toggleShapes = MainActivity::class.java.getDeclaredMethod("toggleShapesTool").apply { isAccessible = true }
+            toggleShapes.invoke(main)
+            vm.beginShapeGesture(5f, 5f)
+            vm.extendShapeGesture(40f, 40f)
+            assertTrue(main.dismissTopOverlayIfOpen())
+
+            val toggleBlend = MainActivity::class.java.getDeclaredMethod("toggleBlendTool").apply { isAccessible = true }
+            toggleBlend.invoke(main)
+            assertTrue(main.dismissTopOverlayIfOpen())
+
+            main.brushStudioModal.openFor(null, vm.currentBrush)
+            main.brushStudioModal.cancelAndClose()
+
+            main.openHudCustomize()
+            main.hudCustomizeModal.cancelAndClose()
+
+            assertEquals(baselineJson, vm.serialize())
+        } finally {
+            controller.pause().stop().destroy()
+            com.example.zoomart.model.SessionWriter.awaitIdle()
+        }
+    }
 }

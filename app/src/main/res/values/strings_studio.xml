@@ -514,4 +514,14 @@
     <string name="fill_solid_short">Solid</string>
     <string name="fill_linear_short">Linear</string>
     <string name="fill_radial_short">Radial</string>
+
+    <!-- Safe-Dismissal Close Labels -->
+    <string name="close_panel_a11y">Close panel</string>
+    <string name="close_brush_panel_a11y">Close Brush Panel</string>
+    <string name="close_layers_panel_a11y">Close Layers Panel</string>
+    <string name="close_pins_panel_a11y">Close Pins Panel</string>
+    <string name="close_shapes_panel_a11y">Close Shapes Panel</string>
+    <string name="close_blend_panel_a11y">Close Blend Panel</string>
+    <string name="close_image_panel_a11y">Close Image Panel</string>
+    <string name="close_color_picker_a11y">Close Color Picker</string>
 </resources>

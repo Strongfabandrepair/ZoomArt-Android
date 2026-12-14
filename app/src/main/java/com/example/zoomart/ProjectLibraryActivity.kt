@@ -439,7 +439,9 @@ class ProjectLibraryActivity : AppCompatActivity() {
                         }
                     }.show()
             }
-        }.show()
+        }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun clearActiveLinkIfMatches(file: File) {

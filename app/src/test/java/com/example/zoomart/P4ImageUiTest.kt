@@ -1,5 +1,7 @@
 package com.example.zoomart
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.example.zoomart.model.DocumentCodec
 import com.example.zoomart.model.DrawingViewModel
 import com.example.zoomart.model.ImageDisplayFilter
@@ -8,6 +10,9 @@ import com.example.zoomart.model.ShapeType
 import com.example.zoomart.model.StrokeData
 import com.example.zoomart.model.StrokePoint
 import com.example.zoomart.model.ZoomLevels
+import com.example.zoomart.ui.ImagePanel
+import com.example.zoomart.ui.ZoomableCanvasView
+import com.example.zoomart.ui.glass.FloatingPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -17,6 +22,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * P4 JVM tests — image v2 + UI model behaviors (docs/P4_IMAGE_UI.md):
@@ -38,6 +46,8 @@ import org.junit.Test
  *    scale chain, fragments inherit the erased stroke's levelId, only
  *    VISIBLE levels are reachable.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class P4ImageUiTest {
 
     // ---------------- P4.1: own-layer import ----------------
@@ -493,5 +503,39 @@ class P4ImageUiTest {
         assertEquals(3, frag.points.size)
         assertEquals(10.1f, frag.points[0].x, 0.001f)
         assertEquals(ZoomLevels.ROOT_ID, frag.levelId)
+    }
+
+    @Test
+    fun imagePanelShellExposesCloseXAndCancelsPendingMidDragAlphaSafely() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val canvas = ZoomableCanvasView(ctx)
+        val img = PlacedImage("imports/test.png", 10f, 10f, 100f, 100f, ZoomLevels.ROOT_ID)
+        img.alpha = 0.75f
+        canvas.viewModel.document.activeLayer.images.add(img)
+
+        val panel = ImagePanel(ctx, canvas)
+        val shell = FloatingPanel(ctx, "ImagePanel")
+        shell.setContent(panel)
+        shell.setCloseContentDescription(ctx.getString(R.string.close_image_panel_a11y))
+        shell.onCloseRequested = {
+            panel.cancelPendingDrag()
+            shell.dismissImmediately()
+        }
+        shell.show()
+
+        // Simulate mid-drag preview alpha before touch release, then dismiss via shared X
+        val panelField = ImagePanel::class.java.getDeclaredField("pendingAlphaStart").apply { isAccessible = true }
+        panelField.set(panel, 0.75f)
+        img.alpha = 0.25f
+
+        val closeBtn = shell.closeButtonForTest()!!
+        val minTap = (48 * ctx.resources.displayMetrics.density).toInt()
+        assertTrue(closeBtn.minimumWidth >= minTap)
+        assertTrue(closeBtn.minimumHeight >= minTap)
+        closeBtn.performClick()
+
+        assertFalse(shell.isShowing)
+        assertEquals("Mid-drag alpha must revert when closed via X before release", 0.75f, img.alpha, 0.001f)
+        assertFalse("Dismissing ImagePanel via X must add zero undo steps", canvas.viewModel.document.canUndo)
     }
 }

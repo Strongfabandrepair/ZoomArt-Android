@@ -43,7 +43,7 @@ ZoomArt combines a Sketchbook Tablet floating layout with Sketchbook Pro desktop
   - Drag the top-right handle on the Puck to reposition it anywhere on screen; its position is remembered across sessions. You can also hide or show the Brush Puck in **Settings**.
 - **Left Floating Brush Palette:** Vertical strip on the left edge (drag its top grip handle to reposition anywhere in the window, with persisted coordinates and automatic drawer flip) featuring customizable quick slots (**Pencil, Copic, Paint, Smudge, Studio**), compact-phone uniform text autosizing so labels remain readable without truncation, an expandable categorized **Brush Library Drawer**, a direct gear button to edit any preset in **Custom Brush Studio**, and a bottom-pinned live **Color Swatch** plus **Colorless Blender** toggle.
 
-By default, floating panels close immediately on stylus contact and stay closed until reopened, while the dock and HUD widgets auto-hide during active strokes and restore when you pause. Automatic hiding can be toggled in **Settings**.
+By default, floating panels close immediately on stylus contact and stay closed until reopened, while the dock and HUD widgets auto-hide during active strokes and restore when you pause. Automatic hiding can be toggled in **Settings**. Every floating panel (**Brush**, **Layers**, **Pins**, **Shapes**, **Blend**, **Image**), modal (**Custom Brush Studio**, **Customize Toolbars & HUD**), popover (**Quick Tools**, **Brush Drawer**), and secondary picker/confirmation dialog also exposes an explicit **✕** close button or **Cancel** button (plus system **Back** / **Esc**) that dismisses without committing accidental changes or painting stray marks onto the canvas underneath.
 
 ## Navigate and draw
 
@@ -108,7 +108,7 @@ Tap **Select** on the top pill to activate selection gestures (long-press or ope
 
 ## Shapes, images, text, pins and tours
 
-- **Shapes & Blend:** **More → Shapes** opens the Shapes panel to draw lines, rectangles, rounded rectangles, ellipses, triangles, polygons, 5-point stars, and arrows with live preview, explicit **Done** and **Cancel** buttons (Cancel reverts uncommitted edits/previews cleanly), and updates the persistent **Active Mode** badge; **More → Blend** adjusts smudge strength.
+- **Shapes & Blend:** **More → Shapes** opens the Shapes panel to draw lines, rectangles, rounded rectangles, ellipses, triangles, polygons, 5-point stars, and arrows with live preview, explicit **Done**, **Cancel**, and header **✕** buttons (**Cancel**, **✕**, and **Back** revert uncommitted edits/previews and restore the previous tool cleanly), and updates the persistent **Active Mode** badge; **More → Blend** adjusts smudge strength/size/softness with explicit **Done**, **Cancel**, and **✕** controls (canceling restores prior smudge settings and tool).
 - **Add Image / Text:** Import photos onto a new layer (with opacity, lock, display filters, and **Trace** mode) or place vector-crisp text overlays onto the active layer.
 - **Pins and Video Tours:** Long-press with the stylus to place a bookmark pin at the current location and zoom depth. Open **More → Pins** to fly between bookmarks across hundreds of levels, or **More → Video** to export an MP4 camera tour.
 

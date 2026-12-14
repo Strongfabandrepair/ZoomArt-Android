@@ -8,12 +8,18 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.TextView
+import com.example.zoomart.R
+import com.example.zoomart.ui.glass.GlassStyle
+import com.example.zoomart.ui.glass.Springs
+import com.example.zoomart.ui.glass.StudioOverlayTokens
 
 /**
  * HSV color picker: hue SeekBar + saturation/value pad + live preview.
@@ -88,14 +94,53 @@ class ColorPickerDialog(
 
     private lateinit var pad: SVPadView
     private lateinit var preview: View
+    private lateinit var closeBtn: TextView
+    private lateinit var cancelBtn: Button
+    private lateinit var okBtn: Button
 
     init {
         setContentView(buildView(context))
-        setTitle("Color")
+        setTitle(R.string.color_title)
     }
+
+    internal fun closeButtonForTest(): TextView = closeBtn
+    internal fun cancelButtonForTest(): Button = cancelBtn
+    internal fun okButtonForTest(): Button = okBtn
 
     private fun buildView(ctx: Context): View {
         val density = ctx.resources.displayMetrics.density
+        val minTap = (density * 48).toInt()
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (density * 8).toInt())
+        }
+        val titleTv = TextView(ctx).apply {
+            text = ctx.getString(R.string.color_title)
+            textSize = 16f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(GlassStyle.TEXT_PRIMARY)
+        }
+        closeBtn = TextView(ctx).apply {
+            text = "✕"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            minWidth = minTap
+            minimumWidth = minTap
+            minHeight = minTap
+            minimumHeight = minTap
+            contentDescription = ctx.getString(R.string.close_color_picker_a11y)
+            setTextColor(GlassStyle.TEXT_PRIMARY)
+            background = StudioOverlayTokens.chipBackground(density, active = false, cornerDp = 8f)
+            Springs.attachPressFeedback(this)
+            setOnClickListener {
+                GlassStyle.selectionTap(ctx)
+                cancel()
+            }
+        }
+        header.addView(titleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(closeBtn, LinearLayout.LayoutParams(minTap, minTap))
 
         pad = SVPadView(ctx).apply {
             hue = hsv[0]
@@ -110,6 +155,7 @@ class ColorPickerDialog(
 
         val hueBar = SeekBar(ctx).apply {
             max = 359
+            minimumHeight = minTap
             progress = hsv[0].toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
@@ -126,30 +172,48 @@ class ColorPickerDialog(
 
         preview = View(ctx).apply { setBackgroundColor(currentColor()) }
 
-        val ok = Button(ctx).apply {
-            text = "OK"
+        cancelBtn = Button(ctx).apply {
+            text = ctx.getString(R.string.cancel_action)
+            minimumHeight = minTap
+            minWidth = minTap
+            GlassStyle.button(this)
+            Springs.attachPressFeedback(this)
+            setOnClickListener { cancel() }
+        }
+        okBtn = Button(ctx).apply {
+            text = ctx.getString(R.string.ok_action)
+            minimumHeight = minTap
+            minWidth = minTap
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            background = StudioOverlayTokens.primaryActionBackground(density)
+            setTextColor(GlassStyle.LIGHT_INK)
+            isAllCaps = false
+            Springs.attachPressFeedback(this)
             setOnClickListener {
                 onPicked(currentColor())
                 dismiss()
             }
         }
-        val cancel = Button(ctx).apply {
-            text = "Cancel"
-            setOnClickListener { dismiss() }
-        }
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
-            addView(ok, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(cancel, LinearLayout.LayoutParams(
+            setPadding(0, (density * 8).toInt(), 0, 0)
+            addView(cancelBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (density * 8).toInt() })
+            addView(okBtn, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
-        return LinearLayout(ctx).apply {
+        return object : LinearLayout(ctx) {
+            override fun onHoverEvent(event: MotionEvent): Boolean = true
+        }.apply {
             orientation = LinearLayout.VERTICAL
+            background = StudioOverlayTokens.studioModalBackground(density)
             val pad16 = (density * 16).toInt()
             setPadding(pad16, pad16, pad16, pad16)
+            addView(header, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(pad, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, (density * 200).toInt()))
             addView(hueBar, LinearLayout.LayoutParams(

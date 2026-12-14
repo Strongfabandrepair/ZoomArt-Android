@@ -9,11 +9,16 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
+import com.example.zoomart.R
+import com.example.zoomart.model.SessionWriter
 import com.example.zoomart.ui.ZoomableCanvasView
 import com.example.zoomart.ui.glass.AutoHideStateMachine
 import com.example.zoomart.ui.glass.FloatingPanel
 import com.example.zoomart.ui.glass.OverlayLayer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -146,12 +151,14 @@ class GlassPanelTest {
         t: Long,
         tool: Int,
         pressure: Float = 1f,
+        downTime: Long = t,
     ) {
         val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = tool })
         val coords = arrayOf(MotionEvent.PointerCoords().apply {
             this.x = x; this.y = y; this.pressure = pressure; size = 1f
         })
-        val e = MotionEvent.obtain(t, t + 16, action, 1, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        val src = if (tool == MotionEvent.TOOL_TYPE_STYLUS) InputDevice.SOURCE_STYLUS else InputDevice.SOURCE_TOUCHSCREEN
+        val e = MotionEvent.obtain(downTime, t + 16, action, 1, props, coords, 0, 0, 1f, 1f, 0, 0, src, 0)
         view.dispatchTouchEvent(e)
         e.recycle()
     }
@@ -416,6 +423,163 @@ class GlassPanelTest {
             assertTrue("Hovering over open floating panel must suppress reticle", !canvas.isHoverReticleVisible)
         } finally {
             controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
+
+    @Test
+    fun floatingPanelsExposeUpperEndCloseButtonAndDockDoesNot() {
+        clearPanelPrefs()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val overlay = activity.overlay
+            val minTap = (48 * activity.resources.displayMetrics.density).toInt()
+            val expectedDesc = mapOf(
+                "BrushPanel" to activity.getString(R.string.close_brush_panel_a11y),
+                "ShapesPanel" to activity.getString(R.string.close_shapes_panel_a11y),
+                "BlendPanel" to activity.getString(R.string.close_blend_panel_a11y),
+                "LayersPanel" to activity.getString(R.string.close_layers_panel_a11y),
+                "ImagePanel" to activity.getString(R.string.close_image_panel_a11y),
+                "PinsPanel" to activity.getString(R.string.close_pins_panel_a11y),
+            )
+            val shells = (0 until overlay.childCount)
+                .map { overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+            val dock = shells.first { it.kind == FloatingPanel.Kind.DOCK }
+            assertNull("Toolbar dock must not add an X close button", dock.closeButtonForTest())
+
+            val panels = shells.filter { it.kind == FloatingPanel.Kind.PANEL }
+            assertEquals(6, panels.size)
+            for (panel in panels) {
+                val closeBtn = panel.closeButtonForTest()
+                assertNotNull("Missing shared X close button on ${panel.key}", closeBtn)
+                closeBtn!!
+                val lp = closeBtn.layoutParams as FrameLayout.LayoutParams
+                assertEquals(Gravity.TOP or Gravity.END, lp.gravity)
+                assertTrue("Close button width ${lp.width} < $minTap", lp.width >= minTap)
+                assertTrue("Close button height ${lp.height} < $minTap", lp.height >= minTap)
+                assertEquals(expectedDesc[panel.key], closeBtn.contentDescription.toString())
+            }
+
+            // Hovering over the X button must also suppress canvas reticle
+            val root = activity.findViewById<FrameLayout>(android.R.id.content)
+            val layersShell = panels.first { it.key == "LayersPanel" }
+            layersShell.show()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val closeBtn = layersShell.closeButtonForTest()!!
+            val loc = IntArray(2)
+            closeBtn.getLocationInWindow(loc)
+            val t = SystemClock.uptimeMillis()
+            hover(root, MotionEvent.ACTION_HOVER_ENTER, 500f, 500f, t)
+            hover(root, MotionEvent.ACTION_HOVER_MOVE, loc[0] + closeBtn.width * 0.5f, loc[1] + closeBtn.height * 0.5f, t + 10)
+            assertFalse("Stylus hover over panel X button must not draw canvas reticle", activity.canvasView.isHoverReticleVisible)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun panelEmptyAreaCloseXAndModalScrimTapsDoNotBleedStrokesToCanvas() {
+        clearPanelPrefs()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = activity.findViewById<FrameLayout>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            val vm = activity.canvasView.viewModel
+            val baselineStrokes = vm.document.activeLayer.strokes.size
+            val overlay = activity.overlay
+            val layersShell = (0 until overlay.childCount)
+                .map { overlay.getChildAt(it) }
+                .filterIsInstance<FloatingPanel>()
+                .first { it.key == "LayersPanel" }
+            layersShell.show()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            // Dispatch a full stylus touch sequence inside panel bounds -> no canvas stroke added
+            val px = layersShell.left + layersShell.width * 0.25f
+            val py = layersShell.top + layersShell.height * 0.25f
+            val t = SystemClock.uptimeMillis()
+            touch(root, MotionEvent.ACTION_DOWN, px, py, t, MotionEvent.TOOL_TYPE_STYLUS, downTime = t)
+            touch(root, MotionEvent.ACTION_MOVE, px + 8f, py + 8f, t + 10, MotionEvent.TOOL_TYPE_STYLUS, downTime = t)
+            touch(root, MotionEvent.ACTION_UP, px + 8f, py + 8f, t + 20, MotionEvent.TOOL_TYPE_STYLUS, downTime = t)
+            assertEquals("Panel touch must never bleed stroke to canvas", baselineStrokes, vm.document.activeLayer.strokes.size)
+
+            // Tap shared X button -> dismisses cleanly, still no stroke added
+            layersShell.closeButtonForTest()!!.performClick()
+            assertFalse(layersShell.isShowing)
+            assertEquals(baselineStrokes, vm.document.activeLayer.strokes.size)
+
+            // QuickToolsPopover scrim tap closes popover with zero bleed-through
+            activity.toggleQuickToolsPopover()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(activity.quickToolsPopover.isOpen)
+            assertEquals(1080, activity.quickToolsPopover.width)
+            assertEquals(1920, activity.quickToolsPopover.height)
+            val qtDown = t + 40
+            touch(root, MotionEvent.ACTION_DOWN, 540f, 1600f, qtDown, MotionEvent.TOOL_TYPE_STYLUS, downTime = qtDown)
+            touch(root, MotionEvent.ACTION_UP, 540f, 1600f, qtDown + 10, MotionEvent.TOOL_TYPE_STYLUS, downTime = qtDown)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertFalse(activity.quickToolsPopover.isOpen)
+            assertEquals(baselineStrokes, vm.document.activeLayer.strokes.size)
+
+            // BrushStudioModal & HudCustomizeModal scrim clicks close without leaking strokes
+            activity.brushStudioModal.openFor(null, vm.currentBrush)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(activity.brushStudioModal.isOpen)
+            val bsDown = t + 70
+            touch(root, MotionEvent.ACTION_DOWN, 10f, 10f, bsDown, MotionEvent.TOOL_TYPE_STYLUS, downTime = bsDown)
+            touch(root, MotionEvent.ACTION_UP, 10f, 10f, bsDown + 10, MotionEvent.TOOL_TYPE_STYLUS, downTime = bsDown)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertFalse(activity.brushStudioModal.isOpen)
+            assertEquals(baselineStrokes, vm.document.activeLayer.strokes.size)
+
+            activity.openHudCustomize()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1920)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(activity.hudCustomizeModal.isOpen)
+            val hcDown = t + 100
+            touch(root, MotionEvent.ACTION_DOWN, 10f, 10f, hcDown, MotionEvent.TOOL_TYPE_STYLUS, downTime = hcDown)
+            touch(root, MotionEvent.ACTION_UP, 10f, 10f, hcDown + 10, MotionEvent.TOOL_TYPE_STYLUS, downTime = hcDown)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertFalse(activity.hudCustomizeModal.isOpen)
+            assertEquals(baselineStrokes, vm.document.activeLayer.strokes.size)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
         }
     }
 }

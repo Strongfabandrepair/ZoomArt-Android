@@ -236,4 +236,103 @@ class RenderingRegressionTest {
         assertNotNull(sanitizer.filterMove(StylusInputSanitizer.Sample(60f, 50f, 0.55f, eventTimeMs = 18L)))
         assertNotNull(sanitizer.filterUp(StylusInputSanitizer.Sample(66f, 50f, 0.45f, eventTimeMs = 26L)))
     }
+
+    @Test fun tiledIncrementalCommitTouchesOnlyIntersectingTilesAndNeverRebakesOtherLayers() {
+        val v = ZoomableCanvasView(ApplicationProvider.getApplicationContext()).apply {
+            layout(0, 0, 1080, 1920)
+            tileCacheEnabled = false
+        }
+        val doc = v.viewModel.document
+        doc.setActiveLayer(0)
+        doc.commitStroke(StrokeData(BrushSpec(baseWidthWorld = 10f, color = Color.RED)).apply {
+            addPoint(StrokePoint(40f, 40f, 1f))
+            addPoint(StrokePoint(120f, 40f, 1f))
+        })
+        doc.setActiveLayer(1)
+        doc.commitStroke(StrokeData(BrushSpec(baseWidthWorld = 10f, color = Color.BLUE)).apply {
+            addPoint(StrokePoint(600f, 700f, 1f))
+            addPoint(StrokePoint(700f, 700f, 1f))
+        })
+
+        // Warm per-layer tile cache
+        val frameBmp = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+        v.drawScene(Canvas(frameBmp), allowAsyncTiles = true)
+        val rebakesBeforeStroke = v.layerBandCache.totalRebakedLayerCount
+        assertTrue(rebakesBeforeStroke >= 2L)
+
+        // Dispatch a short stylus stroke strictly inside tile (0, 0) (0..512px)
+        val t0 = android.os.SystemClock.uptimeMillis()
+        fun stylus(action: Int, x: Float, y: Float, dt: Long) {
+            val props = arrayOf(android.view.MotionEvent.PointerProperties().apply {
+                id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS
+            })
+            val coords = arrayOf(android.view.MotionEvent.PointerCoords().apply {
+                this.x = x; this.y = y; pressure = 0.8f; size = 1f
+            })
+            val ev = android.view.MotionEvent.obtain(
+                t0, t0 + dt, action, 1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_STYLUS, 0,
+            )
+            v.onTouchEvent(ev)
+            ev.recycle()
+        }
+        stylus(android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0L)
+        stylus(android.view.MotionEvent.ACTION_MOVE, 140f, 100f, 16L)
+        stylus(android.view.MotionEvent.ACTION_UP, 180f, 100f, 32L)
+
+        assertTrue(
+            "Incremental ACTION_UP should only touch 1..4 tiles, touched=${v.layerBandCache.lastCommitTouchedTileCount}",
+            v.layerBandCache.lastCommitTouchedTileCount in 1..4,
+        )
+        v.drawScene(Canvas(frameBmp), allowAsyncTiles = true)
+        assertEquals(
+            "Incremental ACTION_UP must not trigger any full-layer re-bake",
+            rebakesBeforeStroke,
+            v.layerBandCache.totalRebakedLayerCount,
+        )
+        frameBmp.recycle()
+    }
+
+    @Test fun activeLayerSwitchOpacityAndVisibilityPerformZeroTileRebakes() {
+        val v = view().apply { tileCacheEnabled = false }
+        val doc = v.viewModel.document
+        doc.addLayerAboveActive() // layers: 0, 1, 2
+        doc.setActiveLayer(0); doc.commitStroke(line(Color.RED))
+        doc.setActiveLayer(1); doc.commitStroke(line(Color.GREEN))
+        doc.setActiveLayer(2); doc.commitStroke(line(Color.BLUE))
+
+        fun renderTiledAndSample(): Int {
+            val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(Color.WHITE)
+            v.drawScene(c, allowAsyncTiles = true)
+            val px = bmp.getPixel(64, 64)
+            bmp.recycle()
+            return px
+        }
+
+        assertEquals(Color.BLUE, renderTiledAndSample())
+        val rebakesAfterWarm = v.layerBandCache.totalRebakedLayerCount
+        assertTrue(rebakesAfterWarm >= 3L)
+
+        // Switching active layer performs 0 re-bakes
+        doc.setActiveLayer(0)
+        assertEquals(Color.BLUE, renderTiledAndSample())
+        assertEquals(rebakesAfterWarm, v.layerBandCache.totalRebakedLayerCount)
+        doc.setActiveLayer(1)
+        assertEquals(Color.BLUE, renderTiledAndSample())
+        assertEquals(rebakesAfterWarm, v.layerBandCache.totalRebakedLayerCount)
+
+        // Hiding top layer reveals layer 1 with 0 re-bakes
+        doc.layers[2].isVisible = false
+        assertEquals(Color.GREEN, renderTiledAndSample())
+        assertEquals(rebakesAfterWarm, v.layerBandCache.totalRebakedLayerCount)
+
+        // Adjusting opacity composites cached tiles cleanly with 0 re-bakes
+        doc.layers[1].opacity = 0.5f
+        val blended = renderTiledAndSample()
+        assertEquals(rebakesAfterWarm, v.layerBandCache.totalRebakedLayerCount)
+        assertTrue("Expected green+red mix, got ${Integer.toHexString(blended)}",
+            Color.green(blended) in 120..135 && Color.red(blended) in 120..135)
+    }
 }

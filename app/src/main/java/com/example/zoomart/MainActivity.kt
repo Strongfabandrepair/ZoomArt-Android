@@ -156,9 +156,26 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.GetContent()
     ) { uri: Uri? -> uri?.let { importImage(it) } }
 
+    private var snapshotPending = false
+    private val pendingSnapshotRunnable = Runnable {
+        if (snapshotPending) {
+            snapshotPending = false
+            flushJournalSnapshotNow()
+        }
+    }
+    private val stripLastActive = HashMap<String, Boolean>()
+    private val stripLastEnabled = HashMap<String, Boolean>()
+    private val stripActiveDrawables = HashMap<String, android.graphics.drawable.Drawable>()
+    private var stripLastDeleteVisible: Boolean? = null
+    private var lastModeBadgeText: String? = null
+    private var lastModeBadgeAccented: Boolean? = null
+    private var lastModeBadgeWarningColor: Boolean? = null
+
     private val autosaveRunnable = object : Runnable {
         override fun run() {
-            queueSessionSave()
+            if (!::canvasView.isInitialized || !canvasView.isDrawing) {
+                queueSessionSave()
+            }
             scheduleAutosave()
         }
     }
@@ -307,7 +324,10 @@ class MainActivity : AppCompatActivity() {
             updateStripStates()
         }
         // U-overhaul: stylus strokes / pinches drive the auto-hide pipeline.
-        canvasView.onCanvasActivityChanged = { active -> overlay.onCanvasActivity(active) }
+        canvasView.onCanvasActivityChanged = { active ->
+            overlay.onCanvasActivity(active)
+            onCanvasDrawingActivityChanged(active)
+        }
         canvasView.onDocumentLimitNotice = { notice -> handleDocumentLimitNotice(notice) }
         canvasView.isPointOverHud = { x, y -> overlay.containsHudAt(x, y) }
 
@@ -596,8 +616,12 @@ class MainActivity : AppCompatActivity() {
         toolStripRow.removeAllViews()
         stripChips.clear()
         stripChipContainers.clear()
+        stripIconWells.clear()
         stripLabels.clear()
         stripDots.clear()
+        stripLastActive.clear()
+        stripLastEnabled.clear()
+        stripLastDeleteVisible = null
         for (item in hudConfig.topPill) {
             if (item.placement != HudPlacement.HUD) continue
             val id = TopPillItemId.fromId(item.id) ?: continue
@@ -1806,7 +1830,9 @@ class MainActivity : AppCompatActivity() {
         light: Boolean = false,
         snapshotter: BackdropSnapshotter,
     ): FloatingPanel {
-        val shell = FloatingPanel(this, key, { p -> snapshotter.snapshot(p) }, light = light)
+        val shell = FloatingPanel(this, key, { p -> snapshotter.snapshot(p) }, light = light).apply {
+            snapshotStatusProvider = { p -> snapshotter.snapshotWithStatus(p) }
+        }
         if (light) shell.setContent(panel) else {
             val density = resources.displayMetrics.density
             val host = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1976,6 +2002,28 @@ class MainActivity : AppCompatActivity() {
         return icon
     }
 
+    private fun isStripChipActive(
+        desc: String,
+        vm: DrawingViewModel,
+        tool: ZoomableCanvasView.Tool,
+        effective: ZoomableCanvasView.Tool,
+        quickOpen: Boolean,
+    ): Boolean = when (desc) {
+        "QuickTools" -> quickOpen || (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush)
+        "Brush" -> tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush
+        "Erase" -> effective == ZoomableCanvasView.Tool.ERASE
+        "Pick" -> tool == ZoomableCanvasView.Tool.EYEDROPPER
+        "Select" -> tool == ZoomableCanvasView.Tool.SELECT
+        "Shapes" -> tool == ZoomableCanvasView.Tool.SHAPE
+        "Blend" -> tool == ZoomableCanvasView.Tool.SMUDGE
+        "Fill" -> tool == ZoomableCanvasView.Tool.FILL
+        "Guides" -> vm.guideState.mode != GuideMode.NONE
+        "Symmetry" -> vm.symmetry != DrawingViewModel.Symmetry.OFF
+        "Predictive" -> vm.predictiveStrokeLevel > 0
+        "Lazy" -> vm.lazyEnabled
+        else -> false
+    }
+
     /** Recomputes the strip visuals, active-tool highlight rings/fills, and
      *  the persistent global active-mode indicator badge. */
     private fun updateStripStates() {
@@ -1987,39 +2035,46 @@ class MainActivity : AppCompatActivity() {
             stripChips["Undo"]?.isEnabled = vm.document.canUndo
             stripChips["Redo"]?.isEnabled = vm.document.canRedo
             val quickOpen = ::quickToolsPopover.isInitialized && quickToolsPopover.isOpen
-            val active = mapOf(
-                "QuickTools" to (quickOpen || (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush)),
-                "Brush" to (tool == ZoomableCanvasView.Tool.DRAW && !vm.eraseOnCurrentBrush),
-                "Erase" to (effective == ZoomableCanvasView.Tool.ERASE),
-                "Pick" to (tool == ZoomableCanvasView.Tool.EYEDROPPER),
-                "Select" to (tool == ZoomableCanvasView.Tool.SELECT),
-                "Shapes" to (tool == ZoomableCanvasView.Tool.SHAPE),
-                "Blend" to (tool == ZoomableCanvasView.Tool.SMUDGE),
-                "Fill" to (tool == ZoomableCanvasView.Tool.FILL),
-                "Guides" to (vm.guideState.mode != GuideMode.NONE),
-                "Symmetry" to (vm.symmetry != DrawingViewModel.Symmetry.OFF),
-                "Predictive" to (vm.predictiveStrokeLevel > 0),
-                "Lazy" to vm.lazyEnabled,
-            )
+            val deleteVisible = tool == ZoomableCanvasView.Tool.SELECT
+            val deleteVisChanged = stripLastDeleteVisible != deleteVisible
+            stripLastDeleteVisible = deleteVisible
             for ((desc, icon) in stripChips) {
-                val on = active[desc] == true
-                icon.isSelected = on
-                androidx.core.view.ViewCompat.setStateDescription(icon, if (on) getString(R.string.tool_selected) else null)
-                if (desc == "Delete") (icon.parent as? View)?.visibility =
-                    if (tool == ZoomableCanvasView.Tool.SELECT) View.VISIBLE else View.GONE
-                icon.setColorFilter(GlassStyle.ICON_CYAN)
-                icon.alpha = if (icon.isEnabled) 1f else 0.40f
-                stripIconWells[desc]?.visibility = if (on) View.VISIBLE else View.GONE
-                stripLabels[desc]?.setTextColor(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
-                stripChipContainers[desc]?.let { container ->
-                    container.background = if (on) {
-                        StudioOverlayTokens.chipBackground(density, active = true, cornerDp = 10f)
-                    } else {
-                        null
-                    }
-                    Springs.setRestTranslationZ(container, if (on) 2f * density else 0f)
+                val on = isStripChipActive(desc, vm, tool, effective, quickOpen)
+                val enabled = icon.isEnabled
+                val onChanged = stripLastActive[desc] != on
+                val enabledChanged = stripLastEnabled[desc] != enabled
+                if (desc == "Delete" && deleteVisChanged) {
+                    (icon.parent as? View)?.visibility =
+                        if (deleteVisible) View.VISIBLE else View.GONE
                 }
-                stripDots[desc]?.visibility = if (on) View.VISIBLE else View.INVISIBLE
+                if (onChanged) {
+                    stripLastActive[desc] = on
+                    icon.isSelected = on
+                    androidx.core.view.ViewCompat.setStateDescription(
+                        icon,
+                        if (on) getString(R.string.tool_selected) else null,
+                    )
+                    icon.setColorFilter(GlassStyle.ICON_CYAN)
+                    stripIconWells[desc]?.visibility = if (on) View.VISIBLE else View.GONE
+                    stripLabels[desc]?.setTextColor(if (on) GlassStyle.ACCENT else GlassStyle.TEXT_PRIMARY)
+                    stripChipContainers[desc]?.let { container ->
+                        container.background = if (on) {
+                            stripActiveDrawables.getOrPut(desc) {
+                                StudioOverlayTokens.chipBackground(density, active = true, cornerDp = 10f)
+                            }
+                        } else {
+                            null
+                        }
+                        Springs.setRestTranslationZ(container, if (on) 2f * density else 0f)
+                    }
+                    stripDots[desc]?.visibility = if (on) View.VISIBLE else View.INVISIBLE
+                } else if (icon.colorFilter == null) {
+                    icon.setColorFilter(GlassStyle.ICON_CYAN)
+                }
+                if (enabledChanged) {
+                    stripLastEnabled[desc] = enabled
+                    icon.alpha = if (enabled) 1f else 0.40f
+                }
             }
         }
         if (::leftBrushPalette.isInitialized) {
@@ -2029,17 +2084,26 @@ class MainActivity : AppCompatActivity() {
         if (::activeModeBadge.isInitialized) {
             val modeText = activeModeLabel()
             val accented = effective != ZoomableCanvasView.Tool.DRAW || vm.predictiveStrokeLevel > 0
-            activeModeBadge.text = modeText
-            activeModeBadge.contentDescription = getString(R.string.active_mode_a11y, modeText)
-            activeModeBadge.background = if (accented || effective == ZoomableCanvasView.Tool.DRAW) {
-                StudioOverlayTokens.chipBackground(density, active = accented, cornerDp = 12f)
-            } else {
-                StudioOverlayTokens.sculptedPillBackground(density, ornate = false, cornerDp = 12f)
+            val warningColor = effective != ZoomableCanvasView.Tool.DRAW
+            if (modeText != lastModeBadgeText ||
+                accented != lastModeBadgeAccented ||
+                warningColor != lastModeBadgeWarningColor
+            ) {
+                lastModeBadgeText = modeText
+                lastModeBadgeAccented = accented
+                lastModeBadgeWarningColor = warningColor
+                activeModeBadge.text = modeText
+                activeModeBadge.contentDescription = getString(R.string.active_mode_a11y, modeText)
+                activeModeBadge.background = if (accented || effective == ZoomableCanvasView.Tool.DRAW) {
+                    StudioOverlayTokens.chipBackground(density, active = accented, cornerDp = 12f)
+                } else {
+                    StudioOverlayTokens.sculptedPillBackground(density, ornate = false, cornerDp = 12f)
+                }
+                activeModeBadge.setTextColor(
+                    if (warningColor) StudioOverlayTokens.ACCENT_AMBER
+                    else StudioOverlayTokens.TEXT_PRIMARY
+                )
             }
-            activeModeBadge.setTextColor(
-                if (effective != ZoomableCanvasView.Tool.DRAW) StudioOverlayTokens.ACCENT_AMBER
-                else StudioOverlayTokens.TEXT_PRIMARY
-            )
         }
     }
 
@@ -2324,6 +2388,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun launchImageImportSaf() {
         canvasView.cancelActiveGesture()
+        flushPendingSnapshotNow()
         com.example.zoomart.model.SessionJournal.flush(250L)
         queueSessionSave()
         importLauncher.launch("image/*")
@@ -2539,9 +2604,46 @@ class MainActivity : AppCompatActivity() {
                     com.example.zoomart.model.SessionJournal.appendSmudge(
                         sf, event.layerIndex, event.smudge, vm.camera, vm.document.levelTree)
                 com.example.zoomart.model.DrawingDocument.MutationEvent.SnapshotNeeded ->
-                    com.example.zoomart.model.SessionJournal.enqueueSnapshot(
-                        sf, com.example.zoomart.model.SessionWriter.capture(vm.document, vm.camera))
+                    scheduleDebouncedJournalSnapshot()
             }
+        }
+    }
+
+    private fun scheduleDebouncedJournalSnapshot() {
+        snapshotPending = true
+        mainHandler.removeCallbacks(pendingSnapshotRunnable)
+        if (!::canvasView.isInitialized || !canvasView.isDrawing) {
+            mainHandler.postDelayed(pendingSnapshotRunnable, SNAPSHOT_DEBOUNCE_MS)
+        }
+    }
+
+    private fun flushJournalSnapshotNow() {
+        if (!::canvasView.isInitialized) return
+        val vm = canvasView.viewModel
+        com.example.zoomart.model.SessionJournal.enqueueSnapshot(
+            sessionFile,
+            com.example.zoomart.model.SessionWriter.capture(vm.document, vm.camera),
+        )
+    }
+
+    private fun flushPendingSnapshotNow() {
+        mainHandler.removeCallbacks(pendingSnapshotRunnable)
+        if (snapshotPending) {
+            snapshotPending = false
+            flushJournalSnapshotNow()
+        }
+    }
+
+    private fun onCanvasDrawingActivityChanged(active: Boolean) {
+        if (active) {
+            mainHandler.removeCallbacks(pendingSnapshotRunnable)
+            mainHandler.removeCallbacks(autosaveRunnable)
+        } else {
+            if (snapshotPending) {
+                mainHandler.removeCallbacks(pendingSnapshotRunnable)
+                mainHandler.postDelayed(pendingSnapshotRunnable, SNAPSHOT_DEBOUNCE_MS)
+            }
+            scheduleAutosave()
         }
     }
 
@@ -2606,6 +2708,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun queueSessionSave() {
         if (!::canvasView.isInitialized) return
+        flushPendingSnapshotNow()
         val checkpointSeq = com.example.zoomart.model.SessionJournal.currentSeq(sessionFile)
         val snapshot = com.example.zoomart.model.SessionWriter.capture(canvasView.viewModel.document, canvasView.viewModel.camera)
         val app = applicationContext
@@ -2629,6 +2732,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveSession(quiet: Boolean): Boolean {
         return try {
+            flushPendingSnapshotNow()
             val seq = com.example.zoomart.model.SessionJournal.currentSeq(sessionFile)
             val snapshot = com.example.zoomart.model.SessionWriter.capture(
                 canvasView.viewModel.document, canvasView.viewModel.camera)
@@ -2685,6 +2789,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(autosaveRunnable)
         canvasView.cancelActiveGesture()
         super.onPause()
+        flushPendingSnapshotNow()
         com.example.zoomart.model.SessionJournal.flush(250L)
         queueSessionSave()
     }
@@ -3023,6 +3128,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(autosaveRunnable)
+        mainHandler.removeCallbacks(pendingSnapshotRunnable)
         CrashGuard.uninstall(crashHandler)
         super.onDestroy()
     }
@@ -3041,6 +3147,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        private const val SNAPSHOT_DEBOUNCE_MS = 500L
         private const val TAG = "ZoomArt"
         private const val STATE_TOOL = "state_tool"
         private const val STATE_ACTIVE_PRESET_ID = "state_active_preset_id"

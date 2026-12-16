@@ -53,7 +53,7 @@ enum class LayerBlend(val displayName: String) {
 
 /** One drawable layer: an ordered list of world-space strokes. */
 class LayerData(
-    val id: Long = System.nanoTime(),
+    val id: Long = allocateId(),
     var name: String = "Layer",
     var isVisible: Boolean = true,
     var opacity: Float = 1f,
@@ -66,6 +66,20 @@ class LayerData(
     val images = mutableListOf<PlacedImage>()
     val shapes = mutableListOf<ShapeData>()      // P3.1: parametric shapes
     val smudges = mutableListOf<SmudgeData>()     // P3.3: smudge gestures
+
+    /** Monotonic per-layer content revision; bumped only when strokes/shapes/images/smudges change. */
+    @Volatile
+    var contentRevision: Long = 0L
+        private set
+
+    fun bumpRevision() {
+        contentRevision++
+    }
+
+    companion object {
+        private val nextId = java.util.concurrent.atomic.AtomicLong(1L)
+        fun allocateId(): Long = nextId.getAndIncrement()
+    }
 
     /**
      * P2.1: deep copy for DuplicateLayer — NEW StrokeData objects with the
@@ -143,10 +157,12 @@ class DrawingDocument {
         override fun redo() {
             layer.strokes.add(stroke)
             doc.strokeIndex.insert(layer, stroke)
+            layer.bumpRevision()
         }
         override fun undo() {
             layer.strokes.remove(stroke)
             doc.strokeIndex.remove(stroke)
+            layer.bumpRevision()
         }
     }
 
@@ -155,8 +171,8 @@ class DrawingDocument {
         private val layer: LayerData,
         private val shape: ShapeData,
     ) : Command {
-        override fun redo() { layer.shapes.add(shape) }
-        override fun undo() { layer.shapes.remove(shape) }
+        override fun redo() { layer.shapes.add(shape); layer.bumpRevision() }
+        override fun undo() { layer.shapes.remove(shape); layer.bumpRevision() }
     }
 
     /** P3.3: one smudge GESTURE (its whole stamp trail) = one undoable step. */
@@ -164,8 +180,8 @@ class DrawingDocument {
         private val layer: LayerData,
         private val smudge: SmudgeData,
     ) : Command {
-        override fun redo() { layer.smudges.add(smudge) }
-        override fun undo() { layer.smudges.remove(smudge) }
+        override fun redo() { layer.smudges.add(smudge); layer.bumpRevision() }
+        override fun undo() { layer.smudges.remove(smudge); layer.bumpRevision() }
     }
 
     private class AddLayerCommand(
@@ -429,7 +445,12 @@ class DrawingDocument {
         if (changed.isEmpty() && changedShapes.isEmpty() && changedImages.isEmpty()) return
         // Live transforms change bounds; update the index before the next paint/query.
         for ((stroke, _) in changed) strokeIndex.insert(docOwnerOf(stroke), stroke)
-        undoStack.addLast(TransformStrokesCommand(this, changed, changedShapes, changedImages))
+        val affected = HashSet<LayerData>()
+        for ((stroke, _) in changed) affected.add(docOwnerOf(stroke))
+        for ((img, _) in changedImages) layerOf(img)?.let { affected.add(it) }
+        if (changedShapes.isNotEmpty()) affected.add(activeLayer)
+        affected.forEach { it.bumpRevision() }
+        undoStack.addLast(TransformStrokesCommand(this, changed, changedShapes, changedImages, affected.toList()))
         redoStack.clear()
         notifyContentMutated()
     }
@@ -439,6 +460,7 @@ class DrawingDocument {
         private val pairs: List<Pair<StrokeData, Pair<List<StrokePoint>, List<StrokePoint>>>>,
         private val shapePairs: List<Pair<ShapeData, Pair<FloatArray, FloatArray>>>,
         private val imagePairs: List<Pair<PlacedImage, Pair<FloatArray, FloatArray>>>,
+        private val affectedLayers: List<LayerData>,
     ) : Command {
         override fun redo() {
             for ((stroke, pair) in pairs) {
@@ -449,6 +471,7 @@ class DrawingDocument {
             for ((shape, pair) in shapePairs) shape.setAnchors(
                 pair.second[0], pair.second[1], pair.second[2], pair.second[3])
             for ((img, pair) in imagePairs) img.applyProps(pair.second)
+            affectedLayers.forEach { it.bumpRevision() }
         }
         override fun undo() {
             for ((stroke, pair) in pairs.reversed()) {
@@ -459,6 +482,7 @@ class DrawingDocument {
             for ((shape, pair) in shapePairs.reversed()) shape.setAnchors(
                 pair.first[0], pair.first[1], pair.first[2], pair.first[3])
             for ((img, pair) in imagePairs.reversed()) img.applyProps(pair.first)
+            affectedLayers.forEach { it.bumpRevision() }
         }
     }
 
@@ -477,6 +501,7 @@ class DrawingDocument {
         layer.strokes.removeAll(removed.toSet())
         layer.shapes.removeAll(removedShapes.toSet())
         layer.images.removeAll(removedImages.toSet())
+        layer.bumpRevision()
         undoStack.addLast(RemoveStrokesCommand(this, layer, removed, removedShapes, removedImages))
         redoStack.clear()
         removed.forEach { strokeIndex.remove(it) }
@@ -495,12 +520,14 @@ class DrawingDocument {
             layer.shapes.removeAll(removedShapes.toSet())
             layer.images.removeAll(removedImages.toSet())
             removed.forEach { doc.strokeIndex.remove(it) }
+            layer.bumpRevision()
         }
         override fun undo() {
             layer.strokes.addAll(removed)
             layer.shapes.addAll(removedShapes)
             layer.images.addAll(removedImages)
             removed.forEach { doc.strokeIndex.insert(layer, it) }
+            layer.bumpRevision()
         }
     }
 
@@ -522,6 +549,7 @@ class DrawingDocument {
         }
         strokeIndex.remove(original)
         replacements.forEach { strokeIndex.insert(layer, it) }
+        layer.bumpRevision()
         contentRevision++
         return true
     }
@@ -551,6 +579,7 @@ class DrawingDocument {
                 layer.strokes.add(insertAt, original)
                 replacements.forEach { doc.strokeIndex.remove(it) }
                 doc.strokeIndex.insert(layer, original)
+                layer.bumpRevision()
                 doc.contentRevision++
             }
         }
@@ -690,6 +719,7 @@ class DrawingDocument {
     /** Rebuilds the spatial index (after bulk loads, e.g. restore). */
     fun reindex() {
         strokeIndex.rebuild(layers)
+        layers.forEach { it.bumpRevision() }
         contentRevision++
     }
 
@@ -777,6 +807,7 @@ class DrawingDocument {
         override fun redo() {
             image.alpha = doc.tracingAlpha
             image.locked = true
+            doc.layerOf(image)?.bumpRevision()
             if (!doc.layers.contains(traceLayer)) doc.layers.add(index, traceLayer)
             doc.activeLayerIndex = index
             doc.strokeIndex.rebuild(doc.layers)
@@ -787,6 +818,7 @@ class DrawingDocument {
             doc.activeLayerIndex = prevActive
             image.alpha = beforeAlpha
             image.locked = beforeLocked
+            doc.layerOf(image)?.bumpRevision()
             doc.strokeIndex.rebuild(doc.layers)
             doc.pruneSelectionToActiveLayer()
         }
@@ -825,6 +857,7 @@ class DrawingDocument {
             layer.shapes.clear()
             layer.smudges.clear()
             strokes.forEach { doc.strokeIndex.remove(it) }
+            layer.bumpRevision()
         }
         override fun redo() = clear()
         override fun undo() {
@@ -833,6 +866,7 @@ class DrawingDocument {
             layer.shapes.addAll(shapes)
             layer.smudges.addAll(smudges)
             doc.strokeIndex.rebuild(doc.layers)
+            layer.bumpRevision()
         }
     }
 
@@ -845,16 +879,17 @@ class DrawingDocument {
         val prior = (before ?: image.alpha).coerceIn(0f, 1f)
         val next = after.coerceIn(0f, 1f)
         if (image.alpha == next && prior == next) return
-        execute(SetImageAlphaCommand(image, prior, next))
+        execute(SetImageAlphaCommand(this, image, prior, next))
     }
 
     private class SetImageAlphaCommand(
+        private val doc: DrawingDocument,
         private val image: PlacedImage,
         private val before: Float,
         private val after: Float,
     ) : Command {
-        override fun redo() { image.alpha = after }
-        override fun undo() { image.alpha = before }
+        override fun redo() { image.alpha = after; doc.layerOf(image)?.bumpRevision() }
+        override fun undo() { image.alpha = before; doc.layerOf(image)?.bumpRevision() }
     }
 
     /** P4.3: locks/unlocks a placed image (no-op re-sets push nothing). */

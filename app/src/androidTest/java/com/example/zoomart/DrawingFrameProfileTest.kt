@@ -5,15 +5,21 @@ import android.content.Intent
 import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.FrameMetrics
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.Window
+import android.widget.RadioButton
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.zoomart.model.*
 import com.example.zoomart.ui.ZoomableCanvasView
+import com.example.zoomart.util.LatencyProbes
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -334,6 +340,202 @@ class DrawingFrameProfileTest {
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
             thread.quitSafely()
+        }
+    }
+
+    @Test fun interStrokeAndPopoverLatencyProfile() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val pkg = instrumentation.targetContext.packageName
+        val activity = instrumentation.startActivitySync(
+            Intent(instrumentation.targetContext, DrawingProfileActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as DrawingProfileActivity
+        lateinit var harness: DrawingProfileActivity.LatencyHarness
+        try {
+            instrumentation.waitForIdleSync()
+            val pencilSpec = BrushLibraryCatalog.byId("technical_pencil")?.spec
+                ?: BrushSpec(baseWidthWorld = 5f, color = 0xFF1A1A1A.toInt(), opacity = 0.9f)
+            val markerSpec = BrushLibraryCatalog.byId("copic_blending_marker")?.spec
+                ?: BrushSpec(baseWidthWorld = 24f, color = 0xFFC85A32.toInt(), opacity = 0.36f, glazeMode = true)
+
+            instrumentation.runOnMainSync {
+                harness = activity.attachPopoverAndLayersHarness()
+                val doc = activity.canvas.viewModel.document
+                doc.layers.forEach { it.strokes.clear() }
+                while (doc.layers.size < 3) {
+                    doc.layers.add(LayerData(name = "Layer ${doc.layers.size + 1}"))
+                }
+                doc.activeLayerIndex = 1
+                for (i in 0 until 100) {
+                    val s = StrokeData(pencilSpec.copy(color = 0xFF2B4C7E.toInt()))
+                    val bx = 40f + (i % 10) * 55f
+                    val by = 40f + (i / 10) * 45f
+                    for (p in 0 until 10) s.addPoint(StrokePoint(bx + p * 4f, by + (p % 2) * 2f, 0.75f))
+                    doc.layers[0].strokes.add(s)
+                }
+                for (i in 0 until 100) {
+                    val s = StrokeData(markerSpec)
+                    val bx = 50f + (i % 10) * 55f
+                    val by = 120f + (i / 10) * 45f
+                    for (p in 0 until 10) s.addPoint(StrokePoint(bx + p * 4f, by, 0.7f))
+                    doc.layers[1].strokes.add(s)
+                }
+                repeat(2) { m ->
+                    val mask = StrokeData(BrushSpec(baseWidthWorld = 22f, hardness = 1f, erase = true)).apply {
+                        isMaskErase = true
+                        addPoint(StrokePoint(120f + m * 160f, 100f, 1f))
+                        addPoint(StrokePoint(120f + m * 160f, 450f, 1f))
+                    }
+                    doc.layers[1].strokes.add(mask)
+                }
+                for (i in 0 until 50) {
+                    val s = StrokeData(pencilSpec)
+                    val bx = 70f + (i % 10) * 50f
+                    val by = 220f + (i / 10) * 50f
+                    for (p in 0 until 8) s.addPoint(StrokePoint(bx + p * 4f, by + (p % 3), 0.8f))
+                    doc.layers[2].strokes.add(s)
+                }
+                doc.reindex()
+                activity.canvas.viewModel.currentBrush = pencilSpec
+                activity.canvas.invalidate()
+            }
+
+            fun runShell(cmd: String): String {
+                val pfd = instrumentation.uiAutomation.executeShellCommand(cmd)
+                return ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
+            }
+
+            fun waitFrames(count: Int) {
+                repeat(count) {
+                    val latch = CountDownLatch(1)
+                    instrumentation.runOnMainSync {
+                        Choreographer.getInstance().postFrameCallback { latch.countDown() }
+                    }
+                    assertTrue(latch.await(3, TimeUnit.SECONDS))
+                }
+            }
+
+            fun parseGfxSummary(raw: String): String {
+                val lines = raw.lines().filter { line ->
+                    val t = line.trimStart()
+                    t.startsWith("Total frames rendered:") ||
+                        t.startsWith("Janky frames:") ||
+                        t.startsWith("50th percentile:") ||
+                        t.startsWith("90th percentile:") ||
+                        t.startsWith("95th percentile:") ||
+                        t.startsWith("99th percentile:") ||
+                        t.startsWith("Number Missed Vsync:") ||
+                        t.startsWith("Number High input latency:") ||
+                        t.startsWith("Number Slow UI thread:") ||
+                        t.startsWith("Number Slow bitmap uploads:") ||
+                        t.startsWith("Number Slow issue draw commands:") ||
+                        t.startsWith("HISTOGRAM:")
+                }
+                return lines.joinToString("\n")
+            }
+
+            waitFrames(4)
+
+            // Workload A: 40 rapid back-to-back short stylus strokes with 1-frame vsync barrier between strokes
+            LatencyProbes.reset()
+            LatencyProbes.enabled = true
+            runShell("dumpsys gfxinfo $pkg reset")
+            val w = activity.canvas.width.coerceAtLeast(600).toFloat()
+            val h = activity.canvas.height.coerceAtLeast(600).toFloat()
+            for (i in 0 until 40) {
+                val sx = 60f + (i % 10) * ((w - 140f) / 10f)
+                val sy = 80f + (i / 10) * ((h - 200f) / 6f)
+                instrumentation.runOnMainSync {
+                    val view = activity.canvas
+                    val t0 = SystemClock.uptimeMillis()
+                    fun ev(action: Int, step: Int): MotionEvent {
+                        val frac = step / 6f
+                        val props = arrayOf(MotionEvent.PointerProperties().apply {
+                            id = 0; toolType = MotionEvent.TOOL_TYPE_STYLUS
+                        })
+                        val coords = arrayOf(MotionEvent.PointerCoords().apply {
+                            x = sx + 64f * frac
+                            y = sy + 18f * frac
+                            pressure = 0.78f
+                            size = 0.25f
+                        })
+                        return MotionEvent.obtain(
+                            t0, t0 + step * 4L, action, 1, props, coords,
+                            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0,
+                        )
+                    }
+                    ev(MotionEvent.ACTION_DOWN, 0).also { view.onTouchEvent(it); it.recycle() }
+                    for (s in 1..6) ev(MotionEvent.ACTION_MOVE, s).also { view.onTouchEvent(it); it.recycle() }
+                    ev(MotionEvent.ACTION_UP, 6).also { view.onTouchEvent(it); it.recycle() }
+                }
+                waitFrames(1)
+            }
+            waitFrames(3)
+            val gfxA = parseGfxSummary(runShell("dumpsys gfxinfo $pkg framestats"))
+            val probesA = LatencyProbes.formatSummary()
+
+            // Workload B: Popover open/close (10x) + rapid LayersPanel active-layer switch (20x)
+            LatencyProbes.reset()
+            runShell("dumpsys gfxinfo $pkg reset")
+            repeat(10) {
+                instrumentation.runOnMainSync {
+                    harness.layersPanel.refresh()
+                    harness.layersShell.show()
+                }
+                waitFrames(2)
+                instrumentation.runOnMainSync { harness.layersShell.dismissImmediately() }
+                waitFrames(1)
+            }
+            instrumentation.runOnMainSync {
+                harness.layersPanel.refresh()
+                harness.layersShell.show()
+            }
+            waitFrames(2)
+
+            fun collectRadios(v: View, out: MutableList<RadioButton>) {
+                if (v is RadioButton) out.add(v)
+                else if (v is ViewGroup) {
+                    for (idx in 0 until v.childCount) collectRadios(v.getChildAt(idx), out)
+                }
+            }
+            for (step in 0 until 20) {
+                val targetIdx = (step + 1) % 3
+                instrumentation.runOnMainSync {
+                    val radios = ArrayList<RadioButton>()
+                    collectRadios(harness.layersPanel, radios)
+                    if (targetIdx < radios.size) {
+                        radios[targetIdx].performClick()
+                    }
+                }
+                waitFrames(2)
+            }
+            waitFrames(3)
+            val gfxB = parseGfxSummary(runShell("dumpsys gfxinfo $pkg framestats"))
+            val probesB = LatencyProbes.formatSummary()
+
+            LatencyProbes.enabled = false
+            SessionJournal.flush(1000L)
+            SessionJournal.clear(harness.probeSessionFile)
+            harness.probeSessionFile.delete()
+
+            val report = buildString {
+                appendLine("=== WORKLOAD A: 40 RAPID INTER-STROKE CYCLES ===")
+                appendLine("--- gfxinfo ---")
+                appendLine(gfxA)
+                appendLine("--- probes ---")
+                appendLine(probesA)
+                appendLine()
+                appendLine("=== WORKLOAD B: 10 POPOVER OPEN/CLOSE + 20 LAYER SWITCHES ===")
+                appendLine("--- gfxinfo ---")
+                appendLine(gfxB)
+                appendLine("--- probes ---")
+                appendLine(probesB)
+            }
+            android.util.Log.i("ZoomArtLatency", "\n$report")
+            java.io.File(instrumentation.targetContext.cacheDir, "latency_profile_report.txt").writeText(report)
+        } finally {
+            LatencyProbes.enabled = false
+            instrumentation.runOnMainSync { activity.finish() }
         }
     }
 }

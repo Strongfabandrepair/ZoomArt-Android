@@ -746,4 +746,122 @@ class GlassPanelTest {
             SessionWriter.awaitIdle()
         }
     }
+
+    @Test
+    fun layersPanelReusesRowHoldersOnActiveSwitchAndCachesThumbnailsByRevision() {
+        val canvas = ZoomableCanvasView(context).apply { layout(0, 0, 1080, 1920) }
+        val doc = canvas.viewModel.document
+        doc.addLayerAboveActive() // 3 layers
+        for (idx in 0 until 3) {
+            doc.setActiveLayer(idx)
+            doc.commitStroke(com.example.zoomart.model.StrokeData().apply {
+                addPoint(com.example.zoomart.model.StrokePoint(20f + idx * 10f, 20f, 1f))
+                addPoint(com.example.zoomart.model.StrokePoint(80f + idx * 10f, 60f, 1f))
+            })
+        }
+
+        lateinit var panel: com.example.zoomart.ui.LayersPanel
+        panel = com.example.zoomart.ui.LayersPanel(context, canvas) { panel.refresh() }
+        val host = FrameLayout(context)
+        host.addView(panel, FrameLayout.LayoutParams(600, 1200))
+        panel.refresh()
+        assertEquals(3, panel.rowCreationCountForTest)
+
+        host.measure(
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST),
+        )
+        host.layout(0, 0, 600, host.measuredHeight.coerceAtLeast(400))
+
+        fun findRadios(v: View, out: MutableList<android.widget.RadioButton>) {
+            if (v is android.widget.RadioButton) out.add(v)
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) findRadios(v.getChildAt(i), out)
+            }
+        }
+        fun drawAllThumbnails(v: View) {
+            if (v.javaClass.simpleName == "LayerThumbView" && v.width > 0 && v.height > 0) {
+                val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+                v.draw(android.graphics.Canvas(bmp))
+                bmp.recycle()
+            }
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) drawAllThumbnails(v.getChildAt(i))
+            }
+        }
+
+        drawAllThumbnails(panel)
+        val initialMisses = panel.thumbnailCacheMissCountForTest()
+        assertEquals(3, initialMisses)
+
+        // Wait briefly for background thumbnail executor to populate cache
+        val deadline = System.currentTimeMillis() + 1000L
+        while (System.currentTimeMillis() < deadline && panel.thumbnailCacheHitCountForTest() == 0) {
+            Thread.sleep(20L)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            drawAllThumbnails(panel)
+        }
+        assertTrue("Thumbnail cache should warm and hit on redraw", panel.thumbnailCacheHitCountForTest() > 0)
+
+        val radios = ArrayList<android.widget.RadioButton>()
+        findRadios(panel, radios)
+        assertEquals(3, radios.size)
+
+        // Switch active layers via radio clicks -> zero new rows, zero full rebuilds, zero new thumb misses
+        val missesBeforeSwitch = panel.thumbnailCacheMissCountForTest()
+        radios[0].performClick()
+        assertEquals(0, doc.activeLayerIndex)
+        radios[1].performClick()
+        assertEquals(1, doc.activeLayerIndex)
+        radios[2].performClick()
+        assertEquals(2, doc.activeLayerIndex)
+        panel.refresh()
+        assertFalse(panel.lastRefreshRebuiltRowViewsForTest)
+        assertEquals(3, panel.rowCreationCountForTest)
+        drawAllThumbnails(panel)
+        assertEquals(missesBeforeSwitch, panel.thumbnailCacheMissCountForTest())
+
+        // Modifying ONLY layer 1 invalidates ONLY layer 1's thumbnail (1 miss, not 3)
+        doc.setActiveLayer(1)
+        doc.commitStroke(com.example.zoomart.model.StrokeData().apply {
+            addPoint(com.example.zoomart.model.StrokePoint(10f, 90f, 1f))
+            addPoint(com.example.zoomart.model.StrokePoint(90f, 90f, 1f))
+        })
+        panel.refresh()
+        drawAllThumbnails(panel)
+        assertEquals(missesBeforeSwitch + 1, panel.thumbnailCacheMissCountForTest())
+    }
+
+    @Test
+    fun backdropSnapshotterReusesScratchBitmapAndSkipsUnchangedScene() {
+        val canvas = ZoomableCanvasView(context).apply { layout(0, 0, 1080, 1920) }
+        val panel = FrameLayout(context).apply { layout(100, 100, 420, 420) }
+        val snapshotter = com.example.zoomart.ui.glass.BackdropSnapshotter(canvas)
+
+        val first = snapshotter.snapshotWithStatus(panel)
+        assertNotNull(first)
+        assertTrue(first!!.redrawn)
+        assertEquals(1, snapshotter.bitmapAllocCountForTest)
+        assertEquals(1, snapshotter.cacheMissCountForTest)
+        assertEquals(0, snapshotter.cacheHitCountForTest)
+
+        // Switching active layer without changing pixels hits the cached backdrop bitmap
+        canvas.viewModel.document.setActiveLayer(0)
+        val second = snapshotter.snapshotWithStatus(panel)!!
+        assertFalse(second.redrawn)
+        assertTrue(second.bitmap === first.bitmap)
+        assertEquals(1, snapshotter.bitmapAllocCountForTest)
+        assertEquals(1, snapshotter.cacheHitCountForTest)
+
+        // Committing a real stroke re-renders into the SAME reused scratch bitmap (no new alloc)
+        canvas.viewModel.document.commitStroke(com.example.zoomart.model.StrokeData().apply {
+            addPoint(com.example.zoomart.model.StrokePoint(120f, 120f, 1f))
+            addPoint(com.example.zoomart.model.StrokePoint(240f, 240f, 1f))
+        })
+        val third = snapshotter.snapshotWithStatus(panel)!!
+        assertTrue(third.redrawn)
+        assertTrue(third.bitmap === first.bitmap)
+        assertEquals(1, snapshotter.bitmapAllocCountForTest)
+        assertEquals(2, snapshotter.cacheMissCountForTest)
+    }
 }

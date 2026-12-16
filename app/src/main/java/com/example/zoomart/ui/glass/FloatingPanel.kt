@@ -262,12 +262,23 @@ class FloatingPanel(
 
     /** Anchor-aware spring entrance from the triggering toolbar button. */
     fun show(anchor: View?) {
+        val probeOn = com.example.zoomart.util.LatencyProbes.enabled
+        val t0 = if (probeOn) android.os.SystemClock.elapsedRealtimeNanos() else 0L
+        com.example.zoomart.util.LatencyProbes.beginTrace("ZoomArt.FloatingPanel.show")
         explicitlyDismissed = false
         if (!Springs.enabled()) {
             springs.values.toList().forEach { it.cancel() }; springs.clear()
             visibility = VISIBLE; alpha = 1f; scaleX = 1f; scaleY = 1f
             translationX = 0f; translationY = 0f; autoHidden = false
-            refreshBackdrop(); return
+            refreshBackdrop()
+            com.example.zoomart.util.LatencyProbes.endTrace()
+            if (probeOn) {
+                com.example.zoomart.util.LatencyProbes.record(
+                    com.example.zoomart.util.LatencyProbes.popoverShowNs,
+                    android.os.SystemClock.elapsedRealtimeNanos() - t0,
+                )
+            }
+            return
         }
         cancel(DynamicAnimation.ALPHA)
         if (visibility != VISIBLE) {
@@ -296,6 +307,13 @@ class FloatingPanel(
         spring(DynamicAnimation.TRANSLATION_X, 0f)
         spring(DynamicAnimation.TRANSLATION_Y, 0f)
         refreshBackdrop()
+        com.example.zoomart.util.LatencyProbes.endTrace()
+        if (probeOn) {
+            com.example.zoomart.util.LatencyProbes.record(
+                com.example.zoomart.util.LatencyProbes.popoverShowNs,
+                android.os.SystemClock.elapsedRealtimeNanos() - t0,
+            )
+        }
     }
 
     /** Spring exit; GONE once the fade settles. */
@@ -374,6 +392,11 @@ class FloatingPanel(
 
     // ----- backdrop (one-shot snapshot; the blur tiering lives here) -----
 
+    /** Backing cache state to avoid redundant setImageBitmap / RenderEffect allocations. */
+    var snapshotStatusProvider: ((panel: FloatingPanel) -> BackdropSnapshotter.SnapshotResult?)? = null
+    private var lastBackdropBitmap: Bitmap? = null
+    private var lastBlurRadiusApplied: Float = -1f
+
     /**
      * Renders the canvas region behind the panel into the backdrop
      * ImageView. Called on SHOW and DRAG END ONLY — never per frame, so
@@ -386,14 +409,24 @@ class FloatingPanel(
             return
         }
         backdropSnapshotCount++
-        val bmp = snapshotProvider?.invoke(this)
+        val status = snapshotStatusProvider?.invoke(this)
+        val bmp = status?.bitmap ?: snapshotProvider?.invoke(this)
         if (bmp == null) {
             backdrop.visibility = GONE
             return
         }
-        backdrop.setImageBitmap(bmp)
+        if (bmp !== lastBackdropBitmap || backdrop.drawable == null) {
+            backdrop.setImageBitmap(bmp)
+            lastBackdropBitmap = bmp
+        } else if (status?.redrawn != false) {
+            backdrop.invalidate()
+        }
         backdrop.visibility = VISIBLE
-        GlassStyle.applyBackdropBlur(backdrop, blurRadiusPx)
+        if (lastBlurRadiusApplied != blurRadiusPx) {
+            if (GlassStyle.applyBackdropBlur(backdrop, blurRadiusPx)) {
+                lastBlurRadiusApplied = blurRadiusPx
+            }
+        }
     }
 
     // ----- dragging (consumed by the dedicated handle bar) -----

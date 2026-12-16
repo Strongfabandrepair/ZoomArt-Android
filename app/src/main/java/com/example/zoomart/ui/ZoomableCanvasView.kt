@@ -466,6 +466,32 @@ class ZoomableCanvasView @JvmOverloads constructor(
     internal var asyncTileRasterization: Boolean = true
 
     private val inputSanitizer = StylusInputSanitizer()
+    private val wetMaskDirtyRect = RectF()
+    private var limitsCheckPosted = false
+    private val limitsCheckRunnable = Runnable {
+        limitsCheckPosted = false
+        if (!isDrawing) {
+            checkDocumentLimits()
+        }
+    }
+
+    private fun cancelLimitsCheck() {
+        if (limitsCheckPosted) {
+            removeCallbacks(limitsCheckRunnable)
+            limitsCheckPosted = false
+        }
+    }
+
+    private fun scheduleLimitsCheck() {
+        if (isInEditMode || !asyncTileRasterization) {
+            checkDocumentLimits()
+            return
+        }
+        if (limitsCheckPosted) removeCallbacks(limitsCheckRunnable)
+        limitsCheckPosted = true
+        postDelayed(limitsCheckRunnable, 450L)
+    }
+
     private var settleRebakePosted = false
     private val settleRebakeRunnable = Runnable {
         settleRebakePosted = false
@@ -717,7 +743,8 @@ class ZoomableCanvasView @JvmOverloads constructor(
         },
     )
 
-    private var isDrawing = false
+    internal var isDrawing = false
+        private set
 
     // ----- P1.1 input-routing state -----
     private var activePenId = -1
@@ -793,7 +820,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
             Tool.ERASE -> {
                 viewModel.beginErase(cam.screenToLocalX(x), cam.screenToLocalY(y))
                 if (viewModel.inProgress?.isMaskErase == true && layerBandCache.isBaked) {
-                    layerBandCache.beginWetMaskErase()
+                    layerBandCache.beginWetMaskErase(viewModel.document.activeLayer.id)
                 }
                 lastEraserScreenX = x
                 lastEraserScreenY = y
@@ -1011,6 +1038,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
                 levelId = cam.level.id,
             )
             layer.images.add(placed)
+            layer.bumpRevision()
             viewModel.document.notifyContentMutated()
             synchronized(cacheWriteLock) {
                 if (renderCacheGeneration.get() == fillGen) {
@@ -1080,22 +1108,29 @@ class ZoomableCanvasView @JvmOverloads constructor(
 
     /** Finishes the pen gesture, recording exactly one undoable step. */
     private fun finishPenGesture() {
+        val probeOn = com.example.zoomart.util.LatencyProbes.enabled
+        val tTotal0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
+        com.example.zoomart.util.LatencyProbes.beginTrace("ZoomArt.finishPenGesture")
         val doc = viewModel.document
         val activeLayer = doc.activeLayer
         val canSyncCommitDraw = layerBandCacheEnabled && asyncTileRasterization &&
             layerBandCache.isBaked && !layerBandCache.needsSettleRebake(viewModel.camera) &&
             layerBandCache.matchesScene(
-                doc, doc.layers.indexOf(activeLayer), computeSceneDigest(doc),
+                doc, doc.layers.indexOf(activeLayer),
                 width, height, allDescendants = false,
             )
+        var commitModelNs = 0L
+        var bandCommitNs = 0L
         when (gestureTool) {
             Tool.DRAW -> {
                 val preCount = activeLayer.strokes.size
+                val tM0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
                 val committed = viewModel.endStrokeLazy()
+                if (probeOn) commitModelNs += SystemClock.elapsedRealtimeNanos() - tM0
                 if (committed != null && canSyncCommitDraw && activeLayer.strokes.size > preCount) {
+                    val tB0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
                     val newStrokes = activeLayer.strokes.subList(preCount, activeLayer.strokes.size)
-                    val newDigest = computeSceneDigest(doc)
-                    layerBandCache.commitStrokesIncremental(newDigest, activeLayer, newStrokes) { c, s, applyAlphaLock ->
+                    layerBandCache.commitStrokesIncremental(activeLayer, newStrokes) { c, s, applyAlphaLock ->
                         if (applyAlphaLock) {
                             val scratch = renderScratch.get()!!
                             scratch.clippingLayerPaint.alpha = 255
@@ -1104,21 +1139,28 @@ class ZoomableCanvasView @JvmOverloads constructor(
                         drawStroke(c, s, 1f, passScale = viewModel.camera.scale)
                         if (applyAlphaLock) c.restore()
                     }
+                    if (probeOn) bandCommitNs += SystemClock.elapsedRealtimeNanos() - tB0
                 }
             }
             Tool.ERASE -> {
                 val activeMaskStroke = viewModel.inProgress?.takeIf { it.isMaskErase }
                 val preCount = activeLayer.strokes.size
                 if (activeMaskStroke != null && layerBandCache.isBaked) {
+                    val tB0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
                     advanceWetMaskStrokeIntoBandCache(activeMaskStroke)
+                    if (probeOn) bandCommitNs += SystemClock.elapsedRealtimeNanos() - tB0
                 }
+                val tM0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
                 viewModel.endErase()
+                if (probeOn) commitModelNs += SystemClock.elapsedRealtimeNanos() - tM0
                 if (activeMaskStroke != null) {
+                    val tB1 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
                     if (activeLayer.strokes.size > preCount) {
-                        layerBandCache.finishWetMaskErase(computeSceneDigest(doc))
+                        layerBandCache.finishWetMaskErase(activeLayer)
                     } else {
                         layerBandCache.cancelWetMaskErase()
                     }
+                    if (probeOn) bandCommitNs += SystemClock.elapsedRealtimeNanos() - tB1
                 }
             }
             Tool.SHAPE -> viewModel.endShapeGesture()
@@ -1157,10 +1199,23 @@ class ZoomableCanvasView @JvmOverloads constructor(
         }
         draggingGuideHandle = false
         isDrawing = false
-        checkDocumentLimits()
+        val tL0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
+        scheduleLimitsCheck()
+        val limitsNs = if (probeOn) SystemClock.elapsedRealtimeNanos() - tL0 else 0L
         onCanvasActivityChanged?.invoke(false) // stroke/erase/shape/smudge/select gesture ended
+        val tS0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
         onStateChanged?.invoke()
+        val stateChangedNs = if (probeOn) SystemClock.elapsedRealtimeNanos() - tS0 else 0L
         invalidate()
+        com.example.zoomart.util.LatencyProbes.endTrace()
+        if (probeOn) {
+            val totalNs = SystemClock.elapsedRealtimeNanos() - tTotal0
+            com.example.zoomart.util.LatencyProbes.record(com.example.zoomart.util.LatencyProbes.actionUpTotalNs, totalNs)
+            if (commitModelNs > 0L) com.example.zoomart.util.LatencyProbes.record(com.example.zoomart.util.LatencyProbes.actionUpCommitModelNs, commitModelNs)
+            if (bandCommitNs > 0L) com.example.zoomart.util.LatencyProbes.record(com.example.zoomart.util.LatencyProbes.actionUpBandCommitNs, bandCommitNs)
+            com.example.zoomart.util.LatencyProbes.record(com.example.zoomart.util.LatencyProbes.actionUpLimitsNs, limitsNs)
+            com.example.zoomart.util.LatencyProbes.record(com.example.zoomart.util.LatencyProbes.actionUpStateChangedNs, stateChangedNs)
+        }
     }
 
     fun cancelActiveGesture() {
@@ -1220,6 +1275,8 @@ class ZoomableCanvasView @JvmOverloads constructor(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 cancelSettleRebake()
+                cancelLimitsCheck()
+                if (asyncTileRasterization) tileCache.cancelPending()
                 hoverActive = false
                 // P4.5: ANY touch cancels the in-flight demo tour
                 if (demoActive) cancelDemo()
@@ -2414,27 +2471,48 @@ class ZoomableCanvasView @JvmOverloads constructor(
             camera.transY.isFinite() &&
             layerBandCache.canBandPartition(doc, activeIdx) &&
             (viewModel.inProgress?.isMaskErase == true ||
-                (!activeLayer.alphaLock &&
-                    (activeLayer.blend == LayerBlend.NORMAL || viewModel.inProgress == null)))
+                activeLayer.blend == LayerBlend.NORMAL ||
+                viewModel.inProgress == null)
 
         if (canUseLayerBands) {
-            val digest = computeSceneDigest(doc)
             val gesturing = fingerPanning || scaleDetector.isInProgress || !scroller.isFinished
             val hasWetMask = includeInProgress && viewModel.inProgress?.isMaskErase == true
-            val sceneMatch = layerBandCache.matchesScene(doc, activeIdx, digest, width, height, allDescendants)
+            val sceneMatch = layerBandCache.matchesScene(doc, activeIdx, width, height, allDescendants)
             val driftRatio = if (sceneMatch) layerBandCache.computeDriftMatrix(camera) else -1f
-            val needsImmediateRebake = !sceneMatch ||
-                (!gesturing && !hasWetMask && layerBandCache.isScaleDivergedBeyondCrispness(driftRatio))
+            val cameraDiverged = !gesturing && !hasWetMask && layerBandCache.isScaleDivergedBeyondCrispness(driftRatio)
+            val needsLayerSync = !sceneMatch || cameraDiverged
 
-            if (needsImmediateRebake && !hasWetMask) {
-                layerBandCache.bakeBands(doc, camera, activeIdx, digest, width, height, allDescendants) { c, range ->
-                    drawLayerRangeInternal(
-                        canvas = c,
-                        camera = camera,
-                        layerRange = range,
-                        includeInProgress = false,
-                        allDescendants = allDescendants,
-                        applyActiveOpacityAndBlend = false,
+            if (needsLayerSync && !hasWetMask) {
+                val probeOn = com.example.zoomart.util.LatencyProbes.enabled
+                val tBake0 = if (probeOn) SystemClock.elapsedRealtimeNanos() else 0L
+                com.example.zoomart.util.LatencyProbes.beginTrace("ZoomArt.bakeBands")
+                val forceCameraRebake = !layerBandCache.isBaked || cameraDiverged ||
+                    layerBandCache.bakedWidth != width || layerBandCache.bakedHeight != height ||
+                    layerBandCache.bakedLevelId != camera.level.id || layerBandCache.bakedAllDescendants != allDescendants
+                layerBandCache.syncLayers(
+                    doc = doc,
+                    camera = camera,
+                    w = width,
+                    h = height,
+                    allDescendants = allDescendants,
+                    forceCameraRebake = forceCameraRebake,
+                    occupiedTilesForLayer = { layerIdx -> computeOccupiedTilesForLayer(doc, layerIdx, camera, allDescendants) },
+                    renderLayerTile = { c, layerIdx, _, _ ->
+                        drawLayerRangeInternal(
+                            canvas = c,
+                            camera = camera,
+                            layerRange = layerIdx..layerIdx,
+                            includeInProgress = false,
+                            allDescendants = allDescendants,
+                            applyActiveOpacityAndBlend = false,
+                        )
+                    },
+                )
+                com.example.zoomart.util.LatencyProbes.endTrace()
+                if (probeOn) {
+                    com.example.zoomart.util.LatencyProbes.record(
+                        com.example.zoomart.util.LatencyProbes.bandBakeNs,
+                        SystemClock.elapsedRealtimeNanos() - tBake0,
                     )
                 }
             } else if (!gesturing && !hasWetMask && layerBandCache.needsSettleRebake(camera)) {
@@ -2448,12 +2526,12 @@ class ZoomableCanvasView @JvmOverloads constructor(
 
             if (layerBandCache.compositeToCanvas(
                     canvas = canvas,
+                    doc = doc,
                     camera = camera,
-                    activeLayer = activeLayer,
                     applyBlend = { paint, blend -> applyBlendTo(paint, blend) },
                     drawWetInProgress = { c ->
                         if (includeInProgress) {
-                            drawLiveActiveOverlay(c, camera, activeLayer.opacity)
+                            drawLiveActiveOverlay(c, camera, 1f)
                         }
                     },
                 )
@@ -2467,18 +2545,131 @@ class ZoomableCanvasView @JvmOverloads constructor(
         drawSceneDirect(canvas, camera, includeInProgress, allDescendants)
     }
 
+    /** Fast dry-only tiled composite used by [BackdropSnapshotter] when layer tiles are hot. */
+    internal fun drawBackdropSnapshot(canvas: Canvas): Boolean {
+        val doc = viewModel.document
+        if (!layerBandCacheEnabled || !layerBandCache.isBaked) return false
+        if (!layerBandCache.matchesScene(doc, doc.activeLayerIndex, width, height, allDescendants = false)) return false
+        return layerBandCache.compositeDryToCanvas(
+            canvas = canvas,
+            doc = doc,
+            camera = viewModel.camera,
+            applyBlend = { paint, blend -> applyBlendTo(paint, blend) },
+        )
+    }
+
+    private fun computeOccupiedTilesForLayer(
+        doc: com.example.zoomart.model.DrawingDocument,
+        layerIdx: Int,
+        camera: Camera,
+        allDescendants: Boolean,
+    ): List<Long> {
+        val layer = doc.layers[layerIdx]
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return emptyList()
+        val cols = LayerBandCache.tileCountForSpan(w)
+        val rows = LayerBandCache.tileCountForSpan(h)
+        val seen = BooleanArray(cols * rows)
+        val result = ArrayList<Long>(cols * rows)
+
+        val tree = camera.level.tree
+        val levels = collectRenderableAncestorsReversed(camera)
+        val descendants = if (allDescendants) tree.allLevels().filter { candidate ->
+            candidate !== camera.level && generateSequence(candidate.parent) { it.parent }.any { it === camera.level }
+        } else tree.childrenOf(camera.level)
+        levels.addAll(descendants)
+        val vw = w.toFloat()
+        val vh = h.toFloat()
+        val relMap = HashMap<Long, com.example.zoomart.model.RelativeLevelTransform>(levels.size * 2)
+        for (lvl in levels) {
+            val rel = camera.relativeTransformTo(lvl, vw, vh)
+            if (rel.isValid && rel.scale in minRenderableScale.toDouble()..maxRenderableScale.toDouble()) {
+                relMap[lvl.id] = rel
+            }
+        }
+
+        fun markWorldRect(levelId: Long, minWx: Float, minWy: Float, maxWx: Float, maxWy: Float) {
+            val rel = relMap[levelId] ?: return
+            val sx0 = rel.mapX(minWx)
+            val sy0 = rel.mapY(minWy)
+            val sx1 = rel.mapX(maxWx)
+            val sy1 = rel.mapY(maxWy)
+            val lx = minOf(sx0, sx1)
+            val rx = maxOf(sx0, sx1)
+            val ty = minOf(sy0, sy1)
+            val by = maxOf(sy0, sy1)
+            if (rx < 0f || lx > vw || by < 0f || ty > vh) return
+            val c0 = kotlin.math.floor(lx / LayerBandCache.TILE_SIZE).toInt().coerceIn(0, cols - 1)
+            val c1 = kotlin.math.floor(rx / LayerBandCache.TILE_SIZE).toInt().coerceIn(0, cols - 1)
+            val r0 = kotlin.math.floor(ty / LayerBandCache.TILE_SIZE).toInt().coerceIn(0, rows - 1)
+            val r1 = kotlin.math.floor(by / LayerBandCache.TILE_SIZE).toInt().coerceIn(0, rows - 1)
+            for (r in r0..r1) {
+                val base = r * cols
+                for (c in c0..c1) {
+                    if (!seen[base + c]) {
+                        seen[base + c] = true
+                        result.add(LayerBandCache.tileKey(c, r))
+                    }
+                }
+            }
+        }
+
+        for (s in layer.strokes) {
+            if (s.points.isEmpty()) continue
+            val pad = s.maxInkPadding()
+            markWorldRect(s.levelId, s.minX - pad, s.minY - pad, s.maxX + pad, s.maxY + pad)
+        }
+        for (sh in layer.shapes) {
+            val b = sh.bbox()
+            val pad = sh.outlineWidthWorld + 2f
+            markWorldRect(sh.levelId, b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad)
+        }
+        for (img in layer.images) {
+            val b = img.bbox()
+            markWorldRect(img.levelId, b[0], b[1], b[2], b[3])
+        }
+        for (sm in layer.smudges) {
+            for (st in sm.stamps) {
+                markWorldRect(sm.levelId, st.x - st.radius, st.y - st.radius, st.x + st.radius, st.y + st.radius)
+            }
+        }
+        return result
+    }
+
     private fun advanceWetMaskStrokeIntoBandCache(maskStroke: StrokeData) {
         val pts = maskStroke.points
         if (pts.isEmpty()) return
         val startIdx = layerBandCache.wetEraseRenderedPoints
         if (startIdx >= pts.size) return
         val fromIdx = if (startIdx <= 0) 0 else (startIdx - 1).coerceAtLeast(0)
-        layerBandCache.advanceWetMaskErase { c ->
-            val subPts = if (fromIdx == 0) pts else pts.subList(fromIdx, pts.size)
-            drawStroke(c, maskStroke, 1f, ptsOverride = subPts, passScale = viewModel.camera.scale)
-            viewModel.symmetryCopies(maskStroke, subPts).forEach { copy ->
+        val subPts = if (fromIdx == 0) pts else pts.subList(fromIdx, pts.size)
+        val cam = viewModel.camera
+        val padPx = maskStroke.maxInkPadding() * cam.scale + 4f
+        var minSx = Float.MAX_VALUE
+        var minSy = Float.MAX_VALUE
+        var maxSx = -Float.MAX_VALUE
+        var maxSy = -Float.MAX_VALUE
+        fun expandPt(wx: Float, wy: Float) {
+            val sx = cam.localToScreenX(wx)
+            val sy = cam.localToScreenY(wy)
+            if (sx < minSx) minSx = sx; if (sx > maxSx) maxSx = sx
+            if (sy < minSy) minSy = sy; if (sy > maxSy) maxSy = sy
+        }
+        for (i in 0 until subPts.size) expandPt(subPts[i].x, subPts[i].y)
+        val symCopies = viewModel.symmetryCopies(maskStroke, subPts)
+        for (ci in 0 until symCopies.size) {
+            val cpPts = symCopies[ci].points
+            for (pi in 0 until cpPts.size) expandPt(cpPts[pi].x, cpPts[pi].y)
+        }
+        if (minSx > maxSx || minSy > maxSy) return
+        wetMaskDirtyRect.set(minSx - padPx, minSy - padPx, maxSx + padPx, maxSy + padPx)
+
+        layerBandCache.advanceWetMaskErase(viewModel.document.activeLayer.id, wetMaskDirtyRect) { c ->
+            drawStroke(c, maskStroke, 1f, ptsOverride = subPts, passScale = cam.scale)
+            symCopies.forEach { copy ->
                 copy.isMaskErase = true
-                drawStroke(c, copy, 1f, ptsOverride = copy.points, passScale = viewModel.camera.scale)
+                drawStroke(c, copy, 1f, ptsOverride = copy.points, passScale = cam.scale)
             }
             pts.size
         }
@@ -3991,6 +4182,7 @@ class ZoomableCanvasView @JvmOverloads constructor(
         tileCache.clear()
         tileCache.shutdown()
         cancelSettleRebake()
+        cancelLimitsCheck()
         layerBandCache.release()
         super.onDetachedFromWindow()
     }

@@ -58,8 +58,9 @@ object SessionJournal {
     )
 
     private class FileState {
-        val lock = Any()
-        var seqInitialized = false
+        val seqLock = Any()
+        val ioLock = Any()
+        @Volatile var seqInitialized = false
         var lastSeq = 0L
         var pendingSnapshotSeq: Long = -1L
         var pendingSnapshot: DocumentCodec.SessionData? = null
@@ -81,7 +82,16 @@ object SessionJournal {
     private fun stateFor(sessionFile: File): FileState =
         states.getOrPut(canonicalKey(sessionFile)) { FileState() }
 
-    private fun initSeqLocked(sessionFile: File, state: FileState) {
+    private fun ensureSeqInitialized(sessionFile: File, state: FileState) {
+        if (state.seqInitialized) return
+        synchronized(state.ioLock) {
+            synchronized(state.seqLock) {
+                initSeqUnderBothLocks(sessionFile, state)
+            }
+        }
+    }
+
+    private fun initSeqUnderBothLocks(sessionFile: File, state: FileState) {
         if (state.seqInitialized) return
         var maxSeq = 0L
         readSeqMarker(seqFile(sessionFile))?.let { m ->
@@ -106,8 +116,8 @@ object SessionJournal {
 
     fun currentSeq(sessionFile: File): Long {
         val state = stateFor(sessionFile)
-        synchronized(state.lock) {
-            initSeqLocked(sessionFile, state)
+        ensureSeqInitialized(sessionFile, state)
+        synchronized(state.seqLock) {
             return state.lastSeq
         }
     }
@@ -131,9 +141,17 @@ object SessionJournal {
         }
         val levelsSnap = snapshotLevelChains(levelTree, levelIds)
         val state = stateFor(sessionFile)
-        val seq = synchronized(state.lock) {
-            initSeqLocked(sessionFile, state)
+        ensureSeqInitialized(sessionFile, state)
+        val probeOn = com.example.zoomart.util.LatencyProbes.enabled
+        val tLock0 = if (probeOn) System.nanoTime() else 0L
+        val seq = synchronized(state.seqLock) {
             ++state.lastSeq
+        }
+        if (probeOn) {
+            com.example.zoomart.util.LatencyProbes.record(
+                com.example.zoomart.util.LatencyProbes.journalLockWaitNs,
+                System.nanoTime() - tLock0,
+            )
         }
         val writerTask = Runnable {
             val payload = buildString {
@@ -169,9 +187,17 @@ object SessionJournal {
         val camSnap = Camera(camera.scale, camera.transX, camera.transY, camera.level)
         val levelsSnap = snapshotLevelChains(levelTree, setOf(camera.level.id, shape.levelId))
         val state = stateFor(sessionFile)
-        val seq = synchronized(state.lock) {
-            initSeqLocked(sessionFile, state)
+        ensureSeqInitialized(sessionFile, state)
+        val probeOn = com.example.zoomart.util.LatencyProbes.enabled
+        val tLock0 = if (probeOn) System.nanoTime() else 0L
+        val seq = synchronized(state.seqLock) {
             ++state.lastSeq
+        }
+        if (probeOn) {
+            com.example.zoomart.util.LatencyProbes.record(
+                com.example.zoomart.util.LatencyProbes.journalLockWaitNs,
+                System.nanoTime() - tLock0,
+            )
         }
         val writerTask = Runnable {
             val payload = buildString {
@@ -204,9 +230,17 @@ object SessionJournal {
         val camSnap = Camera(camera.scale, camera.transX, camera.transY, camera.level)
         val levelsSnap = snapshotLevelChains(levelTree, setOf(camera.level.id, smudge.levelId))
         val state = stateFor(sessionFile)
-        val seq = synchronized(state.lock) {
-            initSeqLocked(sessionFile, state)
+        ensureSeqInitialized(sessionFile, state)
+        val probeOn = com.example.zoomart.util.LatencyProbes.enabled
+        val tLock0 = if (probeOn) System.nanoTime() else 0L
+        val seq = synchronized(state.seqLock) {
             ++state.lastSeq
+        }
+        if (probeOn) {
+            com.example.zoomart.util.LatencyProbes.record(
+                com.example.zoomart.util.LatencyProbes.journalLockWaitNs,
+                System.nanoTime() - tLock0,
+            )
         }
         val writerTask = Runnable {
             val payload = buildString {
@@ -234,15 +268,23 @@ object SessionJournal {
         async: Boolean = true,
     ): Long {
         val state = stateFor(sessionFile)
-        val seq = synchronized(state.lock) {
-            initSeqLocked(sessionFile, state)
+        ensureSeqInitialized(sessionFile, state)
+        val probeOn = com.example.zoomart.util.LatencyProbes.enabled
+        val tLock0 = if (probeOn) System.nanoTime() else 0L
+        val seq = synchronized(state.seqLock) {
             val next = ++state.lastSeq
             state.pendingSnapshot = snapshot
             state.pendingSnapshotSeq = next
             next
         }
+        if (probeOn) {
+            com.example.zoomart.util.LatencyProbes.record(
+                com.example.zoomart.util.LatencyProbes.journalLockWaitNs,
+                System.nanoTime() - tLock0,
+            )
+        }
         val writerTask = Runnable {
-            val work = synchronized(state.lock) {
+            val work = synchronized(state.seqLock) {
                 val snap = state.pendingSnapshot
                 val snapSeq = state.pendingSnapshotSeq
                 if (snap == null || snapSeq < 0L) null
@@ -272,7 +314,7 @@ object SessionJournal {
         val frame = formatFrame(seq, type, sanitized)
         val bytes = frame.toByteArray(Charsets.UTF_8)
         val jf = journalFile(sessionFile)
-        synchronized(state.lock) {
+        synchronized(state.ioLock) {
             jf.parentFile?.mkdirs()
             val inj = faultInjector
             FileOutputStream(jf, true).use { fos ->
@@ -296,9 +338,11 @@ object SessionJournal {
         val state = stateFor(sessionFile)
         val sf = seqFile(sessionFile)
         val jf = journalFile(sessionFile)
-        synchronized(state.lock) {
+        synchronized(state.ioLock) {
             if (checkpointSeq <= 0L && !sf.exists() && !jf.exists()) return
-            initSeqLocked(sessionFile, state)
+            synchronized(state.seqLock) {
+                initSeqUnderBothLocks(sessionFile, state)
+            }
             val existing = readSeqMarker(sf)
             val prevSeq = existing?.nextSeq ?: 0L
             val prevHash = existing?.nextHash ?: ""
@@ -311,9 +355,11 @@ object SessionJournal {
         val state = stateFor(sessionFile)
         val sf = seqFile(sessionFile)
         val jf = journalFile(sessionFile)
-        synchronized(state.lock) {
+        synchronized(state.ioLock) {
             if (checkpointSeq <= 0L && !sf.exists() && !jf.exists()) return
-            initSeqLocked(sessionFile, state)
+            synchronized(state.seqLock) {
+                initSeqUnderBothLocks(sessionFile, state)
+            }
             val hash = sha256Hex(checkpointBytes)
             writeAtomicText(sf, "$checkpointSeq|$hash|$checkpointSeq|$hash")
             if (!jf.isFile) return
@@ -363,11 +409,13 @@ object SessionJournal {
 
     fun clear(sessionFile: File) {
         val state = stateFor(sessionFile)
-        synchronized(state.lock) {
-            state.pendingSnapshot = null
-            state.pendingSnapshotSeq = -1L
-            state.lastSeq = 0L
-            state.seqInitialized = true
+        synchronized(state.ioLock) {
+            synchronized(state.seqLock) {
+                state.pendingSnapshot = null
+                state.pendingSnapshotSeq = -1L
+                state.lastSeq = 0L
+                state.seqInitialized = true
+            }
             journalFile(sessionFile).delete()
             File(journalFile(sessionFile).path + ".new").delete()
             seqFile(sessionFile).delete()
@@ -397,7 +445,7 @@ object SessionJournal {
         }
 
         val state = stateFor(sessionFile)
-        synchronized(state.lock) {
+        synchronized(state.ioLock) {
             val hasBaseFile = sessionFile.exists() || File(sessionFile.path + ".bak").exists()
             var baseBytes: ByteArray? = null
             var baseError: Throwable? = null
@@ -488,7 +536,7 @@ object SessionJournal {
         if (!jf.isFile || jf.length() == 0L || jf.length() > MAX_JOURNAL_BYTES) return emptySet()
         val state = stateFor(sessionFile)
         val out = HashSet<String>()
-        synchronized(state.lock) {
+        synchronized(state.ioLock) {
             runCatching {
                 var prev = 0L
                 jf.bufferedReader(Charsets.UTF_8).useLines { lines ->

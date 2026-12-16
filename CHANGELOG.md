@@ -4,6 +4,20 @@
 
 The application still reports version 0.7.0. This snapshot consolidates the preceding working changes and updates its brand identity, icon suite, tactile motion physics, spatial 3D depth architecture, workspace architecture, and documentation; it is not a store release.
 
+### Inter-Stroke & Popover Latency Refactor — December 2026
+
+- **Sparse `256×256` Pre-Warmed Per-Layer Tiled Cache (`LayerBandCache`, `LayerData.contentRevision`, `ZoomableCanvasView`):**
+  - Replaced viewport-wide `belowBmp`/`activeBmp`/`aboveBmp` band bitmaps with independent sparse `256×256` per-layer tile sets keyed by `LayerData.id` and `contentRevision`, backed by a pre-warmed, pre-erased tile pool (`MAX_POOLED_TILES = 32`, `PREWARM_POOL_TILES = 8`).
+  - `ACTION_UP` stroke commit incrementally rasterizes ONLY the 1–4 `256×256` tiles intersecting the stroke AABB (256 KB per tile vs 1–17 MB textures), eliminating full-viewport GPU bitmap uploads (`Slow bitmap uploads`: `1 -> 0` on Tab S9 FE, `4 -> 0` on Note 8; Workload A jank `0.00%` on both devices).
+  - Switching active layer, toggling visibility, or adjusting opacity/blend performs zero vector re-bakes and composites directly from cached per-layer tiles.
+- **Non-Blocking Persistence & Post-Stroke Housekeeping (`SessionJournal`, `MainActivity`, `ZoomableCanvasView`):**
+  - Split `SessionJournal.FileState` into `seqLock` (O(1) sequence assignment and pending snapshot slot) and `ioLock` (file writes, `fd.sync()`, compaction, recovery), eliminating lock contention behind disk fsyncs.
+  - Moved `DocumentLimits` checks off the `ACTION_UP` critical path behind an `ACTION_DOWN`-cancellable `450ms` debounce, debounced `MutationEvent.SnapshotNeeded` (`500ms`, flushed synchronously in `onPause`/export/save), deferred background autosave while drawing, and memoized toolbar chip/badge drawables (`updateStripStates`).
+- **O(1) Incremental `LayersPanel`, Async Thumbnails & Fast Frosted Glass Snapshots (`LayersPanel`, `BackdropSnapshotter`, `FloatingPanel`):**
+  - Replaced full `listContainer.removeAllViews()` rebuilds with persistent `LayerRowHolder` views keyed by `LayerData.id`, added `refreshActiveSelectionOnly()` + duplicate-refresh suppression on layer radio clicks, and introduced revision-keyed async `LayerThumbnailCache` (`34dp`, max 32 entries).
+  - Updated `BackdropSnapshotter` + `FloatingPanel.refreshBackdrop()` to reuse per-panel scratch bitmaps, skip unchanged viewport scenes via `SceneKey`, composite directly from hot `LayerBandCache` tiles (`drawBackdropSnapshot`), and cache `RenderEffect` blur assignment (`layerSwitchClick` p50 `53.70 -> 0.43 ms` on Tab S9 FE and `134.74 -> 1.50 ms` on Note 8; `layersRefresh` p50 `27.31 -> 0.45 ms` / `72.80 -> 1.15 ms`).
+- **Verification:** **`380` local unit & Robolectric tests across `43` suites**, `lintDebug` (0 errors), `lintRelease` (0 errors), signed `app-release.apk` (`2,966,785` B), dual-device standalone & full `DrawingFrameProfileTest` + `RenderParityInstrumentedTest` (**`0` `Slow bitmap uploads`**, **`0.00%` inter-stroke jank**, **100% SHA-256 artwork retention** `16/16` Tab S9 FE & `4/4` Note 8); see [docs/RELEASE_HARDENING.md](docs/RELEASE_HARDENING.md).
+
 ### Deep-Zoom Engine Hardening, Dual-Mode Eraser & Selective Left-Rail Hide — December 2026
 
 - **Wet/Dry 3-Band Layer Caching & Deep-Zoom Rendering (`LayerBandCache`, `ZoomableCanvasView`, `Camera.relativeTransformTo`, `StrokeIndex`):**

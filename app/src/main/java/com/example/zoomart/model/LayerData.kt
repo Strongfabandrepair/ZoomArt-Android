@@ -511,11 +511,15 @@ class DrawingDocument {
 
     // ----- eraser: applied live during a gesture, recorded as ONE undo step -----
 
-    /** Replaces a stroke with fragments NOW, no undo record (live erasing). */
+    /** Replaces a stroke with fragments IN-PLACE at its Z-order index (live erasing). */
     fun replaceStrokeDirect(layer: LayerData, original: StrokeData, replacements: List<StrokeData>): Boolean {
         if (original.points.size < 2) return false
-        layer.strokes.remove(original)
-        layer.strokes.addAll(replacements)
+        val idx = layer.strokes.indexOf(original)
+        if (idx < 0) return false
+        layer.strokes.removeAt(idx)
+        if (replacements.isNotEmpty()) {
+            layer.strokes.addAll(idx, replacements)
+        }
         strokeIndex.remove(original)
         replacements.forEach { strokeIndex.insert(layer, it) }
         contentRevision++
@@ -539,13 +543,15 @@ class DrawingDocument {
             for ((original, replacements) in pairs) doc.replaceStrokeDirect(layer, original, replacements)
         }
         override fun undo() {
-            // reversed so chained replacements (fragments re-erased later in
-            // the same gesture) unwind in the correct order
+            // reversed so chained replacements unwind in the exact Z-order they occupied
             for ((original, replacements) in pairs.reversed()) {
+                val firstIdx = replacements.firstOrNull()?.let { layer.strokes.indexOf(it) } ?: -1
                 layer.strokes.removeAll(replacements)
-                layer.strokes.add(original)
+                val insertAt = if (firstIdx >= 0) firstIdx.coerceAtMost(layer.strokes.size) else layer.strokes.size
+                layer.strokes.add(insertAt, original)
                 replacements.forEach { doc.strokeIndex.remove(it) }
                 doc.strokeIndex.insert(layer, original)
+                doc.contentRevision++
             }
         }
     }

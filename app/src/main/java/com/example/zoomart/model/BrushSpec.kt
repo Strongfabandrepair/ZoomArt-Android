@@ -182,6 +182,19 @@ class StrokeData(
      */
     var taper: Float = 0f
 
+    /** Layer-scoped DST_OUT masking eraser stroke when true. */
+    var isMaskErase: Boolean = false
+
+    /** Vector-slice boundary flags preventing cut endpoints from re-tapering. */
+    var startCut: Boolean = false
+    var endCut: Boolean = false
+
+    /** Cumulative arc-length offset carried across split fragments for phase-locked stamping. */
+    var arcOffset: Float = 0f
+
+    /** Stable deterministic seed preserved across split fragments and copies. */
+    var renderSeed: Long = 0x5EEDL
+
     // World-space bounding box, maintained incrementally for viewport culling.
     var minX = Float.MAX_VALUE
     var maxX = -Float.MAX_VALUE
@@ -234,12 +247,52 @@ class StrokeData(
         return _points
     }
 
+    /** Conservative ink inflation padding (world units) for spatial bounds & LOD checks. */
+    fun maxInkPadding(): Float {
+        val widthPad = maxOf(
+            brush.baseWidthWorld.coerceAtLeast(0f),
+            brush.baseWidthWorld.coerceAtLeast(0f) * 0.5f * (1f + brush.tiltToSize.coerceAtLeast(0f))
+        )
+        val scatterPad = brush.scatterWorld.coerceAtLeast(0f) +
+            if (brush.velocityToScatter > 0f) brush.velocityToScatter * 8f else 0f
+        return widthPad + scatterPad
+    }
+
+    /** Computes O([n]) tight world bounds of the trailing points into [out] = [minX, minY, maxX, maxY]. */
+    fun lastTailBounds(n: Int, out: FloatArray): Boolean {
+        val count = _points.size
+        if (count == 0 || n <= 0 || out.size < 4) return false
+        val start = (count - n).coerceAtLeast(0)
+        var x0 = Float.MAX_VALUE
+        var y0 = Float.MAX_VALUE
+        var x1 = -Float.MAX_VALUE
+        var y1 = -Float.MAX_VALUE
+        for (i in start until count) {
+            val p = _points[i]
+            if (p.x < x0) x0 = p.x
+            if (p.y < y0) y0 = p.y
+            if (p.x > x1) x1 = p.x
+            if (p.y > y1) y1 = p.y
+        }
+        val pad = maxInkPadding()
+        out[0] = x0 - pad
+        out[1] = y0 - pad
+        out[2] = x1 + pad
+        out[3] = y1 + pad
+        return true
+    }
+
     /** O(1) copy-on-write snapshot sharing the immutable point buffer until either copy is mutated. */
     fun cowCopy(): StrokeData {
         sharedPoints = true
         val copy = StrokeData(brush = brush)
         copy.levelId = levelId
         copy.taper = taper
+        copy.isMaskErase = isMaskErase
+        copy.startCut = startCut
+        copy.endCut = endCut
+        copy.arcOffset = arcOffset
+        copy.renderSeed = renderSeed
         copy._points = _points
         copy.sharedPoints = true
         copy.geometryRevision = geometryRevision

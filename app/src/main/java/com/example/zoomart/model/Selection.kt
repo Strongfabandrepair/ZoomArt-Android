@@ -241,6 +241,7 @@ class SelectionModel(private val doc: () -> DrawingDocument) {
         clear()
         if (doc().activeLayer.locked) return false
         for (s in doc().activeLayer.strokes) {
+            if (s.isMaskErase) continue
             val lvl = camera.level.tree.byId(s.levelId) ?: continue
             if (lvl !in levels) continue
             val p = projectBox(camera, lvl, s.minX, s.minY, s.maxX, s.maxY) ?: continue

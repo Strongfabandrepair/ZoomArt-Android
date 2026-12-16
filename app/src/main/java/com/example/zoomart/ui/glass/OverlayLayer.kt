@@ -46,6 +46,19 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
     var allPalettesHidden: Boolean = false
         private set
 
+    /** Invoked after [reclampHudWidgets] finishes laying out/clamping overlay panels and widgets. */
+    var onHudReclamped: (() -> Unit)? = null
+
+    /** Populates [out] with the visible dock shell bounds in overlay coordinates, or returns false. */
+    fun dockBounds(out: android.graphics.Rect): Boolean {
+        val d = dock ?: return false
+        if (d.visibility != VISIBLE || d.width <= 0 || d.height <= 0) return false
+        val l = (d.left + d.translationX).toInt()
+        val t = (d.top + d.translationY).toInt()
+        out.set(l, t, l + d.width, t + d.height)
+        return true
+    }
+
     /** The auto-hide pipeline; exposed for the state-machine tests. */
     val autoHide = AutoHideStateMachine(
         scheduler = { delayMs, action -> mainHandler.postDelayed(action, delayMs) },
@@ -94,6 +107,7 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
                 }
             }
         }
+        onHudReclamped?.invoke()
     }
 
     fun addShell(
@@ -180,6 +194,7 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
                 }
             }
         }
+        onHudReclamped?.invoke()
     }
 
     /** Instantly brings everything back (used after demo/tour cancels). */
@@ -235,6 +250,7 @@ class OverlayLayer(context: Context) : FrameLayout(context) {
                 is com.example.zoomart.ui.HudCustomizeModal -> v.adaptToViewport(width, height)
             }
         }
+        onHudReclamped?.invoke()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

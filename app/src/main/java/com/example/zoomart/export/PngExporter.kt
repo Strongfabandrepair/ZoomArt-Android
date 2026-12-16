@@ -45,7 +45,7 @@ object PngExporter {
         for (layer in vm.document.layers) {
             if (!layer.isVisible || layer.opacity <= 0f) continue
             for (img in layer.images) if (img.alpha > 0f) add(img.levelId, img.bbox())
-            for (stroke in layer.strokes) if (stroke.points.isNotEmpty()) add(stroke.levelId,
+            for (stroke in layer.strokes) if (!stroke.isMaskErase && stroke.points.isNotEmpty()) add(stroke.levelId,
                 floatArrayOf(stroke.minX, stroke.minY, stroke.maxX, stroke.maxY),
                 stroke.brush.baseWidthWorld + stroke.brush.scatterWorld)
             for (shape in layer.shapes) add(shape.levelId, shape.bbox(), shape.outlineWidthWorld)

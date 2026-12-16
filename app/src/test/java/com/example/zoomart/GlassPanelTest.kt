@@ -241,7 +241,7 @@ class GlassPanelTest {
         // the dock + panel shells + hybrid HUD widgets live in the overlay;
         // the canvas is a sibling BELOW it (gesture isolation by construction)
         val overlay = activity.overlay
-        assertEquals(14, overlay.childCount)
+        assertEquals(15, overlay.childCount)
 
         val content = overlay.parent as FrameLayout
         assertEquals("content = canvas below + glass overlay above",
@@ -269,7 +269,7 @@ class GlassPanelTest {
         val nonShells = (0 until overlay.childCount)
             .map { overlay.getChildAt(it) }
             .filter { it !is FloatingPanel }
-        assertEquals("7 hybrid HUD widgets (palette, puck, lagoon, quick tools, studio modal, hud customize, active mode badge)", 7, nonShells.size)
+        assertEquals("8 hybrid HUD widgets (palette, restore tab, puck, lagoon, quick tools, studio modal, hud customize, active mode badge)", 8, nonShells.size)
         assertEquals(View.VISIBLE, activity.lagoonMenu.visibility)
         assertEquals(View.VISIBLE, activity.leftBrushPalette.visibility)
         assertEquals(View.GONE, activity.brushStudioModal.visibility)

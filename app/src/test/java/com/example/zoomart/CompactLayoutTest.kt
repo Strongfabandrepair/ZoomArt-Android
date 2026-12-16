@@ -151,4 +151,74 @@ class CompactLayoutTest {
             SessionWriter.awaitIdle()
         }
     }
+
+    @Test
+    @Config(qualifiers="w411dp-h823dp-mdpi")
+    fun selectiveLeftRailHideReclaimsCanvasHitAreaAndPreservesTopHud() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = activity.findViewById<View>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(823, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 411, 823)
+
+            assertEquals(View.VISIBLE, activity.leftBrushPalette.visibility)
+            assertEquals(View.GONE, activity.leftRailRestoreTab.visibility)
+
+            // Selective hide collapses ONLY the left rail and shows compact restore pull-tab
+            activity.setLeftRailHidden(hidden = true, persist = false, animate = false, showToast = false)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(823, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 411, 823)
+
+            assertEquals(View.GONE, activity.leftBrushPalette.visibility)
+            assertEquals(View.VISIBLE, activity.leftRailRestoreTab.visibility)
+            val d = activity.resources.displayMetrics.density
+            assertTrue("Restore tab must be >= 48dp touch target", activity.leftRailRestoreTab.height >= (48 * d).toInt() - 1)
+            assertTrue("Restore tab must stay <= 48dp tall for Back-gesture safety", activity.leftRailRestoreTab.height <= (52 * d).toInt())
+
+            // Restore tab must never intersect the visible top/vertical dock
+            val dockRect = android.graphics.Rect()
+            assertTrue(activity.overlay.dockBounds(dockRect))
+            val tabRect = android.graphics.Rect(
+                activity.leftRailRestoreTab.left,
+                activity.leftRailRestoreTab.top,
+                activity.leftRailRestoreTab.right,
+                activity.leftRailRestoreTab.bottom,
+            )
+            assertFalse("Restore tab $tabRect must not overlap dock $dockRect", android.graphics.Rect.intersects(dockRect, tabRect))
+
+            // Reclaimed canvas center-left area no longer reports over-HUD
+            val railCenterX = activity.leftBrushPalette.left + 20f
+            val railCenterY = 420f
+            assertFalse("Canvas hit area under hidden rail must be clear", activity.overlay.containsHudAt(railCenterX, railCenterY))
+
+            // Simulate a vertical/dragged dock pinned along the top-left corner and confirm avoidance
+            activity.dockPanel.layout(0, 12, 96, 520)
+            activity.repositionLeftRailRestoreTab()
+            val tabLp = activity.leftRailRestoreTab.layoutParams as android.widget.FrameLayout.LayoutParams
+            assertTrue("Restore tab topMargin (${tabLp.topMargin}) must move below top-left dock (520)", tabLp.topMargin >= 520 + (8 * d).toInt())
+            assertTrue("Restore tab must stay within viewport height", tabLp.topMargin + activity.leftRailRestoreTab.measuredHeight <= 823)
+
+            // Toggling global Hide Tools keeps selective leftRailHidden intact on restore
+            activity.toggleAllUiPalettes()
+            assertEquals(View.GONE, activity.leftRailRestoreTab.visibility)
+            activity.toggleAllUiPalettes()
+            assertEquals(View.GONE, activity.leftBrushPalette.visibility)
+            assertEquals(View.VISIBLE, activity.leftRailRestoreTab.visibility)
+
+            // Tap restore tab restores rail cleanly
+            activity.leftRailRestoreTab.performClick()
+            assertEquals(View.VISIBLE, activity.leftBrushPalette.visibility)
+            assertEquals(View.GONE, activity.leftRailRestoreTab.visibility)
+        } finally {
+            controller.pause().stop().destroy()
+            SessionWriter.awaitIdle()
+        }
+    }
 }

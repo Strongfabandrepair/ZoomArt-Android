@@ -2,13 +2,18 @@ package com.example.zoomart
 
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.view.FrameMetrics
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.Window
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.zoomart.model.*
+import com.example.zoomart.ui.ZoomableCanvasView
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -182,6 +187,150 @@ class DrawingFrameProfileTest {
                 android.util.Log.i("ZoomArtFrames", report)
                 java.io.File(instrumentation.targetContext.cacheDir, "mixed_frame_profile_$count.txt").writeText(report)
             }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            thread.quitSafely()
+        }
+    }
+
+    @Test fun layeredInteractiveDrawingStressProfile() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = instrumentation.startActivitySync(
+            Intent(instrumentation.targetContext, DrawingProfileActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as DrawingProfileActivity
+        val thread = HandlerThread("interactive-stress-profile").apply { start() }
+        val pencilSpec = BrushLibraryCatalog.byId("technical_pencil")?.spec
+            ?: BrushSpec(baseWidthWorld = 5f, color = 0xFF1A1A1A.toInt(), opacity = 0.9f)
+        val markerSpec = BrushLibraryCatalog.byId("copic_blending_marker")?.spec
+            ?: BrushSpec(baseWidthWorld = 24f, color = 0xFFC85A32.toInt(), opacity = 0.36f, glazeMode = true)
+        try {
+            instrumentation.waitForIdleSync()
+            val samples = Collections.synchronizedList(mutableListOf<Double>())
+            val dropped = java.util.concurrent.atomic.AtomicInteger()
+            val listener = Window.OnFrameMetricsAvailableListener { _, metrics, lost ->
+                samples.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000.0)
+                dropped.addAndGet(lost)
+            }
+            var heapStartMb = 0.0
+            var heapPeakMb = 0.0
+            instrumentation.runOnMainSync {
+                val view = activity.canvas
+                val doc = view.viewModel.document
+                doc.layers.forEach { it.strokes.clear() }
+                // Ensure 3 layers (below, active, above) so layered compositing is exercised.
+                while (doc.layers.size < 3) {
+                    doc.layers.add(LayerData(name = "Stress ${doc.layers.size + 1}"))
+                }
+                doc.activeLayerIndex = 1
+                // Seed 40 base strokes on bottom layer & 20 overlay strokes on top layer.
+                for (i in 0 until 40) {
+                    val s = StrokeData(pencilSpec.copy(color = 0xFF2B4C7E.toInt()))
+                    val bx = 40f + (i % 10) * 55f
+                    val by = 40f + (i / 10) * 65f
+                    for (p in 0 until 12) {
+                        s.addPoint(StrokePoint(bx + p * 4f, by + (p % 3) * 2f, 0.7f))
+                    }
+                    doc.layers[0].strokes.add(s)
+                }
+                for (i in 0 until 20) {
+                    val s = StrokeData(markerSpec.copy(opacity = 0.35f))
+                    val bx = 60f + (i % 8) * 65f
+                    val by = 60f + (i / 8) * 80f
+                    for (p in 0 until 10) {
+                        s.addPoint(StrokePoint(bx + p * 5f, by + (p % 2) * 3f, 0.6f))
+                    }
+                    doc.layers[2].strokes.add(s)
+                }
+                doc.reindex()
+                heapStartMb = Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
+                heapPeakMb = heapStartMb
+                activity.window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper))
+            }
+
+            fun dispatchStylusStroke(startX: Float, startY: Float, dx: Float, dy: Float, steps: Int, pressure: Float) {
+                instrumentation.runOnMainSync {
+                    val view = activity.canvas
+                    val t0 = SystemClock.uptimeMillis()
+                    fun makeEvent(action: Int, step: Int): MotionEvent {
+                        val frac = step.toFloat() / steps.coerceAtLeast(1)
+                        val props = arrayOf(MotionEvent.PointerProperties().apply {
+                            id = 0
+                            toolType = MotionEvent.TOOL_TYPE_STYLUS
+                        })
+                        val coords = arrayOf(MotionEvent.PointerCoords().apply {
+                            x = startX + dx * frac
+                            y = startY + dy * frac
+                            this.pressure = pressure
+                            size = 0.25f
+                        })
+                        return MotionEvent.obtain(
+                            t0, t0 + step * 8L, action, 1, props, coords,
+                            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0
+                        )
+                    }
+                    val down = makeEvent(MotionEvent.ACTION_DOWN, 0)
+                    view.onTouchEvent(down)
+                    down.recycle()
+                    for (s in 1..steps) {
+                        val move = makeEvent(MotionEvent.ACTION_MOVE, s)
+                        view.onTouchEvent(move)
+                        move.recycle()
+                    }
+                    val up = makeEvent(MotionEvent.ACTION_UP, steps)
+                    view.onTouchEvent(up)
+                    up.recycle()
+                    val nowMb = Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
+                    if (nowMb > heapPeakMb) heapPeakMb = nowMb
+                }
+            }
+
+            // 320 interactive strokes on the active layer inside one viewport (pencils, markers, and periodic erases).
+            val w = activity.canvas.width.coerceAtLeast(600).toFloat()
+            val h = activity.canvas.height.coerceAtLeast(600).toFloat()
+            for (i in 0 until 320) {
+                val mod = i % 10
+                instrumentation.runOnMainSync {
+                    val canvas = activity.canvas
+                    val vm = canvas.viewModel
+                    when {
+                        mod == 9 -> {
+                            canvas.tool = ZoomableCanvasView.Tool.ERASE
+                            vm.currentBrush = vm.currentBrush.copy(baseWidthWorld = 18f, erase = true)
+                        }
+                        mod >= 6 -> {
+                            canvas.tool = ZoomableCanvasView.Tool.DRAW
+                            vm.currentBrush = markerSpec
+                        }
+                        else -> {
+                            canvas.tool = ZoomableCanvasView.Tool.DRAW
+                            vm.currentBrush = pencilSpec
+                        }
+                    }
+                }
+                val sx = 48f + (i % 16) * ((w - 140f) / 16f)
+                val sy = 72f + ((i / 16) % 20) * ((h - 160f) / 20f)
+                dispatchStylusStroke(sx, sy, 68f, if (i % 2 == 0) 22f else -18f, 12, 0.78f)
+            }
+
+            val drain = CountDownLatch(1)
+            Handler(thread.looper).post { drain.countDown() }
+            assertTrue(drain.await(5, TimeUnit.SECONDS))
+            var heapEndMb = 0.0
+            instrumentation.runOnMainSync {
+                activity.window.removeOnFrameMetricsAvailableListener(listener)
+                heapEndMb = Debug.getNativeHeapAllocatedSize() / (1024.0 * 1024.0)
+            }
+            val sorted = synchronized(samples) { samples.sorted() }
+            assertTrue("No frame metrics collected for interactive stress profile", sorted.isNotEmpty())
+            val p50 = sorted[sorted.size / 2]
+            val p95 = sorted[(sorted.size * 0.95).toInt().coerceAtMost(sorted.lastIndex)]
+            val p99 = sorted[(sorted.size * 0.99).toInt().coerceAtMost(sorted.lastIndex)]
+            val jankCount = sorted.count { it > 16.67 }
+            val jankPct = 100.0 * jankCount / sorted.size
+            val report = "interactive_320strokes: frames=${sorted.size}, p50=${"%.2f".format(p50)}ms, p95=${"%.2f".format(p95)}ms, p99=${"%.2f".format(p99)}ms, jankPct=${"%.1f".format(jankPct)}%, nativeHeapStart=${"%.2f".format(heapStartMb)}MB, nativeHeapPeak=${"%.2f".format(heapPeakMb)}MB, nativeHeapEnd=${"%.2f".format(heapEndMb)}MB, missedMetrics=${dropped.get()}"
+            android.util.Log.i("ZoomArtFrames", report)
+            java.io.File(instrumentation.targetContext.cacheDir, "interactive_stress_profile.txt").writeText(report)
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
             thread.quitSafely()

@@ -72,11 +72,19 @@ then children. Layers stay global (layer stack applies across levels); within
 one level pass, iterate layers as today via the StrokeIndex (index gains a
 level dimension: cells keyed by (levelId, cx, cy)).
 
-## Culling index v2 (StrokeIndex)
+## Culling index v2 (StrokeIndex) & Scale-Band LOD
 
 Cell key becomes (levelId, cellX, cellY). Query takes the camera + visible
 level set; each level's viewport rect queries its own bucket set. Same
-oversize/dedup/owner logic, plus level filter.
+oversize/dedup/owner logic, plus level filter, per-stroke `lastTailBounds` for
+O(1) live-tail updates during `ACTION_MOVE`, and dual-axis spatial + scale-band
+LOD culling (`MIN_SCREEN_FOOTPRINT_PX = 0.35f`) so strokes projecting below
+~0.35 px on screen are skipped cleanly when zoomed out. `Camera.relativeTransformTo`
+computes relative translation and scale between ancestor/descendant `ZoomLevel`s
+in `Double` before casting to Canvas `Float`, preventing deep-zoom mantissa
+jitter, while `LayerBandCache` GPU-transforms cached viewport bands smoothly
+during active pan/pinch gestures and re-bakes after `140ms` settle (or immediately
+beyond `0.75x..1.35x` crispness bounds).
 
 ## Codec v3 (DocumentCodec)
 

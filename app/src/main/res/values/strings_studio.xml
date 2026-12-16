@@ -503,6 +503,17 @@
     <string name="mode_brush_pred_fmt">Brush · P%1$d</string>
     <string name="mode_tool_pred_fmt">%1$s · P%2$d</string>
     <string name="mode_eraser">Eraser</string>
+    <string name="mode_eraser_mask_fmt">%1$s · Mask</string>
+    <string name="mode_eraser_slice_fmt">%1$s · Slice</string>
+    <string name="eraser_mode_label">Eraser Mode</string>
+    <string name="eraser_mode_mask">Mask</string>
+    <string name="eraser_mode_slice">Slice</string>
+    <string name="collapse_left_rail_a11y">Hide left brush rail</string>
+    <string name="restore_left_rail_a11y">Show left brush rail</string>
+    <string name="menu_hide_brush_rail">Hide brush rail</string>
+    <string name="menu_show_brush_rail">Show brush rail</string>
+    <string name="left_rail_hidden_toast">Brush rail hidden — tap › to restore</string>
+    <string name="left_rail_restored_toast">Brush rail restored</string>
     <string name="mode_shape_fmt">Shape · %1$s</string>
     <string name="mode_select_fmt">Select · %1$s</string>
     <string name="mode_blend">Blend</string>

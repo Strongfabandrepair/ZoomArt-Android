@@ -119,6 +119,7 @@ chrome) and MARKER brush preset color (content).
   (button text renders mixed-case; contentDescriptions preserve the old
   label words). 8 dp grid throughout.
 - Drag grips: 28x3 dp neutral pill `#FFFFFF` @ 26%, centered.
+- Selective left-rail collapse & restore (`MainActivity`, `LeftBrushPaletteView`, `OverlayLayer`, `ToolbarVisibilityState`): Left rail exposes a `48×48dp` header collapse toggle (`‹`); collapsing hides only the left rail (independent of global `Hide tools`) and shows a compact `48×48dp` brass/gold `›` restore tab anchored along the left edge within Android's `200dp` `systemGestureExclusionRects` budget with automatic dock-collision avoidance (`OverlayLayer.dockBounds` / `repositionLeftRailRestoreTab`). Eraser controls (`LeftBrushPaletteView` drawer & `BrushPanel`) expose synchronized **Mask | Slice** toggles matching Atelier cyan/brass chip styling, updating the bottom-right mode pill to `Eraser · Mask` / `Eraser · Slice` (without `P*`).
 
 ## 7. What deliberately does NOT change
 

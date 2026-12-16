@@ -234,6 +234,39 @@ object BrushTextureCache {
     }
 
     /** Applies deterministic per-dab Hue/Saturation/Brightness jitter to [baseColor]. */
+    /** Allocation-free deterministic [0, 1) hash indexed by stroke seed, dab index, and channel. */
+    fun dabRand01(seed: Long, dabIndex: Int, channel: Int): Float {
+        var z = seed xor (dabIndex.toLong() * -7046029254386353131L) xor (channel.toLong() * 0xBF58476D1CE4E5B9uL.toLong())
+        z = (z xor (z ushr 30)) * -4658895280553007687L
+        z = (z xor (z ushr 27)) * -7723592293110705685L
+        z = z xor (z ushr 31)
+        return ((z ushr 40) and 0xFFFFFFL).toFloat() / 16777216f
+    }
+
+    /** Applies allocation-free deterministic HSB color jitter indexed by dab index when enabled. */
+    fun applyColorJitterIndexed(
+        baseColor: Int,
+        hueJitter: Float,
+        satJitter: Float,
+        briJitter: Float,
+        seed: Long,
+        dabIndex: Int,
+        hsvScratch: FloatArray,
+    ): Int {
+        if (hueJitter <= 0.001f && satJitter <= 0.001f && briJitter <= 0.001f) return baseColor
+        Color.colorToHSV(baseColor, hsvScratch)
+        if (hueJitter > 0.001f) {
+            hsvScratch[0] = (hsvScratch[0] + (dabRand01(seed, dabIndex, 1) * 2f - 1f) * hueJitter * 180f + 360f) % 360f
+        }
+        if (satJitter > 0.001f) {
+            hsvScratch[1] = (hsvScratch[1] + (dabRand01(seed, dabIndex, 2) * 2f - 1f) * satJitter).coerceIn(0f, 1f)
+        }
+        if (briJitter > 0.001f) {
+            hsvScratch[2] = (hsvScratch[2] + (dabRand01(seed, dabIndex, 3) * 2f - 1f) * briJitter).coerceIn(0f, 1f)
+        }
+        return Color.HSVToColor(Color.alpha(baseColor), hsvScratch)
+    }
+
     fun applyColorJitter(
         baseColor: Int,
         hueJitter: Float,
@@ -284,7 +317,7 @@ object BrushTextureCache {
                     }
                     GrainTexture.ROUGH_TOOTH -> {
                         val fine = n * 0.65f + (0.5f + 0.5f * sin((u * 19f + v * 13f) * 2f * PI).toFloat()) * 0.35f
-                        if (fine < 0.35f) fine * 0.35f else fine
+                        (0.55f + fine * 0.45f).coerceIn(0f, 1f)
                     }
                     GrainTexture.MARKER_BLEED -> {
                         val fiber = 0.5f + 0.5f * sin(u * 2f * PI * 24f + n * 1.4f).toFloat()

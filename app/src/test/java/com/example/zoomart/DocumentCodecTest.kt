@@ -4,8 +4,12 @@ import com.example.zoomart.model.BrushPresets
 import com.example.zoomart.model.BrushSpec
 import com.example.zoomart.model.Camera
 import com.example.zoomart.model.DocumentCodec
+import com.example.zoomart.model.DrawingDocument
 import com.example.zoomart.model.DrawingViewModel
+import com.example.zoomart.model.StrokeData
+import com.example.zoomart.model.StrokePoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -132,5 +136,35 @@ class DocumentCodecTest {
             assertTrue(name + " response must be non-negative (zero ignores pressure)", preset.pressureResponse >= 0f)
             assertTrue(name + " must have full alpha", (preset.color ushr 24) == 0xFF)
         }
+    }
+
+    @Test
+    fun codecRoundTripsMaskEraseAndSliceCutStrokeMetadata() {
+        val doc = DrawingDocument()
+        val mask = StrokeData(BrushSpec(baseWidthWorld = 24f, hardness = 0.5f, erase = true)).apply {
+            isMaskErase = true
+            addPoint(StrokePoint(10f, 10f, 1f))
+            addPoint(StrokePoint(80f, 10f, 1f))
+        }
+        val cutFrag = StrokeData(BrushSpec(baseWidthWorld = 10f)).apply {
+            startCut = true
+            endCut = false
+            arcOffset = 42.5f
+            renderSeed = 999111L
+            addPoint(StrokePoint(42.5f, 20f, 0.8f))
+            addPoint(StrokePoint(90f, 20f, 0.9f))
+        }
+        doc.commitStroke(mask)
+        doc.commitStroke(cutFrag)
+
+        val json = DocumentCodec.toJson(doc, Camera())
+        val restored = DocumentCodec.fromJson(json)
+        val rMask = restored.document.activeLayer.strokes[0]
+        val rFrag = restored.document.activeLayer.strokes[1]
+        assertTrue(rMask.isMaskErase)
+        assertTrue(rFrag.startCut)
+        assertFalse(rFrag.endCut)
+        assertEquals(42.5f, rFrag.arcOffset, 0.001f)
+        assertEquals(999111L, rFrag.renderSeed)
     }
 }

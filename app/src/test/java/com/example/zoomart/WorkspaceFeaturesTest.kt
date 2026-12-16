@@ -173,7 +173,10 @@ class WorkspaceFeaturesTest {
             main.canvasView.viewModel.eraseOnCurrentBrush = true
             main.canvasView.tool = ZoomableCanvasView.Tool.DRAW
             main.canvasView.onStateChanged?.invoke()
-            assertEquals(main.getString(R.string.mode_eraser), main.activeModeBadge.text.toString())
+            assertEquals(
+                main.getString(R.string.mode_eraser_mask_fmt, main.getString(R.string.mode_eraser)),
+                main.activeModeBadge.text.toString(),
+            )
 
             main.canvasView.viewModel.eraseOnCurrentBrush = false
             main.canvasView.tool = ZoomableCanvasView.Tool.SMUDGE
@@ -498,7 +501,7 @@ class WorkspaceFeaturesTest {
 
             val hardEraser = BrushLibraryCatalog.byId("hard_eraser")!!
             applyPreset.invoke(main, hardEraser)
-            assertEquals("Hard Eraser", main.activeModeBadge.text.toString())
+            assertEquals("Hard Eraser · Mask", main.activeModeBadge.text.toString())
 
             applyPreset.invoke(main, smear)
             assertEquals("Smear", main.activeModeBadge.text.toString())

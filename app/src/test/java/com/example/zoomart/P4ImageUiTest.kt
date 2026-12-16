@@ -437,6 +437,7 @@ class P4ImageUiTest {
         // child's frame sees radius 0.04 * 100 = 4 local units; the center
         // (0.03, 0) root -> (3, 0) child. Points within 4 of x=3: 0, 2, 4
         // The new swept eraser also includes the 3-unit ink half-width; the tail starts at 10.1.
+        vm.eraserMode = com.example.zoomart.model.EraserMode.SLICE
         vm.eraserRadiusWorld = 0.04f
         vm.beginErase(0.03f, 0f)
         assertTrue(vm.eraseTo(0.031f, 0f))
@@ -474,6 +475,7 @@ class P4ImageUiTest {
         vm.camera.level = child
         doc.reindex()
 
+        vm.eraserMode = com.example.zoomart.model.EraserMode.SLICE
         vm.eraserRadiusWorld = 4f // child-local 4 (camera level == stroke level)
         vm.beginErase(5f, 0f)
         assertTrue(vm.eraseTo(6f, 0f))
@@ -494,6 +496,7 @@ class P4ImageUiTest {
         val doc = vm.document
         addStroke(vm, ZoomLevels.ROOT_ID, 0f, 2f, 4f, 7.5f, 20f, 22f)
 
+        vm.eraserMode = com.example.zoomart.model.EraserMode.SLICE
         vm.eraserRadiusWorld = 4f
         vm.beginErase(3f, 0f)
         assertTrue(vm.eraseTo(3.1f, 0f))

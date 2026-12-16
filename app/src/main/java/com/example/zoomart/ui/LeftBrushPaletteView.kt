@@ -19,6 +19,7 @@ import com.example.zoomart.R
 import com.example.zoomart.model.BrushCategory
 import com.example.zoomart.model.BrushLibraryCatalog
 import com.example.zoomart.model.BrushPreset
+import com.example.zoomart.model.EraserMode
 import com.example.zoomart.model.HudResponsivePolicy
 import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.Springs
@@ -51,6 +52,7 @@ class LeftBrushPaletteView(
     private var lastDrawerShiftPx: Int = 0
     private val dividerView: View
     private val swatchFrame: FrameLayout
+    private val collapseBtn: TextView
     private val slotViews = LinkedHashMap<BrushCategory, LinearLayout>()
     private val slotGlyphs = LinkedHashMap<BrushCategory, TextView>()
     private val slotLabels = LinkedHashMap<BrushCategory, AppCompatTextView>()
@@ -68,6 +70,27 @@ class LeftBrushPaletteView(
     private val blenderChip: TextView
 
     var onLongPressCustomize: (() -> Unit)? = null
+    var onCollapseRequested: (() -> Unit)? = null
+    var onEraserModeChanged: ((EraserMode) -> Unit)? = null
+
+    var eraserMode: EraserMode = EraserMode.MASK
+        set(value) {
+            if (field != value) {
+                field = value
+                if (drawerOpen && activeCategory == BrushCategory.SMUDGE_ERASE) {
+                    rebuildDrawer()
+                }
+            }
+        }
+
+    var selectivelyHidden: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (value) setDrawerOpen(false)
+                applyDesiredVisibility()
+            }
+        }
 
     var customPresets: List<BrushPreset> = emptyList()
         set(value) {
@@ -256,6 +279,26 @@ class LeftBrushPaletteView(
             }
         }
         strip.addView(blenderChip, LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
+            topMargin = (4 * d).toInt()
+        })
+
+        // Selective collapse button (48x48dp touch target, Atelier cyan icon token)
+        collapseBtn = TextView(context).apply {
+            text = "‹"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            minimumWidth = (48 * d).toInt()
+            minimumHeight = (48 * d).toInt()
+            contentDescription = context.getString(R.string.collapse_left_rail_a11y)
+            background = StudioOverlayTokens.recessedWellBackground(d, cornerDp = 10f)
+            setTextColor(StudioOverlayTokens.ICON_CYAN)
+            Springs.attachPressFeedback(this)
+            setOnClickListener {
+                GlassStyle.selectionTap(context)
+                onCollapseRequested?.invoke()
+            }
+        }
+        strip.addView(collapseBtn, LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
             topMargin = (4 * d).toInt()
         })
 
@@ -647,7 +690,9 @@ class LeftBrushPaletteView(
         colorDot.background = StudioOverlayTokens.swatchCircleBackground(color, d)
     }
 
-    fun desiredVisibility(): Int = if (stripAllowedVisible || drawerOpen) VISIBLE else GONE
+    fun desiredVisibility(): Int = if (!selectivelyHidden && (stripAllowedVisible || drawerOpen)) VISIBLE else GONE
+
+    fun isStripConfiguredVisible(): Boolean = stripAllowedVisible
 
     /**
      * Routes visibility changes through the owning overlay (`OverlayLayer.setHudWidgetVisibility`) so closing the
@@ -777,6 +822,9 @@ class LeftBrushPaletteView(
                 null -> Unit
             }
         }
+        strip.addView(collapseBtn, LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
+            topMargin = (4 * d).toInt()
+        })
         stripAllowedVisible = (addedCategorySlot || addedUtilitySlot) && config.leftPaletteVisible
         stripScroll.visibility = if (stripAllowedVisible) VISIBLE else GONE
         applyResponsiveSlotLayout(lastViewportW, lastViewportH)
@@ -814,6 +862,11 @@ class LeftBrushPaletteView(
     private fun rebuildDrawer() {
         drawerTitle.text = categoryLabel(activeCategory)
         drawerList.removeAllViews()
+        if (activeCategory == BrushCategory.SMUDGE_ERASE) {
+            drawerList.addView(createEraserModeRow(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = (8 * d).toInt()
+            })
+        }
         val presets = BrushLibraryCatalog.byCategory(activeCategory, customPresets)
         if (presets.isEmpty()) {
             drawerList.addView(TextView(context).apply {
@@ -888,5 +941,52 @@ class LeftBrushPaletteView(
     companion object {
         private const val PREF_LEFT_PALETTE_X = "left_palette_x"
         private const val PREF_LEFT_PALETTE_Y = "left_palette_y"
+    }
+
+    private fun createEraserModeRow(): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = StudioOverlayTokens.studioCardBackground(d, false)
+            setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
+        }
+        val header = TextView(context).apply {
+            text = context.getString(R.string.eraser_mode_label)
+            textSize = 11f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(StudioOverlayTokens.ACCENT_AMBER)
+        }
+        row.addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = (6 * d).toInt()
+        })
+        val toggleRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+        }
+        fun modePill(mode: EraserMode, labelRes: Int): TextView {
+            val active = eraserMode == mode
+            return TextView(context).apply {
+                text = context.getString(labelRes)
+                textSize = 12f
+                gravity = Gravity.CENTER
+                minHeight = (48 * d).toInt()
+                typeface = Typeface.create(Typeface.SANS_SERIF, if (active) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (active) StudioOverlayTokens.ACCENT_AMBER else StudioOverlayTokens.TEXT_SECONDARY)
+                background = StudioOverlayTokens.chipBackground(d, active = active, cornerDp = 10f)
+                Springs.attachPressFeedback(this)
+                setOnClickListener {
+                    GlassStyle.selectionTap(context)
+                    if (eraserMode != mode) {
+                        eraserMode = mode
+                        onEraserModeChanged?.invoke(mode)
+                        rebuildDrawer()
+                    }
+                }
+            }
+        }
+        toggleRow.addView(modePill(EraserMode.MASK, R.string.eraser_mode_mask), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = (6 * d).toInt()
+        })
+        toggleRow.addView(modePill(EraserMode.SLICE, R.string.eraser_mode_slice), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(toggleRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        return row
     }
 }

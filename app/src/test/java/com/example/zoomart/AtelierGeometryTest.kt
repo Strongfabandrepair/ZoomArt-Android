@@ -24,6 +24,7 @@ class AtelierGeometryTest {
     }
     @Test fun eraserEndpointTrimWithSamePointCountIsAppliedAndUndoable() {
         val vm=DrawingViewModel()
+        vm.eraserMode = EraserMode.SLICE
         val stroke=line().apply { levelId=0 }
         vm.document.commitStroke(stroke)
         vm.eraserRadiusWorld=3f; vm.beginErase(100f,0f); vm.eraseTo(100f,1f); vm.endErase()

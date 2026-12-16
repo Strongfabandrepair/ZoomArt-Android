@@ -185,6 +185,11 @@ object DocumentCodec {
         sb.append(",\"level\":").append(stroke.levelId)
         // P3.2: lazy-brush taper (absent in pre-P3 files -> 0)
         if (stroke.taper != 0f) sb.append(",\"taper\":").append(stroke.taper)
+        if (stroke.isMaskErase) sb.append(",\"maskErase\":true")
+        if (stroke.startCut) sb.append(",\"startCut\":true")
+        if (stroke.endCut) sb.append(",\"endCut\":true")
+        if (stroke.arcOffset != 0f) sb.append(",\"arcOffset\":").append(stroke.arcOffset)
+        if (stroke.renderSeed != 0x5EEDL) sb.append(",\"renderSeed\":").append(stroke.renderSeed)
         sb.append(",\"points\":[")
         stroke.points.forEachIndexed { pi, p ->
             if (pi > 0) sb.append(",")
@@ -401,6 +406,11 @@ object DocumentCodec {
         val stroke = StrokeData(brush = brush)
         stroke.levelId = (sm["level"] as? Double ?: ZoomLevels.ROOT_ID.toDouble()).toLong()
         stroke.taper = (sm["taper"] as? Double ?: 0.0).toFloat()
+        stroke.isMaskErase = sm["maskErase"] as? Boolean ?: false
+        stroke.startCut = sm["startCut"] as? Boolean ?: false
+        stroke.endCut = sm["endCut"] as? Boolean ?: false
+        stroke.arcOffset = (sm["arcOffset"] as? Double ?: 0.0).toFloat().coerceAtLeast(0f)
+        stroke.renderSeed = (sm["renderSeed"] as? Double)?.toLong() ?: 0x5EEDL
         val pts = sm["points"] as? List<*> ?: emptyList<Any?>()
         var k = 0
         while (k + 3 <= pts.size) {

@@ -62,6 +62,25 @@ object AppSettings {
     // ----- dock orientation -----
     private const val KEY_DOCK_ORIENTATION = "dock_orientation" // 0=horizontal, 1=vertical
     private const val DEFAULT_DOCK_ORIENTATION = 0  // preserve the familiar bottom dock
+    private const val KEY_ERASER_MODE = "eraser_mode"
+    private const val KEY_LEFT_TOOLBAR_HIDDEN = "left_toolbar_hidden"
+
+    fun getEraserMode(context: Context): com.example.zoomart.model.EraserMode {
+        val raw = prefs(context).getString(KEY_ERASER_MODE, null)
+        return com.example.zoomart.model.EraserMode.entries.firstOrNull { it.name == raw }
+            ?: com.example.zoomart.model.EraserMode.MASK
+    }
+
+    fun putEraserMode(context: Context, mode: com.example.zoomart.model.EraserMode) {
+        prefs(context).edit().putString(KEY_ERASER_MODE, mode.name).apply()
+    }
+
+    fun getLeftToolbarHidden(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LEFT_TOOLBAR_HIDDEN, false)
+
+    fun putLeftToolbarHidden(context: Context, hidden: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LEFT_TOOLBAR_HIDDEN, hidden).apply()
+    }
 
     fun getDockOrientation(context: Context): Int =
         prefs(context).getInt(KEY_DOCK_ORIENTATION, DEFAULT_DOCK_ORIENTATION)

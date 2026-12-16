@@ -587,6 +587,17 @@
     <string name="mode_brush_pred_fmt">Pincel · P%1$d</string>
     <string name="mode_tool_pred_fmt">%1$s · P%2$d</string>
     <string name="mode_eraser">Borrador</string>
+    <string name="mode_eraser_mask_fmt">%1$s · Máscara</string>
+    <string name="mode_eraser_slice_fmt">%1$s · Corte</string>
+    <string name="eraser_mode_label">Modo borrador</string>
+    <string name="eraser_mode_mask">Máscara</string>
+    <string name="eraser_mode_slice">Corte</string>
+    <string name="collapse_left_rail_a11y">Ocultar barra de pinceles</string>
+    <string name="restore_left_rail_a11y">Mostrar barra de pinceles</string>
+    <string name="menu_hide_brush_rail">Ocultar barra de pinceles</string>
+    <string name="menu_show_brush_rail">Mostrar barra de pinceles</string>
+    <string name="left_rail_hidden_toast">Barra oculta — toca › para mostrarla</string>
+    <string name="left_rail_restored_toast">Barra de pinceles restaurada</string>
     <string name="mode_shape_fmt">Forma · %1$s</string>
     <string name="mode_select_fmt">Selección · %1$s</string>
     <string name="mode_blend">Mezcla</string>

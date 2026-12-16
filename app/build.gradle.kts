@@ -30,6 +30,9 @@ val hasReleaseSigning = releaseStoreFile?.isFile == true &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+val signDebugWithReleaseKey = findProperty("signDebugWithReleaseKey")
+    ?.toString()
+    ?.equals("true", ignoreCase = true) == true
 
 android {
     namespace = "com.example.zoomart"
@@ -56,7 +59,12 @@ android {
     }
 
     buildTypes {
-        getByName("debug") { isPseudoLocalesEnabled = true }
+        getByName("debug") {
+            isPseudoLocalesEnabled = true
+            if (signDebugWithReleaseKey && hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true

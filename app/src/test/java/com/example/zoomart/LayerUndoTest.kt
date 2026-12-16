@@ -55,4 +55,34 @@ class LayerUndoTest {
         assertTrue(doc.redo())
         assertEquals(1, doc.layers.size)
     }
+
+    @Test
+    fun sliceReplaceAndUndoPreserveExactLayerZOrder() {
+        val vm = com.example.zoomart.model.DrawingViewModel()
+        vm.eraserMode = com.example.zoomart.model.EraserMode.SLICE
+        val s0 = com.example.zoomart.model.StrokeData(com.example.zoomart.model.BrushSpec(baseWidthWorld = 2f)).apply {
+            addPoint(com.example.zoomart.model.StrokePoint(0f, 0f, 1f))
+            addPoint(com.example.zoomart.model.StrokePoint(100f, 0f, 1f))
+        }
+        val s1 = com.example.zoomart.model.StrokeData(com.example.zoomart.model.BrushSpec(baseWidthWorld = 2f)).apply {
+            addPoint(com.example.zoomart.model.StrokePoint(0f, 30f, 1f))
+            addPoint(com.example.zoomart.model.StrokePoint(100f, 30f, 1f))
+        }
+        vm.document.commitStroke(s0)
+        vm.document.commitStroke(s1)
+
+        vm.eraserRadiusWorld = 4f
+        vm.beginErase(50f, 0f)
+        vm.eraseTo(50f, 1f)
+        vm.endErase()
+
+        // s0 split into 2 fragments at indices 0 and 1, s1 stays on top at index 2
+        assertEquals(3, vm.document.activeLayer.strokes.size)
+        assertTrue(s1 === vm.document.activeLayer.strokes[2])
+
+        assertTrue(vm.undo())
+        assertEquals(2, vm.document.activeLayer.strokes.size)
+        assertTrue(s0 === vm.document.activeLayer.strokes[0])
+        assertTrue(s1 === vm.document.activeLayer.strokes[1])
+    }
 }

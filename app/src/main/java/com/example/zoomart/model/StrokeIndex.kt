@@ -21,8 +21,7 @@ class StrokeIndex(private val cellSize: Float = 512f) {
         return w in 1..MAX_CELLS && h in 1..MAX_CELLS && w * h <= MAX_CELLS
     }
 
-    private fun padding(s: StrokeData): Float =
-        s.brush.baseWidthWorld.coerceAtLeast(0f) + s.brush.scatterWorld.coerceAtLeast(0f)
+    private fun padding(s: StrokeData): Float = s.maxInkPadding()
 
     private class Buckets {
         val cells = HashMap<Long, MutableList<StrokeData>>()
@@ -156,8 +155,25 @@ class StrokeIndex(private val cellSize: Float = 512f) {
         minX: Float, minY: Float, maxX: Float, maxY: Float,
         out: MutableSet<StrokeData>,
     ) {
+        queryVisibleLevelSet(levelId, minX, minY, maxX, maxY, 0f, 0f, out)
+    }
+
+    /**
+     * Scale-band LOD overload: when [passScale] > 0 and [minScreenFootprintPx] > 0,
+     * strokes whose maximum screen projection (`max(spanW, spanH, 2*pad) * passScale`)
+     * falls below [minScreenFootprintPx] are culled before rendering.
+     */
+    @Synchronized
+    fun queryVisibleLevelSet(
+        levelId: Long,
+        minX: Float, minY: Float, maxX: Float, maxY: Float,
+        passScale: Float,
+        minScreenFootprintPx: Float = MIN_SCREEN_FOOTPRINT_PX,
+        out: MutableSet<StrokeData>,
+    ) {
         out.clear()
         val buckets = levels[levelId] ?: return
+        val cullScaleBand = passScale > 0f && passScale.isFinite() && minScreenFootprintPx > 0f
         val cx0 = cellOf(minX); val cx1 = cellOf(maxX)
         val cy0 = cellOf(minY); val cy1 = cellOf(maxY)
         if (manageableSpan(cx0, cx1, cy0, cy1)) {
@@ -170,6 +186,7 @@ class StrokeIndex(private val cellSize: Float = 512f) {
                         if (s.maxX + pad >= minX && s.minX - pad <= maxX &&
                             s.maxY + pad >= minY && s.minY - pad <= maxY
                         ) {
+                            if (cullScaleBand && isSubPixel(s, pad, passScale, minScreenFootprintPx)) continue
                             out.add(s)
                         }
                     }
@@ -183,6 +200,7 @@ class StrokeIndex(private val cellSize: Float = 512f) {
                     if (s.maxX + pad >= minX && s.minX - pad <= maxX &&
                         s.maxY + pad >= minY && s.minY - pad <= maxY
                     ) {
+                        if (cullScaleBand && isSubPixel(s, pad, passScale, minScreenFootprintPx)) continue
                         out.add(s)
                     }
                 }
@@ -195,12 +213,21 @@ class StrokeIndex(private val cellSize: Float = 512f) {
             if (s.maxX + pad >= minX && s.minX - pad <= maxX &&
                 s.maxY + pad >= minY && s.minY - pad <= maxY
             ) {
+                if (cullScaleBand && isSubPixel(s, pad, passScale, minScreenFootprintPx)) continue
                 out.add(s)
             }
         }
     }
 
-    private companion object {
-        const val MAX_CELLS = 4096L
+    private fun isSubPixel(s: StrokeData, pad: Float, passScale: Float, minPx: Float): Boolean {
+        val spanW = (s.maxX - s.minX).coerceAtLeast(0f) + pad * 2f
+        val spanH = (s.maxY - s.minY).coerceAtLeast(0f) + pad * 2f
+        val maxFootprintPx = maxOf(spanW, spanH) * passScale
+        return maxFootprintPx < minPx
+    }
+
+    companion object {
+        private const val MAX_CELLS = 4096L
+        const val MIN_SCREEN_FOOTPRINT_PX = 0.35f
     }
 }

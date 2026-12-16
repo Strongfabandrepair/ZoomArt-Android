@@ -76,6 +76,8 @@ internal object DocumentValidation {
                     points += p.size / 3
                     for (i in 2 until p.size step 3) if ((p[i] as Double) !in 0.0..1.0) bad("Invalid pressure")
                     range(m, "taper", 0.0, 1.0)
+                    if (m["arcOffset"] != null) range(m, "arcOffset", 0.0, 1e12)
+                    if (m["renderSeed"] != null && m["renderSeed"] !is Double) bad("Invalid renderSeed")
                     if (m["brush"] != null) {
                         val b = map(m["brush"])
                         range(b, "width", 1e-30, 1e12); range(b, "response", 0.0, 16.0)

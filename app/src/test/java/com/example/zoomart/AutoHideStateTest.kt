@@ -1,6 +1,7 @@
 package com.example.zoomart
 
 import com.example.zoomart.ui.glass.AutoHideStateMachine
+import com.example.zoomart.ui.glass.ToolbarVisibilityState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -116,5 +117,36 @@ class AutoHideStateTest {
         assertEquals(0, h.showCalls.size)
         assertEquals(AutoHideStateMachine.State.IDLE, h.machine.state)
         assertEquals(0, h.scheduled.size)
+    }
+
+    @Test
+    fun selectiveLeftRailHideStaysIndependentFromGlobalHideAndStrokeAutoHide() {
+        val state = ToolbarVisibilityState()
+        assertTrue(state.isLeftRailVisible)
+        assertFalse(state.isLeftRailRestoreTabVisible)
+        assertTrue(state.isOtherHudVisible)
+
+        // Selective left-rail hide keeps other HUD visible and shows restore tab
+        state.leftRailHidden = true
+        assertFalse(state.isLeftRailVisible)
+        assertTrue(state.isLeftRailRestoreTabVisible)
+        assertTrue(state.isOtherHudVisible)
+
+        // Global Hide Tools hides everything including restore tab, without forgetting leftRailHidden
+        state.allToolsHidden = true
+        assertFalse(state.isLeftRailVisible)
+        assertFalse(state.isLeftRailRestoreTabVisible)
+        assertFalse(state.isOtherHudVisible)
+
+        // Restoring global Hide Tools respects leftRailHidden and brings back restore tab
+        state.allToolsHidden = false
+        assertFalse(state.isLeftRailVisible)
+        assertTrue(state.isLeftRailRestoreTabVisible)
+        assertTrue(state.isOtherHudVisible)
+
+        // Restoring left rail shows rail and hides restore tab
+        state.leftRailHidden = false
+        assertTrue(state.isLeftRailVisible)
+        assertFalse(state.isLeftRailRestoreTabVisible)
     }
 }

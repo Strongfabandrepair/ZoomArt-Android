@@ -73,7 +73,7 @@ class ReleaseIntegrityTest {
         }
     }
     @Test fun cancellationRestoresEraserAndSelectionWithoutHistoryEntry() {
-        val vm=DrawingViewModel();vm.beginStroke(0f,0f,1f);vm.extendStroke(100f,0f,1f);vm.endStroke()
+        val vm=DrawingViewModel();vm.eraserMode=EraserMode.SLICE;vm.beginStroke(0f,0f,1f);vm.extendStroke(100f,0f,1f);vm.endStroke()
         val original=vm.document.activeLayer.strokes.single()
         vm.beginErase(50f,0f);vm.eraseTo(50f,1f);vm.cancelGesture()
         assertSame(original,vm.document.activeLayer.strokes.single())

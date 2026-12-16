@@ -22,6 +22,7 @@ class BrushPanel(
     private val onBrushChanged: (BrushSpec) -> Unit,
     private val onEraserRadius: (Float) -> Unit = {},
     private val onLazyChanged: (Boolean, Float) -> Unit = { _, _ -> },
+    private val onEraserModeChanged: (EraserMode) -> Unit = {},
 ) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(n: Int) = (n * density).roundToInt()
@@ -45,6 +46,19 @@ class BrushPanel(
     val selectedBrushName: String get() = selectedName
     private lateinit var body: LinearLayout
     private lateinit var pressureAlpha: CheckBox
+    private var currentEraserMode: EraserMode = EraserMode.MASK
+    private lateinit var eraserMaskBtn: Button
+    private lateinit var eraserSliceBtn: Button
+    fun syncEraserMode(mode: EraserMode) {
+        currentEraserMode = mode
+        if (::eraserMaskBtn.isInitialized && ::eraserSliceBtn.isInitialized) {
+            val maskActive = mode == EraserMode.MASK
+            eraserMaskBtn.background = StudioOverlayTokens.chipBackground(density, active = maskActive, cornerDp = 10f)
+            eraserMaskBtn.setTextColor(if (maskActive) StudioOverlayTokens.ACCENT_AMBER else ink)
+            eraserSliceBtn.background = StudioOverlayTokens.chipBackground(density, active = !maskActive, cornerDp = 10f)
+            eraserSliceBtn.setTextColor(if (!maskActive) StudioOverlayTokens.ACCENT_AMBER else ink)
+        }
+    }
     private val ink = GlassStyle.LIGHT_INK
     private val accent = 0xFFC8652B.toInt()
 
@@ -118,6 +132,39 @@ class BrushPanel(
         details.addView(pressureAlpha, LayoutParams(-1, dp(48)))
         slider(context.getString(R.string.atelier_min_opacity), { (it.minOpacity * 100).roundToInt() }, { "$it%" }, details) { currentSpec = currentSpec.copy(minOpacity = it / 100f) }
         slider(context.getString(R.string.atelier_erase_size), { 24 }, { "${(5 + it * 1.45f).roundToInt()} px" }, details, false) { onEraserRadius(5 + it * 1.45f) }
+        val eraserModeRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        val modeLabel = TextView(context).apply {
+            text = context.getString(R.string.eraser_mode_label)
+            textSize = 12f
+            setTextColor(ink)
+        }
+        eraserMaskBtn = Button(context).apply {
+            text = context.getString(R.string.eraser_mode_mask)
+            isAllCaps = false; textSize = 12f; minWidth = 0; minHeight = dp(48)
+            setOnClickListener {
+                syncEraserMode(EraserMode.MASK)
+                onEraserModeChanged(EraserMode.MASK)
+                Springs.pulse(this)
+            }
+        }
+        eraserSliceBtn = Button(context).apply {
+            text = context.getString(R.string.eraser_mode_slice)
+            isAllCaps = false; textSize = 12f; minWidth = 0; minHeight = dp(48)
+            setOnClickListener {
+                syncEraserMode(EraserMode.SLICE)
+                onEraserModeChanged(EraserMode.SLICE)
+                Springs.pulse(this)
+            }
+        }
+        eraserModeRow.addView(modeLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+        eraserModeRow.addView(eraserMaskBtn, LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        eraserModeRow.addView(eraserSliceBtn, LayoutParams(0, dp(48), 1f))
+        details.addView(eraserModeRow, LayoutParams(-1, -2))
+        syncEraserMode(currentEraserMode)
         val lazy = Button(context).apply {
             text = context.getString(R.string.atelier_stabilizer_off); contentDescription = "lazy toggle"; isAllCaps = false
             setOnClickListener { lazyOn = !lazyOn; text = context.getString(if (lazyOn) R.string.atelier_stabilizer_on else R.string.atelier_stabilizer_off); preview.setStabilizer(lazyOn, lazyRadius); onLazyChanged(lazyOn, lazyRadius); Springs.pulse(this) }

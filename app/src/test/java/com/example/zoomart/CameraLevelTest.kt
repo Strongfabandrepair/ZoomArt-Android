@@ -598,4 +598,24 @@ class CameraLevelTest {
         assertTrue(json.contains("\"bookmarks\""))
         assertTrue(json.contains("\"version\":3"))
     }
+
+    @Test
+    fun relativeTransformToCancelsLargeWorldOriginInDoubleBeforeFloatCast() {
+        val tree = LevelTree()
+        val cam = Camera(scale = 1f, transX = 0f, transY = 0f, level = tree.root)
+        repeat(4) {
+            cam.zoomAt(540f, 960f, 100f)
+            assertTrue(cam.applyLevelTransitions(540f, 960f))
+        }
+        val rel = cam.relativeTransformTo(tree.root, 1080f, 1920f)
+        assertTrue(rel.isValid)
+        // Root focus coordinates project accurately around screen center (540, 960)
+        // and micro-deltas smaller than Float mantissa at extreme scale stay resolved in Double
+        val originScreenX = rel.mapX(rel.originX)
+        val originScreenY = rel.mapY(rel.originY)
+        assertEquals(540f, originScreenX, 1e-2f)
+        assertEquals(960f, originScreenY, 1e-2f)
+        val dx = kotlin.math.abs(rel.mapX(rel.originX + 1e-6) - rel.mapX(rel.originX))
+        assertTrue("Relative Double projection distinguishes micro-deltas at deep zoom", dx > 0f)
+    }
 }

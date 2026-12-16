@@ -17,6 +17,32 @@ package com.example.zoomart.model
  * Constructor order keeps legacy positional use `Camera(scale, transX, transY)`
  * (a root-level camera) source-compatible with the exporters and old tests.
  */
+/**
+ * Camera-origin-relative affine mapping from a target [ZoomLevel]'s local
+ * coordinates to screen coordinates:
+ *   screenX = ((localX - originX) * scale + screenOffsetX).toFloat()
+ *   screenY = ((localY - originY) * scale + screenOffsetY).toFloat()
+ * Subtracting [originX]/[originY] in Double cancels large translations before
+ * scaling and casting to Float, eliminating deep-zoom Float mantissa jitter.
+ */
+data class RelativeLevelTransform(
+    val scale: Double,
+    val originX: Double,
+    val originY: Double,
+    val screenOffsetX: Double,
+    val screenOffsetY: Double,
+) {
+    val isValid: Boolean
+        get() = scale.isFinite() && scale > 0.0 &&
+            originX.isFinite() && originY.isFinite() &&
+            screenOffsetX.isFinite() && screenOffsetY.isFinite()
+
+    fun mapX(localX: Float): Float = ((localX.toDouble() - originX) * scale + screenOffsetX).toFloat()
+    fun mapY(localY: Float): Float = ((localY.toDouble() - originY) * scale + screenOffsetY).toFloat()
+    fun mapX(localX: Double): Float = ((localX - originX) * scale + screenOffsetX).toFloat()
+    fun mapY(localY: Double): Float = ((localY - originY) * scale + screenOffsetY).toFloat()
+}
+
 class Camera(
     var scale: Float = 1f,
     var transX: Float = 0f,
@@ -221,6 +247,73 @@ class Camera(
         kotlin.math.log10(scale.toDouble().coerceAtLeast(1e-30)) + level.log10Magnification()
 
     /**
+     * Exact Double-precision affine [k, tx, ty] mapping [target]'s local
+     * coordinates to screen pixels. Re-centering in Double prevents Float
+     * mantissa jitter when drawing or inspecting deep zoom levels.
+     */
+    fun transformToDouble(target: ZoomLevel): DoubleArray {
+        if (target === level) {
+            return doubleArrayOf(scale.toDouble(), transX.toDouble(), transY.toDouble())
+        }
+        val ancestors = generateSequence(level) { it.parent }.toSet()
+        val targetPath = mutableListOf<ZoomLevel>()
+        var common = target
+        while (common !in ancestors) {
+            targetPath.add(common)
+            common = requireNotNull(common.parent) { "Levels belong to different trees" }
+        }
+        var k = scale.toDouble()
+        var x = transX.toDouble()
+        var y = transY.toDouble()
+        var node = level
+        while (node !== common) {
+            k *= node.scaleToParent
+            if (!k.isFinite()) return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN)
+            x -= node.originX * k
+            y -= node.originY * k
+            if (!x.isFinite() || !y.isFinite()) return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN)
+            node = checkNotNull(node.parent)
+        }
+        for (child in targetPath.asReversed()) {
+            x += child.originX * k
+            y += child.originY * k
+            if (!x.isFinite() || !y.isFinite()) return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN)
+            k /= child.scaleToParent
+            if (!k.isFinite()) return doubleArrayOf(Double.NaN, Double.NaN, Double.NaN)
+            if (k <= 0.0) return doubleArrayOf(0.0, x, y)
+        }
+        return doubleArrayOf(k, x, y)
+    }
+
+    /**
+     * Returns camera-origin-relative transform parameters for [target] so large
+     * level-local coordinates cancel in Double around the viewport center before
+     * any Float projection reaches Canvas.
+     */
+    fun relativeTransformTo(
+        target: ZoomLevel,
+        viewWidth: Float,
+        viewHeight: Float,
+    ): RelativeLevelTransform {
+        val t = transformToDouble(target)
+        val k = t[0]
+        val tx = t[1]
+        val ty = t[2]
+        if (!k.isFinite() || k <= 0.0 || !tx.isFinite() || !ty.isFinite()) {
+            return RelativeLevelTransform(Double.NaN, 0.0, 0.0, 0.0, 0.0)
+        }
+        val cx = viewWidth.toDouble() * 0.5
+        val cy = viewHeight.toDouble() * 0.5
+        return RelativeLevelTransform(
+            scale = k,
+            originX = (cx - tx) / k,
+            originY = (cy - ty) / k,
+            screenOffsetX = cx,
+            screenOffsetY = cy,
+        )
+    }
+
+    /**
      * [k, tx, ty] mapping [target]'s local coordinates straight to screen:
      * screenX = localX * k + tx, screenY = localY * k + ty. Ancestors walk
      * down the parent chain multiplying by scaleToParent; descendants walk up
@@ -229,32 +322,10 @@ class Camera(
      */
     fun transformTo(target: ZoomLevel): FloatArray {
         if (target === level) return floatArrayOf(scale, transX, transY)
-        val ancestors = generateSequence(level) { it.parent }.toSet()
-        val targetPath = mutableListOf<ZoomLevel>()
-        var common = target
-        while (common !in ancestors) {
-            targetPath.add(common)
-            common = requireNotNull(common.parent) { "Levels belong to different trees" }
-        }
-        var k = scale.toDouble(); var x = transX.toDouble(); var y = transY.toDouble()
-        var node = level
-        while (node !== common) {
-            k *= node.scaleToParent
-            if (!k.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
-            x -= node.originX * k; y -= node.originY * k
-            if (!x.isFinite() || !y.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
-            node = checkNotNull(node.parent)
-        }
-        for (child in targetPath.asReversed()) {
-            x += child.originX * k; y += child.originY * k
-            if (!x.isFinite() || !y.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
-            k /= child.scaleToParent
-            if (!k.isFinite()) return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
-            if (k <= 0.0) return floatArrayOf(0f, x.toFloat(), y.toFloat())
-        }
-        val kf = k.toFloat()
-        val xf = x.toFloat()
-        val yf = y.toFloat()
+        val d = transformToDouble(target)
+        val kf = d[0].toFloat()
+        val xf = d[1].toFloat()
+        val yf = d[2].toFloat()
         if (!kf.isFinite() || !xf.isFinite() || !yf.isFinite()) {
             return floatArrayOf(Float.NaN, Float.NaN, Float.NaN)
         }

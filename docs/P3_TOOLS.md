@@ -265,12 +265,14 @@ outline slack instead.
   cannot inject tool types (unchanged P1/P2 limitation); the real-S-Pen
   feel (rope lag, taper) is left for hand testing.
 
+## Dual-Mode Eraser (`EraserMode.MASK` default + Fixed `EraserMode.SLICE`)
+
+- **Mask (Default, `EraserMode.MASK`):** Records ordered `isMaskErase = true` strokes inside the active layer and composites them via `PorterDuff.Mode.DST_OUT` inside the layer's isolated offscreen buffer (`LayerBandCache.activeBmp` / `wetEraseBmp` during live erase, `DocumentCodec` backward-compatible optional `"maskErase":true` field, and identical compositing in `PngExporter` / `ZoomVideoExporter`). Supports hard and feathered soft-kneaded tips, never shifts neighboring geometry, supports painting back over erased areas cleanly, and never cuts lower layers or blackens the canvas background.
+- **Slice (Optional Fixed Vector, `EraserMode.SLICE`):** Replaced whole-span deletion and vertex snapping with analytic capsule-to-segment intersections (`effectiveRadius = radius + baseWidthWorld * 0.5f`) plus pre-intersection curve resampling. Split fragments retain original stroke brush metadata, per-point pressures/tilt/azimuth/velocity, carried `arcOffset`, deterministic `renderSeed`, and explicit `startCut`/`endCut` end-cap flags while replacing in-place at the original layer Z-order (`LayerData.replaceStrokeDirect` / `ReplaceStrokeCommand`) with full Undo/Redo parity and no selection drag bleed.
+- **Controls, Mode Pill & Persistence:** `AppSettings.eraser_mode` persists the active mode (`MASK` default); `LeftBrushPaletteView` (`SMUDGE_ERASE` drawer) and `BrushPanel` expose synchronized **Mask | Slice** toggles; and `MainActivity.activeModeLabel` updates the global badge immediately (`Eraser · Mask`, `Eraser · Slice`, `Hard Eraser · Mask`, etc., omitting `P*` predictive tags).
+
 ## Honest gaps / deferred
 
-- **Cross-level eraser (P3.4 carryover)**: skipped again — P3.1-P3.3
-  plus the device pass consumed the phase; it stays on the honest-gaps
-  list (radius conversion per level via the scale chain, fragments
-  inherit the erased stroke's level).
 - Long-press drag reorder (P2 carryover), calligraphy direction-varying
   width (audit BRUSHES), image v2 + toolbar sections + demo button (P4).
 - Shape hit-testing is bbox-based (the audit asks "bbox/outline");
@@ -281,6 +283,3 @@ outline slack instead.
 - Smudge sampling uses ONE scene snapshot per gesture (allowed), so
   deposits do not feed on each other within the same gesture — colors
   come from the gesture-start composition.
-- Shader-per-stamp rendering allocates one RadialGradient per stamp per
-  frame; fine at current stamp counts, a batching/cache item if
-  profiling ever demands.

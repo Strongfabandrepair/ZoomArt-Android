@@ -95,3 +95,23 @@ class AutoHideStateMachine(
         const val DEFAULT_DEBOUNCE_MS = 600L
     }
 }
+
+/**
+ * Coordinates independent visibility between global "Hide tools" ([allToolsHidden]),
+ * selective left brush-rail collapse ([leftRailHidden]), and transient stroke
+ * auto-hide ([strokeAutoHidden]).
+ */
+data class ToolbarVisibilityState(
+    var allToolsHidden: Boolean = false,
+    var leftRailHidden: Boolean = false,
+    var strokeAutoHidden: Boolean = false,
+) {
+    val isLeftRailVisible: Boolean
+        get() = !allToolsHidden && !leftRailHidden && !strokeAutoHidden
+
+    val isLeftRailRestoreTabVisible: Boolean
+        get() = !allToolsHidden && leftRailHidden && !strokeAutoHidden
+
+    val isOtherHudVisible: Boolean
+        get() = !allToolsHidden && !strokeAutoHidden
+}

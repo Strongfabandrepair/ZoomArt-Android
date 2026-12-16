@@ -587,6 +587,17 @@
     <string name="mode_brush_pred_fmt">فرشاة · P%1$d</string>
     <string name="mode_tool_pred_fmt">%1$s · P%2$d</string>
     <string name="mode_eraser">ممحاة</string>
+    <string name="mode_eraser_mask_fmt">%1$s · قناع</string>
+    <string name="mode_eraser_slice_fmt">%1$s · قص</string>
+    <string name="eraser_mode_label">وضع الممحاة</string>
+    <string name="eraser_mode_mask">قناع</string>
+    <string name="eraser_mode_slice">قص</string>
+    <string name="collapse_left_rail_a11y">إخفاء شريط الفرش الجانبي</string>
+    <string name="restore_left_rail_a11y">إظهار شريط الفرش الجانبي</string>
+    <string name="menu_hide_brush_rail">إخفاء شريط الفرش</string>
+    <string name="menu_show_brush_rail">إظهار شريط الفرش</string>
+    <string name="left_rail_hidden_toast">تم إخفاء شريط الفرش — انقر › للاستعادة</string>
+    <string name="left_rail_restored_toast">تمت استعادة شريط الفرش</string>
     <string name="mode_shape_fmt">شكل · %1$s</string>
     <string name="mode_select_fmt">تحديد · %1$s</string>
     <string name="mode_blend">دمج</string>

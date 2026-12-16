@@ -163,6 +163,7 @@ class P3SmudgeTest {
         doc.activeLayer.smudges.add(sm)
 
         // erase right across the smudge's stamps
+        vm.eraserMode = com.example.zoomart.model.EraserMode.SLICE
         vm.beginErase(0f, 0f)
         var changed = false
         for (x in 0..100 step 5) changed = vm.eraseTo(x.toFloat(), 0f) || changed

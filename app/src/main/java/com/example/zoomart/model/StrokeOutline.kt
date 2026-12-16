@@ -30,11 +30,17 @@ object StrokeOutline {
         points: List<StrokePoint>,
         brush: BrushSpec,
         taper: Float = 0f,
+        applyStartTaper: Boolean = true,
+        applyEndTaper: Boolean = true,
     ): Pair<List<FloatArray>, List<FloatArray>>? {
         if (points.size < 2) return null
         val left = ArrayList<FloatArray>(points.size)
         val right = ArrayList<FloatArray>(points.size)
-        val taperFactors = if (taper > 0f) LazyBrush.taperFactors(points, taper) else null
+        val taperFactors = if (taper > 0f && (applyStartTaper || applyEndTaper)) {
+            LazyBrush.taperFactors(points, taper, applyStartTaper, applyEndTaper)
+        } else {
+            null
+        }
         var lastNx = 0f
         var lastNy = 1f
         for (i in points.indices) {
@@ -89,8 +95,14 @@ object StrokeOutline {
         brush: BrushSpec,
         sink: PathSink,
         taper: Float = 0f,
+        applyStartTaper: Boolean = true,
+        applyEndTaper: Boolean = true,
     ): Boolean {
-        val (left, right) = outlineVertices(points, brush, taper) ?: return false
+        val (left, right) = outlineVertices(
+            points, brush, taper,
+            applyStartTaper = applyStartTaper,
+            applyEndTaper = applyEndTaper,
+        ) ?: return false
         sink.moveTo(left[0][0], left[0][1])
         for (i in 1 until left.size) sink.lineTo(left[i][0], left[i][1])
         for (i in right.size - 1 downTo 0) sink.lineTo(right[i][0], right[i][1])

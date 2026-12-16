@@ -131,4 +131,109 @@ class RenderingRegressionTest {
             a.recycle(); b.recycle()
         }
     }
+
+    @Test fun maskEraseCutsOnlyActiveLayerWithoutDarkeningLowerLayerOrBackground() {
+        val v = view()
+        val doc = v.viewModel.document
+        // Lower layer 0: solid blue line at y=64
+        doc.activeLayerIndex = 0
+        doc.commitStroke(line(Color.BLUE))
+        // Upper layer 1: solid red line at y=64, masked across middle x=64
+        doc.addLayerAboveActive()
+        doc.commitStroke(line(Color.RED))
+        val mask = StrokeData(BrushSpec(baseWidthWorld = 24f, hardness = 1f, erase = true)).apply {
+            isMaskErase = true
+            addPoint(StrokePoint(64f, 40f, 1f))
+            addPoint(StrokePoint(64f, 88f, 1f))
+        }
+        doc.commitStroke(mask)
+
+        val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        v.drawScene(c, includeInProgress = false)
+
+        // At masked center (64,64), upper red layer is punched out revealing lower blue layer
+        val centerPx = bmp.getPixel(64, 64)
+        assertTrue("Center masked hole should show blue from layer 0, got=${Integer.toHexString(centerPx)}", Color.blue(centerPx) > 200 && Color.red(centerPx) < 40)
+        // Above stroke in erased channel (64, 48), canvas background must stay pure WHITE, never black
+        assertEquals(Color.WHITE, bmp.getPixel(64, 48))
+        // Unmasked left wing (28,64) keeps red ink
+        val wingPx = bmp.getPixel(28, 64)
+        assertTrue("Left unmasked segment should remain red", Color.red(wingPx) > 200 && Color.blue(wingPx) < 40)
+        bmp.recycle()
+    }
+
+    @Test fun longChiselMarkerStrokeHasZeroDashedGapsBeyond2048DabCap() {
+        val v = view()
+        val copic = BrushLibraryCatalog.byId("copic_blending_marker")!!.spec.copy(
+            color = 0xFFD9381E.toInt(),
+            baseWidthWorld = 20f,
+            spacingWorld = 1.2f,
+        )
+        val longStroke = StrokeData(copic).apply {
+            // Length > 8000 world units inside one 128x128 viewport via serpentine pass!
+            var y = 30f
+            for (pass in 0 until 80) {
+                val x = if (pass % 2 == 0) 10f else 118f
+                addPoint(StrokePoint(x, y, 0.85f))
+                y = (y + 0.8f).coerceAtMost(98f)
+            }
+        }
+        val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        v.drawStroke(c, longStroke, 1f, passScale = 1f)
+        // Sample last horizontal segment near center x=64, y=97..98: must be continuous ink (not white gap)
+        var nonWhiteSamples = 0
+        for (x in 24..104 step 4) {
+            if (bmp.getPixel(x, 97) != Color.WHITE || bmp.getPixel(x, 98) != Color.WHITE) {
+                nonWhiteSamples++
+            }
+        }
+        assertTrue("Long serpentine marker tail must stay solid, nonWhite=$nonWhiteSamples", nonWhiteSamples >= 18)
+        bmp.recycle()
+    }
+
+    @Test fun technicalPencilRemainsRichDarkEvenWithLightTouchAndLiftTails() {
+        val v = view()
+        val pencil = BrushLibraryCatalog.byId("technical_pencil")!!.spec.copy(color = Color.BLACK, baseWidthWorld = 10f)
+        val stroke = StrokeData(pencil).apply {
+            addPoint(StrokePoint(12f, 64f, 0.05f))
+            addPoint(StrokePoint(36f, 64f, 0.92f))
+            addPoint(StrokePoint(64f, 64f, 0.95f))
+            addPoint(StrokePoint(92f, 64f, 0.92f))
+            addPoint(StrokePoint(116f, 64f, 0.04f))
+        }
+        val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        v.drawStroke(c, stroke, 1f, passScale = 1f)
+        val px = bmp.getPixel(64, 64)
+        val luma = (Color.red(px) + Color.green(px) + Color.blue(px)) / 3
+        assertTrue("Black pencil core luma=$luma should stay rich dark (< 110), not washed-out gray", luma < 110)
+        bmp.recycle()
+    }
+
+    @Test fun stylusInputSanitizerFiltersLiftOffJumpAndMicroPressureTail() {
+        val sanitizer = StylusInputSanitizer()
+        sanitizer.recordDown(StylusInputSanitizer.Sample(100f, 100f, 0.65f, eventTimeMs = 10L))
+        assertNotNull(sanitizer.filterMove(StylusInputSanitizer.Sample(108f, 100f, 0.72f, eventTimeMs = 18L)))
+        assertNotNull(sanitizer.filterMove(StylusInputSanitizer.Sample(116f, 100f, 0.70f, eventTimeMs = 26L)))
+
+        // Spurious coordinate teleport at lift-off with sharp pressure drop must be rejected
+        assertNull(sanitizer.filterUp(StylusInputSanitizer.Sample(290f, 180f, 0.25f, eventTimeMs = 34L)))
+
+        // Micro-pressure noise (< 0.015) after normal peak pressure must be rejected
+        sanitizer.reset()
+        sanitizer.recordDown(StylusInputSanitizer.Sample(50f, 50f, 0.55f, eventTimeMs = 10L))
+        assertNotNull(sanitizer.filterMove(StylusInputSanitizer.Sample(56f, 50f, 0.50f, eventTimeMs = 18L)))
+        assertNull(sanitizer.filterUp(StylusInputSanitizer.Sample(58f, 50f, 0.004f, eventTimeMs = 24L)))
+
+        // Normal gentle lift-off without teleport must be accepted
+        sanitizer.reset()
+        sanitizer.recordDown(StylusInputSanitizer.Sample(50f, 50f, 0.55f, eventTimeMs = 10L))
+        assertNotNull(sanitizer.filterMove(StylusInputSanitizer.Sample(60f, 50f, 0.55f, eventTimeMs = 18L)))
+        assertNotNull(sanitizer.filterUp(StylusInputSanitizer.Sample(66f, 50f, 0.45f, eventTimeMs = 26L)))
+    }
 }

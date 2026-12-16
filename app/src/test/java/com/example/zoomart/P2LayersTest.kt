@@ -264,6 +264,7 @@ class P2LayersTest {
         assertEquals(1, doc.activeLayer.strokes.size)
 
         doc.setLayerLocked(doc.activeLayerIndex, true)
+        vm.eraserMode = com.example.zoomart.model.EraserMode.SLICE
         vm.beginErase(5f, 0f)
         assertFalse(vm.eraseTo(6f, 0f))
         assertFalse(vm.eraseTo(10f, 0f))

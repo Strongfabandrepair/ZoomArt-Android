@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -26,6 +28,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import com.example.zoomart.export.MediaSaver
 import java.io.File
 import com.example.zoomart.export.PngExporter
@@ -38,6 +41,7 @@ import com.example.zoomart.model.CrashGuard
 import com.example.zoomart.model.DocumentCodec
 import com.example.zoomart.model.DocumentLimits
 import com.example.zoomart.model.DrawingViewModel
+import com.example.zoomart.model.EraserMode
 import com.example.zoomart.model.GuideMode
 import com.example.zoomart.model.HudConfig
 import com.example.zoomart.model.HudPlacement
@@ -72,6 +76,7 @@ import com.example.zoomart.ui.glass.GlassStyle
 import com.example.zoomart.ui.glass.OverlayLayer
 import com.example.zoomart.ui.glass.Springs
 import com.example.zoomart.ui.glass.StudioOverlayTokens
+import com.example.zoomart.ui.glass.ToolbarVisibilityState
 import java.io.FileOutputStream
 import kotlin.math.max
 
@@ -107,6 +112,10 @@ class MainActivity : AppCompatActivity() {
         private set
     internal lateinit var leftBrushPalette: LeftBrushPaletteView
         private set
+    internal lateinit var leftRailRestoreTab: TextView
+        private set
+    internal val toolbarVisibility = ToolbarVisibilityState()
+    private var leftRailAnimGen = 0
     internal lateinit var brushStudioModal: BrushStudioModal
         private set
     internal lateinit var quickToolsPopover: QuickToolsPopoverView
@@ -127,7 +136,8 @@ class MainActivity : AppCompatActivity() {
     private val stripLabels = LinkedHashMap<String, TextView>()
     private val stripDots = HashMap<String, View>()
     private lateinit var toolStripRow: LinearLayout
-    private lateinit var dockPanel: FloatingPanel
+    internal lateinit var dockPanel: FloatingPanel
+        private set
     private var toolStripVertical: Boolean = false
     private val reportedLimits = HashSet<Pair<DocumentLimits.LimitKind, DocumentLimits.LimitSeverity>>()
 
@@ -175,6 +185,8 @@ class MainActivity : AppCompatActivity() {
             customPresets.addAll(BrushPreset.listFromJson(raw))
         }
         hudConfig = HudPreferencesStore.load(this)
+        canvasView.viewModel.eraserMode = AppSettings.getEraserMode(this)
+        toolbarVisibility.leftRailHidden = AppSettings.getLeftToolbarHidden(this)
         brushPanel = BrushPanel(
             this,
             // v0.7.0: selecting a preset resets erase (smart switch back to draw).
@@ -208,6 +220,7 @@ class MainActivity : AppCompatActivity() {
                 canvasView.viewModel.lazyBrush.radiusScreen = radius
                 saveDrawingAids()
             },
+            { mode -> applyEraserMode(mode, persist = true) },
         )
         layersPanel = LayersPanel(this, canvasView) { refreshToolbar() }
         pinsPanel = PinsPanel(this, canvasView) { refreshToolbar() }
@@ -266,6 +279,8 @@ class MainActivity : AppCompatActivity() {
         buildToolStrip(snapshotter)
         buildHybridStudioHud()
 
+        applyEraserMode(canvasView.viewModel.eraserMode, persist = false)
+        setLeftRailHidden(toolbarVisibility.leftRailHidden, persist = false, animate = false, showToast = false)
         updateSwatch()
         syncBrushPuck()
         overlay.autoHideEnabled = AppSettings.getAutoHide(this)
@@ -572,6 +587,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             overlay.setDock(dock, dockGravity)
         }
+        dock.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> repositionLeftRailRestoreTab() }
+        repositionLeftRailRestoreTab()
     }
 
     private fun rebuildToolStrip() {
@@ -776,7 +793,15 @@ class MainActivity : AppCompatActivity() {
                 com.example.zoomart.model.BrushPuckItemId.REPOSITION_HANDLE, null -> Unit
             }
         }
-        // Anti-lockout safety: always guarantee Customize Toolbars & Settings are reachable
+        // Anti-lockout safety: always guarantee Customize Toolbars, Settings & Brush-Rail Toggle are reachable
+        if (::leftBrushPalette.isInitialized && hudConfig.leftPaletteVisible) {
+            val railLabel = getString(
+                if (toolbarVisibility.leftRailHidden) R.string.menu_show_brush_rail else R.string.menu_hide_brush_rail
+            )
+            entries.add(railLabel to {
+                setLeftRailHidden(!toolbarVisibility.leftRailHidden, persist = true, animate = true)
+            })
+        }
         if (entries.none { it.first == getString(R.string.dock_customize) }) {
             entries.add(getString(R.string.customize_hud_btn) to { openHudCustomize(HudSurface.TOP_PILL) })
         }
@@ -816,6 +841,9 @@ class MainActivity : AppCompatActivity() {
         ).apply {
             customPresets = this@MainActivity.customPresets.toList()
             activePresetId = canvasView.viewModel.activePresetId
+            eraserMode = canvasView.viewModel.eraserMode
+            onEraserModeChanged = { mode -> applyEraserMode(mode, persist = true) }
+            onCollapseRequested = { setLeftRailHidden(true, persist = true, animate = true) }
             onLongPressCustomize = { openHudCustomize(HudSurface.LEFT_PALETTE) }
         }
         val leftLp = FrameLayout.LayoutParams(
@@ -827,6 +855,44 @@ class MainActivity : AppCompatActivity() {
         }
         overlay.addHudWidget(leftBrushPalette, leftLp, keepVisibleOnUiHide = false)
         leftBrushPalette.visibilityApplier = { v -> overlay.setHudWidgetVisibility(leftBrushPalette, v) }
+
+        // Compact Atelier brass restore pull-tab when left brush rail is selectively hidden (gesture-exclusion safe).
+        leftRailRestoreTab = TextView(this).apply {
+            text = "›"
+            textSize = 18f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            minimumWidth = (48 * d).toInt()
+            minimumHeight = (48 * d).toInt()
+            contentDescription = getString(R.string.restore_left_rail_a11y)
+            setTextColor(StudioOverlayTokens.ACCENT_AMBER)
+            background = StudioOverlayTokens.chipBackground(d, active = true, cornerDp = 12f)
+            GlassStyle.applySpatialElevation(this, GlassStyle.Z_DOCKED_HUD, cornerRadiusDp = 12f)
+            Springs.attachPressFeedback(this)
+            visibility = View.GONE
+            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.width > 0 && v.height > 0 && v.visibility == View.VISIBLE) {
+                    ViewCompat.setSystemGestureExclusionRects(v, listOf(Rect(0, 0, v.width, v.height)))
+                } else {
+                    ViewCompat.setSystemGestureExclusionRects(v, emptyList())
+                }
+            }
+            setOnClickListener {
+                GlassStyle.selectionTap(this@MainActivity)
+                setLeftRailHidden(false, persist = true, animate = true)
+            }
+        }
+        val restoreTabLp = FrameLayout.LayoutParams(
+            (48 * d).toInt(),
+            (48 * d).toInt(),
+            Gravity.TOP or Gravity.START,
+        ).apply {
+            leftMargin = (8 * d).toInt()
+            topMargin = (74 * d).toInt()
+        }
+        overlay.addHudWidget(leftRailRestoreTab, restoreTabLp, keepVisibleOnUiHide = false)
+        overlay.onHudReclamped = { repositionLeftRailRestoreTab() }
+        repositionLeftRailRestoreTab()
 
         // 2. Floating Dual-Ring Brush Puck
         brushPuck = BrushPuckView(
@@ -1033,7 +1099,12 @@ class MainActivity : AppCompatActivity() {
         rebuildToolStrip()
         if (::leftBrushPalette.isInitialized) {
             leftBrushPalette.applyCustomization(hudConfig)
+            leftBrushPalette.selectivelyHidden = toolbarVisibility.leftRailHidden
             overlay.setHudWidgetVisibility(leftBrushPalette, leftBrushPalette.desiredVisibility())
+        }
+        if (::leftRailRestoreTab.isInitialized) {
+            val showRestore = toolbarVisibility.isLeftRailRestoreTabVisible && hudConfig.leftPaletteVisible
+            overlay.setHudWidgetVisibility(leftRailRestoreTab, if (showRestore) View.VISIBLE else View.GONE)
         }
         if (::lagoonMenu.isInitialized) {
             val mirrored = AppSettings.getLagoonMirrored(this)
@@ -1067,6 +1138,7 @@ class MainActivity : AppCompatActivity() {
         if (::overlay.isInitialized) {
             overlay.reclampHudWidgets()
         }
+        repositionLeftRailRestoreTab()
         refreshToolbar()
     }
 
@@ -1341,13 +1413,126 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    internal fun applyEraserMode(mode: EraserMode, persist: Boolean = true) {
+        canvasView.viewModel.eraserMode = mode
+        if (persist) AppSettings.putEraserMode(this, mode)
+        if (::brushPanel.isInitialized) brushPanel.syncEraserMode(mode)
+        if (::leftBrushPalette.isInitialized) leftBrushPalette.eraserMode = mode
+        updateStripStates()
+    }
+
+    /** Positions [leftRailRestoreTab] on the left edge without intersecting [dockPanel]. */
+    internal fun repositionLeftRailRestoreTab() {
+        if (!::leftRailRestoreTab.isInitialized || !::overlay.isInitialized) return
+        val lp = leftRailRestoreTab.layoutParams as? FrameLayout.LayoutParams ?: return
+        val d = resources.displayMetrics.density
+        val tabW = (48 * d).toInt()
+        val tabH = (48 * d).toInt()
+        val margin = (8 * d).toInt()
+        val gap = (8 * d).toInt()
+        var candLeft = margin
+        var candTop = (74 * d).toInt()
+        val dockRect = Rect()
+        if (overlay.dockBounds(dockRect)) {
+            val hitX = candLeft < dockRect.right + gap && candLeft + tabW > dockRect.left - gap
+            val hitY = candTop < dockRect.bottom + gap && candTop + tabH > dockRect.top - gap
+            if (hitX && hitY) {
+                val belowTop = dockRect.bottom + gap
+                val bottomLimit = if (overlay.height > 0) overlay.height - (96 * d).toInt() else Int.MAX_VALUE
+                if (belowTop + tabH <= bottomLimit) {
+                    candLeft = margin
+                    candTop = belowTop
+                } else {
+                    val maxRight = (overlay.width - tabW - margin).coerceAtLeast(margin)
+                    candLeft = (dockRect.right + gap).coerceAtMost(maxRight)
+                    candTop = maxOf((74 * d).toInt(), dockRect.top)
+                }
+            }
+        }
+        if (lp.leftMargin != candLeft || lp.topMargin != candTop || lp.gravity != (Gravity.TOP or Gravity.START)) {
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.leftMargin = candLeft
+            lp.topMargin = candTop
+            leftRailRestoreTab.layoutParams = lp
+            leftRailRestoreTab.requestLayout()
+        }
+    }
+
+    internal fun setLeftRailHidden(
+        hidden: Boolean,
+        persist: Boolean = true,
+        animate: Boolean = true,
+        showToast: Boolean = true,
+    ) {
+        toolbarVisibility.leftRailHidden = hidden
+        if (persist) AppSettings.putLeftToolbarHidden(this, hidden)
+        val gen = ++leftRailAnimGen
+        val d = resources.displayMetrics.density
+        if (::leftBrushPalette.isInitialized) {
+            leftBrushPalette.animate().cancel()
+            if (hidden) {
+                leftBrushPalette.setDrawerOpen(false)
+                if (animate && Springs.enabled() && leftBrushPalette.width > 0 && leftBrushPalette.visibility == View.VISIBLE) {
+                    leftBrushPalette.animate()
+                        .translationX(-72f * d)
+                        .alpha(0f)
+                        .setDuration(160L)
+                        .withEndAction {
+                            if (gen == leftRailAnimGen) {
+                                leftBrushPalette.translationX = 0f
+                                leftBrushPalette.alpha = 1f
+                                leftBrushPalette.selectivelyHidden = true
+                                overlay.setHudWidgetVisibility(leftBrushPalette, View.GONE)
+                            }
+                        }
+                        .start()
+                } else {
+                    leftBrushPalette.translationX = 0f
+                    leftBrushPalette.alpha = 1f
+                    leftBrushPalette.selectivelyHidden = true
+                    overlay.setHudWidgetVisibility(leftBrushPalette, View.GONE)
+                }
+            } else {
+                leftBrushPalette.selectivelyHidden = false
+                leftBrushPalette.translationX = 0f
+                leftBrushPalette.alpha = 1f
+                overlay.setHudWidgetVisibility(leftBrushPalette, leftBrushPalette.desiredVisibility())
+                if (animate && Springs.enabled() && leftBrushPalette.visibility == View.VISIBLE) {
+                    Springs.showPopFromAnchor(leftBrushPalette, -14f * d, 0f)
+                }
+            }
+        }
+        if (::leftRailRestoreTab.isInitialized) {
+            leftRailRestoreTab.animate().cancel()
+            val showRestore = toolbarVisibility.isLeftRailRestoreTabVisible && hudConfig.leftPaletteVisible
+            overlay.setHudWidgetVisibility(leftRailRestoreTab, if (showRestore) View.VISIBLE else View.GONE)
+            repositionLeftRailRestoreTab()
+            if (showRestore) {
+                leftRailRestoreTab.post { repositionLeftRailRestoreTab() }
+                if (animate && Springs.enabled()) {
+                    Springs.showPopFromAnchor(leftRailRestoreTab, -10f * d, 0f)
+                }
+            }
+        }
+        if (showToast) {
+            toast(getString(if (hidden) R.string.left_rail_hidden_toast else R.string.left_rail_restored_toast))
+        }
+    }
+
     internal fun toggleAllUiPalettes() {
         val nextHidden = !overlay.allPalettesHidden
+        toolbarVisibility.allToolsHidden = nextHidden
         overlay.setAllPalettesHidden(nextHidden)
         lagoonMenu.uiHiddenState = nextHidden
         if (!nextHidden) {
             if (::leftBrushPalette.isInitialized) {
-                leftBrushPalette.visibility = leftBrushPalette.desiredVisibility()
+                leftBrushPalette.selectivelyHidden = toolbarVisibility.leftRailHidden
+                overlay.setHudWidgetVisibility(leftBrushPalette, leftBrushPalette.desiredVisibility())
+            }
+            if (::leftRailRestoreTab.isInitialized) {
+                val showRestore = toolbarVisibility.isLeftRailRestoreTabVisible && hudConfig.leftPaletteVisible
+                overlay.setHudWidgetVisibility(leftRailRestoreTab, if (showRestore) View.VISIBLE else View.GONE)
+                repositionLeftRailRestoreTab()
             }
             if (::brushPuck.isInitialized) {
                 brushPuck.visibility = if (AppSettings.getShowBrushPuck(this)) View.VISIBLE else View.GONE
@@ -1873,8 +2058,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             ZoomableCanvasView.Tool.ERASE -> {
-                val presetEraser = activePreset?.takeIf { it.toolMode == PresetToolMode.ERASE }?.name
-                presetEraser ?: getString(R.string.mode_eraser)
+                val baseEraser = activePreset?.takeIf { it.toolMode == PresetToolMode.ERASE }?.name
+                    ?: getString(R.string.mode_eraser)
+                getString(
+                    if (vm.eraserMode == EraserMode.MASK) R.string.mode_eraser_mask_fmt
+                    else R.string.mode_eraser_slice_fmt,
+                    baseEraser,
+                )
             }
             ZoomableCanvasView.Tool.SHAPE -> getString(
                 R.string.mode_shape_fmt,
@@ -2603,6 +2793,8 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean(STATE_ERASE_ON_BRUSH, vm.eraseOnCurrentBrush)
         outState.putFloat(STATE_ERASER_RADIUS, vm.eraserRadiusWorld)
         outState.putBoolean(STATE_COLORLESS_BLENDER, vm.colorlessBlender)
+        outState.putString(STATE_ERASER_MODE, vm.eraserMode.name)
+        outState.putBoolean(STATE_LEFT_RAIL_HIDDEN, toolbarVisibility.leftRailHidden)
         outState.putFloat(STATE_CANVAS_ROTATION, canvasView.canvasRotationDegrees)
 
         val openPanelName = when {
@@ -2672,6 +2864,12 @@ class MainActivity : AppCompatActivity() {
         if (state.containsKey(STATE_COLORLESS_BLENDER)) {
             vm.colorlessBlender = state.getBoolean(STATE_COLORLESS_BLENDER, false)
         }
+        state.getString(STATE_ERASER_MODE)?.let { raw ->
+            EraserMode.entries.firstOrNull { it.name == raw }?.let { applyEraserMode(it, persist = false) }
+        }
+        if (state.containsKey(STATE_LEFT_RAIL_HIDDEN)) {
+            setLeftRailHidden(state.getBoolean(STATE_LEFT_RAIL_HIDDEN, false), persist = false, animate = false, showToast = false)
+        }
         if (state.containsKey(STATE_CANVAS_ROTATION)) {
             canvasView.canvasRotationDegrees = state.getFloat(STATE_CANVAS_ROTATION, 0f)
         }
@@ -2695,7 +2893,19 @@ class MainActivity : AppCompatActivity() {
             brushPuck.restorePuckState(mode, tx, ty)
         }
         val palettesHidden = state.getBoolean(STATE_PALETTES_HIDDEN, false)
+        toolbarVisibility.allToolsHidden = palettesHidden
         overlay.setAllPalettesHidden(palettesHidden)
+        if (!palettesHidden) {
+            if (::leftBrushPalette.isInitialized) {
+                leftBrushPalette.selectivelyHidden = toolbarVisibility.leftRailHidden
+                overlay.setHudWidgetVisibility(leftBrushPalette, leftBrushPalette.desiredVisibility())
+            }
+            if (::leftRailRestoreTab.isInitialized) {
+                val showRestore = toolbarVisibility.isLeftRailRestoreTabVisible && hudConfig.leftPaletteVisible
+                overlay.setHudWidgetVisibility(leftRailRestoreTab, if (showRestore) View.VISIBLE else View.GONE)
+                repositionLeftRailRestoreTab()
+            }
+        }
         if (::lagoonMenu.isInitialized) {
             lagoonMenu.uiHiddenState = palettesHidden
         }
@@ -2751,6 +2961,7 @@ class MainActivity : AppCompatActivity() {
         if (::overlay.isInitialized) {
             overlay.reclampHudWidgets()
         }
+        repositionLeftRailRestoreTab()
         refreshToolbar()
     }
 
@@ -2838,6 +3049,8 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_ERASE_ON_BRUSH = "state_erase_on_brush"
         private const val STATE_ERASER_RADIUS = "state_eraser_radius"
         private const val STATE_COLORLESS_BLENDER = "state_colorless_blender"
+        private const val STATE_ERASER_MODE = "state_eraser_mode"
+        private const val STATE_LEFT_RAIL_HIDDEN = "state_left_rail_hidden"
         private const val STATE_OPEN_PANEL = "state_open_panel"
         private const val STATE_PALETTES_HIDDEN = "state_palettes_hidden"
         private const val STATE_DRAWER_OPEN = "state_drawer_open"

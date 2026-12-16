@@ -199,6 +199,22 @@ With `RetainedTileCache`, bounded shader/gradient LRUs, and allocation-free `Str
 
 `engagedFrames` ≈ total frames and `gridBypass=0` on all `8` runs. The Tab S9 FE `10,000`-stroke p50 improved from `13.42 ms` to `5.51 ms` (p95 `15.31` → `9.29 ms`), now at or below the `main` baseline of `6.46–8.88 ms` p50 / `12.48–18.38 ms` p95, so the earlier open follow-up is **resolved on the user-supplied measurement**. UI-thread tile compositing costs `0.34–0.76 ms` per frame and fallback lookup `0.03–0.10 ms` per frame on both devices, so fallback compositing is no longer a significant UI-thread cost. The Note 8 `10,000`-stroke p50 improved from `7.28 ms` to `6.98 ms` and its p95 from `19.99 ms` to `14.63 ms` (`47` → `5` frames > 16.7 ms). Caveats: single runs per device (run-to-run variance of a few ms is normal, e.g. Tab S9 FE `mixed_5000strokes` p50 moved `6.17` → `8.23 ms`, still within the `main` range of `8.37–8.74 ms`), the Note 8 ran `360` frames per workload versus `540` on the Tab S9 FE (refresh-rate difference), and the Note 8 `mixed_1000strokes` run reported `1` missed metric. Re-run after any further render-path change.
 
+## Deep-Zoom Engine Hardening, Dual-Mode Eraser & Selective Left-Rail Hide Benchmark (December 2026)
+
+Dual-device physical USB `DrawingFrameProfileTest` (including the 3-layer 320-stroke interactive stylus pencil/marker/erase stress workload) and `RenderParityInstrumentedTest` (`OK (4 tests)` on both devices, matching release keystore `fb6e8a2f`, `gridBypass=0`, `missedMetrics=0`, and **100% SHA-256 artwork retention** `16/16` on Tab S9 FE + `3/3` on Note 8):
+
+| Workload / Metric | Tab S9 FE (`R52X200E6LK`, Android 16) Baseline -> After | Galaxy Note 8 (`ce081718958624350c7e`, Android 9) Baseline -> After |
+|---|---|---|
+| `interactive_320strokes` (p50 / p95 / p99) | `4.88 / 53.36 / 64.61 ms` -> `11.60 / 14.61 / 16.77 ms` | `5.63 / 136.50 / 160.15 ms` -> `13.85 / 34.41 / 41.36 ms` |
+| `interactive_320strokes` jank% | `20.8%` -> **`1.3%`** | `21.0%` -> `35.7%` (tail p95 **-75%**, p99 **-74%**) |
+| `interactive_320strokes` native heap (start / peak / end) | `102.31 / 128.25 / 46.24 MB` -> `112.95 / 151.70 / 151.69 MB` | `85.24 / 108.84 / 42.03 MB` -> `76.46 / 77.16 / 77.06 MB` |
+| `1,000` strokes (p50 / p95) | `5.60 / 8.81 ms` -> `8.21 / 10.92 ms` (`2` > 16.7) | `8.27 / 22.99 ms` -> `7.56 / 12.12 ms` (`4` > 16.7) |
+| `10,000` strokes (p50 / p95) | `9.32 / 12.59 ms` -> `9.33 / 11.73 ms` (`2` > 16.7) | `8.21 / 18.42 ms` -> `5.11 / 24.66 ms` (`34` > 16.7) |
+| `mixed_1000strokes` (p50 / p95) | `6.34 / 10.30 ms` -> `6.20 / 10.00 ms` | `8.39 / 18.69 ms` -> `4.75 / 9.87 ms` |
+| `mixed_5000strokes` (p50 / p95) | `5.90 / 6.79 ms` -> `8.57 / 9.96 ms` | `4.56 / 6.54 ms` -> `4.64 / 6.88 ms` |
+
+`RenderParityInstrumentedTest` confirmed hardware parity across 210 black pencil strokes (rich black, zero gray fade), 210 orange Copic markers (continuous un-dashed glaze strokes), crisp `DST_OUT` masking holes without cutting lower layers, and fixed analytic vector slice splits. **`375` unit & Robolectric tests**, `lintDebug` (0 errors), and `lintRelease` (0 errors) pass under **JDK 21** (`-Dorg.gradle.java.home="C:\Program Files\Android\openjdk\jdk-21.0.13.1"`, required by Robolectric ASM classfile parsing when host default JDK is newer).
+
 ## Remaining release work (external / manual)
 
 All automated checks on `main` — `353` local unit & Robolectric tests across `43` suites, `lintDebug` (0 errors), `lintRelease` (0 errors), clean signed `assembleRelease` (`-PrequireReleaseSigning=true` + local `upload-keystore.jks`), in-place dual-device upgrades with SHA-256 artwork retention, and dual-device USB signed-release 4,000-event Monkey runs — are green. Remaining external / manual steps:

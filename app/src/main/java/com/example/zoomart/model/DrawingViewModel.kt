@@ -28,6 +28,7 @@ class DrawingViewModel(
         set(value) { field = value.coerceIn(0, 255) }
     var fillSecondaryColor: Int = 0xFF88DFD0.toInt()
     var colorlessBlender = false
+    var eraserMode: EraserMode = EraserMode.MASK
     var activePresetId: String = BrushLibraryCatalog.DEFAULT_PRESET_ID
     /** Display override when a non-catalog brush (e.g., BrushPresets / saved atelier ink) is chosen. */
     var activeBrushDisplayName: String? = null
@@ -54,6 +55,11 @@ class DrawingViewModel(
                 val copy = StrokeData(rotBrush)
                 copy.levelId = stroke.levelId
                 copy.taper = stroke.taper
+                copy.isMaskErase = stroke.isMaskErase
+                copy.startCut = stroke.startCut
+                copy.endCut = stroke.endCut
+                copy.arcOffset = stroke.arcOffset
+                copy.renderSeed = stroke.renderSeed
                 for (p in points) {
                     val dx = p.x - axisX
                     val dy = p.y - axisY
@@ -80,6 +86,11 @@ class DrawingViewModel(
             ) else stroke.brush.copy(angleDeg = if (flipX != flipY) ((-stroke.brush.angleDeg % 180f) + 180f) % 180f else stroke.brush.angleDeg)
             StrokeData(brush).also { copy ->
                 copy.levelId = stroke.levelId; copy.taper = stroke.taper
+                copy.isMaskErase = stroke.isMaskErase
+                copy.startCut = stroke.startCut
+                copy.endCut = stroke.endCut
+                copy.arcOffset = stroke.arcOffset
+                copy.renderSeed = stroke.renderSeed
                 points.forEach { p ->
                     copy.addPoint(
                         p.copy(
@@ -371,7 +382,39 @@ class DrawingViewModel(
     private var eraseLayer: LayerData? = null
     private val erasePairs = mutableListOf<Pair<StrokeData, List<StrokeData>>>()
 
+    private fun maskEraserSpec(): BrushSpec {
+        val diameterLocal = (eraserRadiusWorld * 2f / camera.scale.coerceAtLeast(1e-6f)).coerceAtLeast(1e-4f)
+        val isEraserPreset = activePresetId.contains("eraser", ignoreCase = true)
+        val isSoft = isEraserPreset && currentBrush.hardness < 0.98f
+        return BrushSpec(
+            baseWidthWorld = diameterLocal,
+            pressureResponse = if (isSoft) currentBrush.pressureResponse else 0f,
+            minWidthRatio = if (isSoft) currentBrush.minWidthRatio else 1f,
+            opacity = if (isEraserPreset) currentBrush.opacity.coerceIn(0.05f, 1f) else 1f,
+            hardness = if (isSoft) currentBrush.hardness else 1f,
+            flow = if (isSoft) currentBrush.flow else 1f,
+            roundness = if (isEraserPreset) currentBrush.roundness else 1f,
+            angleDeg = if (isEraserPreset) currentBrush.angleDeg else 0f,
+            spacingWorld = (diameterLocal * 0.14f).coerceAtLeast(1e-4f),
+            erase = true,
+        )
+    }
+
     fun beginErase(worldX: Float, worldY: Float) {
+        if (eraserMode == EraserMode.MASK) {
+            if (document.activeLayer.locked) return
+            strokeSymmetry = symmetry
+            strokeRadialAxes = radialSymmetryAxes
+            axisX = symmetryCenterX
+            axisY = symmetryCenterY
+            val stroke = StrokeData(brush = maskEraserSpec()).apply {
+                levelId = camera.level.id
+                isMaskErase = true
+                addPoint(StrokePoint(worldX, worldY, 1f))
+            }
+            inProgress = stroke
+            return
+        }
         eraseLayer = document.activeLayer
         eraseBefore = document.activeLayer.strokes.toList()
         eraseCenters.clear()
@@ -380,18 +423,18 @@ class DrawingViewModel(
     }
 
     /**
-     * P4.6 (the long-deferred carryover): CROSS-LEVEL ERASER. The eraser
-     * circle is expressed in the CAMERA's frame; candidate strokes of the
-     * active layer in every VISIBLE level (camera chain + children) are
-     * matched by projecting their bboxes into the camera frame, and the
-     * erase centers + radius are converted into each stroke's OWN frame
-     * via the scale chain before splitting (radius_local = radius_cam x
-     * camScale / k_level). Fragments inherit the erased stroke's levelId
-     * (StrokeEraser copies it), so a cut child-level stroke stays child-
-     * level content. Strokes of the camera's own level reduce to the
-     * exact pre-P4 math. P2.2: a locked layer rejects the eraser entirely.
+     * P4.6 (the long-deferred carryover): CROSS-LEVEL ERASER (in [EraserMode.SLICE])
+     * or layer-scoped DST_OUT masking eraser (in [EraserMode.MASK]).
      */
     fun eraseTo(worldX: Float, worldY: Float): Boolean {
+        if (eraserMode == EraserMode.MASK) {
+            val stroke = inProgress?.takeIf { it.isMaskErase } ?: return false
+            if (document.activeLayer.locked) { cancelGesture(); return false }
+            val candidate = StrokePoint(worldX, worldY, 1f)
+            if (!StrokeSmoother.shouldAdd(stroke, candidate, camera, minScreenPx = 1.0f)) return false
+            stroke.addPoint(candidate)
+            return true
+        }
         if (eraseLayer != null && eraseLayer !== document.activeLayer) { cancelGesture();return false }
         val layer = document.activeLayer
         if (layer.locked) return false
@@ -414,6 +457,7 @@ class DrawingViewModel(
         for (lvl in visibleLevels()) visibleById.add(lvl.id)
         var changed = false
         for (stroke in layer.strokes.toList()) {
+            if (stroke.isMaskErase) continue
             if (stroke.levelId !in visibleById) continue
             val lvl = cam.level.tree.byId(stroke.levelId) ?: continue
             val t = cam.transformTo(lvl)
@@ -457,6 +501,16 @@ class DrawingViewModel(
     }
 
     fun endErase() {
+        val liveMask = inProgress?.takeIf { it.isMaskErase }
+        if (liveMask != null) {
+            inProgress = null
+            if (liveMask.points.size == 1) {
+                val p = liveMask.points[0]
+                liveMask.addPoint(p.copy(x = p.x + 1e-4f))
+            }
+            document.commitStrokeGroup(listOf(liveMask) + symmetryCopies(liveMask))
+            return
+        }
         val layer=eraseLayer ?: document.activeLayer
         eraseBefore=null;eraseLayer=null
         document.recordAppliedErase(layer, erasePairs.toList())

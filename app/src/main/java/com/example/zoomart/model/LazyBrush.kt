@@ -96,17 +96,26 @@ class LazyBrush(var radiusScreen: Float = 0f) {
         fun smoothPoints(points: List<StrokePoint>, samples: Int = SMOOTH_SAMPLES): List<StrokePoint> {
             if (points.size < 2) return points
             val out = ArrayList<StrokePoint>(points.size * samples)
-            fun mid(a: StrokePoint, b: StrokePoint) =
-                StrokePoint((a.x + b.x) / 2f, (a.y + b.y) / 2f, (a.pressure01 + b.pressure01) / 2f)
+            fun mid(a: StrokePoint, b: StrokePoint) = StrokePoint(
+                x = (a.x + b.x) / 2f,
+                y = (a.y + b.y) / 2f,
+                pressure01 = (a.pressure01 + b.pressure01) / 2f,
+                tiltRad = (a.tiltRad + b.tiltRad) / 2f,
+                azimuthRad = lerpAngleRad(a.azimuthRad, b.azimuthRad, 0.5f),
+                velocityPxPerSec = (a.velocityPxPerSec + b.velocityPxPerSec) / 2f,
+            )
 
             val m0 = mid(points[0], points[1])
             out.add(points[0])
             for (s in 1..samples) {
                 val t = s.toFloat() / samples
                 out.add(StrokePoint(
-                    points[0].x + (m0.x - points[0].x) * t,
-                    points[0].y + (m0.y - points[0].y) * t,
-                    points[0].pressure01 + (m0.pressure01 - points[0].pressure01) * t,
+                    x = points[0].x + (m0.x - points[0].x) * t,
+                    y = points[0].y + (m0.y - points[0].y) * t,
+                    pressure01 = points[0].pressure01 + (m0.pressure01 - points[0].pressure01) * t,
+                    tiltRad = points[0].tiltRad + (m0.tiltRad - points[0].tiltRad) * t,
+                    azimuthRad = lerpAngleRad(points[0].azimuthRad, m0.azimuthRad, t),
+                    velocityPxPerSec = points[0].velocityPxPerSec + (m0.velocityPxPerSec - points[0].velocityPxPerSec) * t,
                 ))
             }
             for (i in 1 until points.size - 1) {
@@ -117,10 +126,33 @@ class LazyBrush(var radiusScreen: Float = 0f) {
                     val t = s.toFloat() / samples
                     // quadratic Bezier: (1-t)^2*M1 + 2(1-t)t*C + t^2*M2
                     val u = 1f - t
+                    val p = if (t < 0.5f) {
+                        m1.pressure01 + (c.pressure01 - m1.pressure01) * (t * 2f)
+                    } else {
+                        c.pressure01 + (m2.pressure01 - c.pressure01) * ((t - 0.5f) * 2f)
+                    }
+                    val tilt = if (t < 0.5f) {
+                        m1.tiltRad + (c.tiltRad - m1.tiltRad) * (t * 2f)
+                    } else {
+                        c.tiltRad + (m2.tiltRad - c.tiltRad) * ((t - 0.5f) * 2f)
+                    }
+                    val az = if (t < 0.5f) {
+                        lerpAngleRad(m1.azimuthRad, c.azimuthRad, t * 2f)
+                    } else {
+                        lerpAngleRad(c.azimuthRad, m2.azimuthRad, (t - 0.5f) * 2f)
+                    }
+                    val vel = if (t < 0.5f) {
+                        m1.velocityPxPerSec + (c.velocityPxPerSec - m1.velocityPxPerSec) * (t * 2f)
+                    } else {
+                        c.velocityPxPerSec + (m2.velocityPxPerSec - c.velocityPxPerSec) * ((t - 0.5f) * 2f)
+                    }
                     out.add(StrokePoint(
-                        u * u * m1.x + 2f * u * t * c.x + t * t * m2.x,
-                        u * u * m1.y + 2f * u * t * c.y + t * t * m2.y,
-                        c.pressure01,
+                        x = u * u * m1.x + 2f * u * t * c.x + t * t * m2.x,
+                        y = u * u * m1.y + 2f * u * t * c.y + t * t * m2.y,
+                        pressure01 = p,
+                        tiltRad = tilt,
+                        azimuthRad = az,
+                        velocityPxPerSec = vel,
                     ))
                 }
             }
@@ -130,13 +162,23 @@ class LazyBrush(var radiusScreen: Float = 0f) {
             for (s in 0 until samples) {
                 val t = s.toFloat() / samples
                 out.add(StrokePoint(
-                    mLast.x + (last.x - mLast.x) * t,
-                    mLast.y + (last.y - mLast.y) * t,
-                    mLast.pressure01 + (last.pressure01 - mLast.pressure01) * t,
+                    x = mLast.x + (last.x - mLast.x) * t,
+                    y = mLast.y + (last.y - mLast.y) * t,
+                    pressure01 = mLast.pressure01 + (last.pressure01 - mLast.pressure01) * t,
+                    tiltRad = mLast.tiltRad + (last.tiltRad - mLast.tiltRad) * t,
+                    azimuthRad = lerpAngleRad(mLast.azimuthRad, last.azimuthRad, t),
+                    velocityPxPerSec = mLast.velocityPxPerSec + (last.velocityPxPerSec - mLast.velocityPxPerSec) * t,
                 ))
             }
             out.add(last)
             return out
+        }
+
+        private fun lerpAngleRad(a: Float, b: Float, t: Float): Float {
+            var diff = (b - a) % (2f * Math.PI.toFloat())
+            if (diff > Math.PI.toFloat()) diff -= 2f * Math.PI.toFloat()
+            if (diff < -Math.PI.toFloat()) diff += 2f * Math.PI.toFloat()
+            return a + diff * t
         }
 
         /**
@@ -145,10 +187,20 @@ class LazyBrush(var radiusScreen: Float = 0f) {
          * very ends, smoothstepped to 1 within the ramp, 1 in the middle.
          * fraction <= 0 -> always 1 (no taper).
          */
-        fun taperFactorAt(t: Float, fraction: Float = TAPER_FRACTION): Float {
-            if (fraction <= 0f) return 1f
+        fun taperFactorAt(
+            t: Float,
+            fraction: Float = TAPER_FRACTION,
+            applyStartTaper: Boolean = true,
+            applyEndTaper: Boolean = true,
+        ): Float {
+            if (fraction <= 0f || (!applyStartTaper && !applyEndTaper)) return 1f
             val c = t.coerceIn(0f, 1f)
-            val ramp = (minOf(c, 1f - c) / fraction).coerceIn(0f, 1f)
+            val edgeDist = when {
+                applyStartTaper && applyEndTaper -> minOf(c, 1f - c)
+                applyStartTaper -> c
+                else -> 1f - c
+            }
+            val ramp = (edgeDist / fraction).coerceIn(0f, 1f)
             return ramp * ramp * (3f - 2f * ramp) // smoothstep
         }
 
@@ -156,10 +208,15 @@ class LazyBrush(var radiusScreen: Float = 0f) {
          * Per-point taper factors over a polyline, from cumulative
          * arclength (the honest "first/last ~10% of the stroke").
          */
-        fun taperFactors(points: List<StrokePoint>, fraction: Float = TAPER_FRACTION): FloatArray {
+        fun taperFactors(
+            points: List<StrokePoint>,
+            fraction: Float = TAPER_FRACTION,
+            applyStartTaper: Boolean = true,
+            applyEndTaper: Boolean = true,
+        ): FloatArray {
             val f = FloatArray(points.size)
             if (points.isEmpty()) return f
-            if (fraction <= 0f) {
+            if (fraction <= 0f || (!applyStartTaper && !applyEndTaper)) {
                 f.fill(1f)
                 return f
             }
@@ -177,7 +234,12 @@ class LazyBrush(var radiusScreen: Float = 0f) {
                 return f
             }
             for (i in f.indices) {
-                f[i] = taperFactorAt((cum[i] / total).toFloat(), fraction)
+                f[i] = taperFactorAt(
+                    (cum[i] / total).toFloat(),
+                    fraction,
+                    applyStartTaper = applyStartTaper,
+                    applyEndTaper = applyEndTaper,
+                )
             }
             return f
         }

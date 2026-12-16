@@ -6,6 +6,7 @@ import com.example.zoomart.model.StrokeData
 import com.example.zoomart.model.StrokeIndex
 import com.example.zoomart.model.StrokePoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -106,5 +107,27 @@ class StrokeIndexTest {
         idx.remove(b)
         assertEquals(0, idx.queryVisibleLevel(7L, -50f, -50f, 50f, 50f).size)
         assertEquals(1, idx.queryVisible(-50f, -50f, 50f, 50f).size)
+    }
+
+    @Test
+    fun scaleBandLodCullingSkipsSubPixelStrokesWhileKeepingLargeStrokes() {
+        val layer = LayerData(name = "LOD")
+        val tiny = stroke(0f, 0f, 2f, 2f) // max span + pad ~ 14 world units
+        val large = stroke(0f, 0f, 800f, 800f)
+        val idx = StrokeIndex()
+        idx.insert(layer, tiny)
+        idx.insert(layer, large)
+
+        val visible = HashSet<StrokeData>()
+        // passScale = 0.01f -> tiny footprint ~0.14px (< 0.35px), large footprint ~8px (>= 0.35px)
+        idx.queryVisibleLevelSet(
+            levelId = 0L,
+            minX = -1000f, minY = -1000f, maxX = 1000f, maxY = 1000f,
+            passScale = 0.01f,
+            minScreenFootprintPx = StrokeIndex.MIN_SCREEN_FOOTPRINT_PX,
+            out = visible,
+        )
+        assertFalse("Sub-0.35px tiny stroke must be culled by scale band", tiny in visible)
+        assertTrue("Large stroke must remain visible", large in visible)
     }
 }

@@ -115,6 +115,30 @@ losslessly, verified with a byte-exact pre-P2 snippet), and unknown blend
 strings fall back to NORMAL instead of failing the load. Round trips
 remain byte-stable.
 
+## P2.6 Wet/Dry 3-Band Layer Cache & `DST_OUT` Isolation (`LayerBandCache`)
+
+To keep 60–120 fps interactive latency across hundreds of strokes and stacked
+layers on both API 28 (`PorterDuff.Mode`) and API 29+ devices without per-frame
+scene replay:
+
+- **3-Band Viewport Cache (`belowBmp` / `activeBmp` / `aboveBmp`):** `LayerBandCache`
+  lazily allocates viewport-sized offscreen bitmaps (`Bitmap` reuse where dims match,
+  cleaned under `onTrimMemory` and view detach) separating layers below the active
+  sheet, the active sheet itself, and layers above.
+- **Immutable During `ACTION_MOVE` & O(1) Synchronous Handoff:** While drawing or
+  erasing, cached dry bands composite untouched while only the live wet stroke (or
+  isolated `wetEraseBmp` masking preview / tightly bounded dirty-rect glaze scratch)
+  renders on top. On `ACTION_UP`, ONLY the newly committed stroke paints
+  synchronously into `activeBmp` before clearing the wet stroke — zero 1-frame flicker
+  and zero full-layer re-bake.
+- **Settle Re-Bake:** Active pinch-zoom/pan GPU-transforms the cached bands at
+  full frame rate and schedules a cancellable `140ms` settle re-bake whenever pan/zoom
+  diverges past `0.75x..1.35x`.
+- **Layer-Scoped `DST_OUT` Isolation:** Masking erase strokes (`isMaskErase = true`)
+  rasterize inside their owning layer's isolated offscreen buffer with
+  `PorterDuff.Mode.DST_OUT` (safe on API 28+), punching holes only through that sheet
+  while leaving lower layers and canvas paper completely untouched.
+
 ## Verification
 
 - `testDebugUnitTest`: 109/109 green (78 pre-P2 kept green + 31 new:
